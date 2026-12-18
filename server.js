@@ -86,6 +86,68 @@ app.get('/terminal.html', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'terminal.html'));
 });
 
+/* ───────────────────────── 터미널 로그인 (소유자 전용 페이지) ─────────────────────────
+ * 기존 Basic Auth(크론·API 호출)는 그대로 두고, 브라우저 페이지 요청만
+ * /login의 터미널 스타일 로그인 화면에서 30일짜리 서명 쿠키(fp_session)를 받아 들어온다.
+ * 쿠키 서명 키는 STATS_USER·STATS_PASS에서 유도하므로 추가 환경변수가 없고,
+ * Render가 재시작·슬립해도(같은 계정 값이면) 쿠키가 유지된다.
+ */
+const LOGIN_TEMPLATE_FILE = path.join(__dirname, 'public', 'login.html');
+
+function renderLoginPage(req, res, opts) {
+  const next = safeNext(opts && opts.next);
+  const err = opts && opts.error
+    ? '<div class="err login-err" role="alert">아이디 또는 비밀번호가 올바르지 않습니다. 다시 입력해 주세요.</div>'
+    : '';
+  let html;
+  try {
+    html = fs.readFileSync(LOGIN_TEMPLATE_FILE, 'utf8');
+  } catch (e) {
+    return res.status(500).type('text/plain').send('로그인 화면을 불러오지 못했습니다.');
+  }
+  html = html.split('{{NEXT}}').join(escapeHtmlAttr(next))
+             .split('{{NEXT_LABEL}}').join(escapeHtmlText(next))
+             .split('{{ERROR}}').join(err);
+  res.set('Cache-Control', 'no-store, must-revalidate');
+  res.type('html').send(html);
+}
+
+app.get('/login', (req, res) => {
+  const cookie = parseCookies(req)[FP_SESSION_COOKIE];
+  const next = safeNext(req.query.next);
+  if (cookie && verifySessionToken(cookie, Math.floor(Date.now() / 1000))) {
+    return res.redirect(302, next);
+  }
+  renderLoginPage(req, res, { next, error: String(req.query.error || '') === '1' });
+});
+
+// 템플릿 파일(/login.html)로 직접 들어오면 같은 /login 경로로 보낸다.
+app.get('/login.html', (req, res) => res.redirect(302, '/login'));
+
+app.post('/login', express.urlencoded({ extended: false }), (req, res) => {
+  const body = req.body || {};
+  const username = typeof body.username === 'string' ? body.username : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  const next = safeNext(body.next);
+  const { user, pass } = statsCreds();
+  if (username && password && safeEqualStr(username, user) && safeEqualStr(password, pass)) {
+    const token = makeSessionToken(user, Math.floor(Date.now() / 1000));
+    setSessionCookie(req, res, token, FP_SESSION_MAX_AGE);
+    return res.redirect(302, next);
+  }
+  return res.redirect(302, '/login?error=1&next=' + encodeURIComponent(next));
+});
+
+app.post('/logout', (req, res) => {
+  clearSessionCookie(req, res);
+  res.redirect(302, '/terminal.html');
+});
+
+app.get('/logout', (req, res) => {
+  clearSessionCookie(req, res);
+  res.redirect(302, '/terminal.html');
+});
+
 // HTML은 캐시하지 않는다.
 // 고친 화면을 올렸는데 브라우저가 예전 파일을 계속 보여줘서 "왜 안 바뀌냐"로
 // 시간을 버린 적이 있다. js/css는 정상 캐시하되 html만 매번 새로 받게 한다.
@@ -3962,7 +4024,7 @@ app.get('/api/terminal/flow/:code', async (req, res) => {
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-19c 전체 페이지 터미널 UI 통일';
+const BUILD = '2026-12-19d 터미널 로그인·30일 세션 쿠키';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -4122,15 +4184,139 @@ async function getStats(daysBack) {
   return { today, totalPV: mem.pvTotal, totalUV: mem.uvTotal.size, daily, persisted: false };
 }
 
+/* ───────────────────────── 소유자 인증 (Basic + 30일 서명 쿠키) ───────────────────────── */
+
+const FP_SESSION_COOKIE = 'fp_session';
+const FP_SESSION_MAX_AGE = 2592000; // 30일(초)
+
+function statsCreds() {
+  return {
+    user: process.env.STATS_USER || 'owner',
+    pass: process.env.STATS_PASS || 'changeme',
+  };
+}
+
+// 길이가 같으면 timingSafeEqual로 비교하고, 다르면 같은 길이 버퍼로 한 번 계산해
+// 길이 차이에 따른 타이밍 노출을 줄인다.
+function safeEqualStr(a, b) {
+  const ba = Buffer.from(String(a == null ? '' : a), 'utf8');
+  const bb = Buffer.from(String(b == null ? '' : b), 'utf8');
+  if (ba.length !== bb.length) {
+    crypto.timingSafeEqual(ba, ba);
+    return false;
+  }
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+// 쿠키 서명 키: STATS_USER·STATS_PASS에서 유도한다(추가 환경변수 없음).
+// 두 값이 그대로면 Render가 재시작·슬립해도 같은 키가 나와 쿠키가 살아 있고,
+// 비밀번호를 바꾸면 키가 바뀌어 기존 쿠키는 자동으로 무효가 된다.
+function sessionSecret() {
+  const { user, pass } = statsCreds();
+  return crypto.createHash('sha256').update('fp_session_v1\n' + user + '\n' + pass, 'utf8').digest();
+}
+
+function signSessionPayload(payloadB64) {
+  return crypto.createHmac('sha256', sessionSecret()).update(payloadB64).digest('base64url');
+}
+
+function makeSessionToken(user, nowSec) {
+  const payload = Buffer.from(JSON.stringify({ v: 1, user, iat: nowSec, exp: nowSec + FP_SESSION_MAX_AGE }), 'utf8').toString('base64url');
+  return payload + '.' + signSessionPayload(payload);
+}
+
+// 유효하면 페이로드({v, user, iat, exp})를, 아니면 null을 돌려준다.
+function verifySessionToken(token, nowSec) {
+  if (typeof token !== 'string' || token.length < 10 || token.length > 2048) return null;
+  const dot = token.indexOf('.');
+  if (dot <= 0 || dot !== token.lastIndexOf('.')) return null;
+  const payloadB64 = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  if (!safeEqualStr(sig, signSessionPayload(payloadB64))) return null;
+  let data;
+  try { data = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')); } catch { return null; }
+  if (!data || typeof data !== 'object') return null;
+  const { user } = statsCreds();
+  if (data.user !== user) return null;
+  if (typeof data.exp !== 'number' || !isFinite(data.exp) || data.exp <= nowSec) return null;
+  return data;
+}
+
+function parseCookies(req) {
+  const hdr = req.headers.cookie || '';
+  const out = {};
+  for (const part of hdr.split(';')) {
+    const i = part.indexOf('=');
+    if (i < 0) continue;
+    const k = part.slice(0, i).trim();
+    if (!k) continue;
+    const raw = part.slice(i + 1).trim();
+    try { out[k] = decodeURIComponent(raw); } catch { out[k] = raw; }
+  }
+  return out;
+}
+
+function isHttpsReq(req) {
+  if (req.secure) return true;
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  return proto === 'https';
+}
+
+function sessionCookieHeader(req, token, maxAge) {
+  const parts = [FP_SESSION_COOKIE + '=' + token, 'HttpOnly', 'Path=/', 'SameSite=Lax', 'Max-Age=' + maxAge];
+  if (maxAge <= 0) parts.push('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+  if (isHttpsReq(req)) parts.push('Secure');
+  return parts.join('; ');
+}
+
+function setSessionCookie(req, res, token, maxAge) {
+  res.append('Set-Cookie', sessionCookieHeader(req, token, maxAge));
+}
+
+function clearSessionCookie(req, res) {
+  res.append('Set-Cookie', sessionCookieHeader(req, '', 0));
+}
+
+// 로그인 후 이동할 경로: '/'로 시작하는 상대 경로만 허용하고 '//'(프로토콜 상대 URL)는 막는다.
+function safeNext(next) {
+  const fallback = '/screener.html';
+  if (typeof next !== 'string') return fallback;
+  const n = next.trim();
+  if (!n || n.length > 512) return fallback;
+  if (n[0] !== '/' || n[1] === '/') return fallback;
+  if (/[\\\x00-\x1f\x7f]/.test(n)) return fallback; // 역슬래시·제어문자 차단
+  if (n === '/login' || n.startsWith('/login?') || n.startsWith('/logout')) return fallback; // 리다이렉트 루프 방지
+  return n;
+}
+
+function escapeHtmlAttr(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function escapeHtmlText(s) { return escapeHtmlAttr(s); }
+
+// 브라우저 페이지 요청인가: GET + /api/ 아님 + Accept에 text/html 포함
+function wantsHtmlLogin(req) {
+  if (req.method !== 'GET') return false;
+  const p = req.path || '';
+  if (p === '/api' || p.startsWith('/api/')) return false;
+  const accept = String(req.headers.accept || '');
+  return /text\/html/i.test(accept);
+}
+
 function checkStatsAuth(req, res, next) {
-  const user = process.env.STATS_USER || 'owner';
-  const pass = process.env.STATS_PASS || 'changeme';
+  const { user, pass } = statsCreds();
   const hdr = req.headers.authorization || '';
   const [scheme, encoded] = hdr.split(' ');
   if (scheme === 'Basic' && encoded) {
     const decoded = Buffer.from(encoded, 'base64').toString('utf8');
     const sep = decoded.indexOf(':');
-    if (sep >= 0 && decoded.slice(0, sep) === user && decoded.slice(sep + 1) === pass) return next();
+    if (sep >= 0 && safeEqualStr(decoded.slice(0, sep), user) && safeEqualStr(decoded.slice(sep + 1), pass)) return next();
+  }
+  const cookie = parseCookies(req)[FP_SESSION_COOKIE];
+  if (cookie && verifySessionToken(cookie, Math.floor(Date.now() / 1000))) return next();
+
+  if (wantsHtmlLogin(req)) {
+    return res.redirect(302, '/login?next=' + encodeURIComponent(req.originalUrl || req.url || '/'));
   }
   res.set('WWW-Authenticate', 'Basic realm="stats"');
   res.status(401).send('인증이 필요합니다.');

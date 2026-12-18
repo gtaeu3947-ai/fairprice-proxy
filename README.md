@@ -79,6 +79,18 @@ rain-proxy 때와 같은 방식입니다.
 
 ---
 
+## 소유자 로그인과 30일 세션 쿠키
+
+브라우저로 소유자 전용 페이지(`/screener.html`, `/momentum.html`, `/us-momentum.html`, `/backtest.html`, `/stats`)에 들어가면 다크 터미널 스타일의 `/login?next=원래주소` 화면으로 안내됩니다. `STATS_USER`/`STATS_PASS`로 로그인하면 30일짜리 서명 쿠키 `fp_session`이 발급되고(브라우저 자동완성·iPhone iCloud 키체인/Face ID용 표준 `<form method="POST">`), 원래 페이지로 돌아갑니다.
+
+- 쿠키 속성: `HttpOnly`, `Path=/`, `SameSite=Lax`, `Max-Age=2592000`(30일), HTTPS 요청일 때만 `Secure`.
+- 서명: `STATS_USER`·`STATS_PASS`에서 유도한 키로 HMAC-SHA256(추가 환경변수 없음). 서버가 재시작·슬립해도 계정 값이 그대로면 쿠키가 유지되고, 비밀번호를 바꾸면 기존 쿠키는 자동으로 무효가 됩니다.
+- `Authorization: Basic ...` 헤더(크론·기존 API 호출)와 API 경로는 지금처럼 Basic 인증 실패 시 `401 + WWW-Authenticate: Basic realm="stats"`를 돌려줍니다. 브라우저 HTML 요청만 302로 `/login`에 보냅니다.
+- `POST /logout`(또는 `GET /logout`)은 쿠키를 지우고 `/terminal.html`로 보냅니다.
+- `next`는 `/`로 시작하는 상대 경로만 허용하고 `//evil.com` 같은 프로토콜 상대 URL·외부 URL·`/login` 루프는 기본 `/screener.html`로 대체합니다.
+
+---
+
 ## 방문자를 늘리려면
 
 - **공유 링크** — 입력값을 채운 상태에서 "공유 링크 복사"를 누르면 그 값이 그대로 담긴 URL이 복사됩니다. 커뮤니티에 "내 종목 계산해보니" 식으로 공유되면 자연스러운 유입이 생깁니다.
