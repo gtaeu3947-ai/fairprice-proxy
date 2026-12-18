@@ -59,7 +59,7 @@ rain-proxy 때와 같은 방식입니다.
 | 변수 | 용도 | 안 넣으면 |
 |---|---|---|
 | `STATS_USER`, `STATS_PASS` | `/stats` 접속 계정 (기본값 `owner` / `changeme`) | 기본값 그대로 쓰이므로, 배포 후 꼭 바꾸세요 |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | 방문자 수·성과 검증용 추천 기록 영구 저장 | 방문자 수는 메모리로만 세어져 재시작 때마다 0으로 리셋되고, 성과 검증용 추천 기록은 재시작마다 통째로 사라짐 |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (없으면 `UPSTASH_URL`, `UPSTASH_TOKEN` fallback) | 방문자 수·성과 검증용 추천 기록 영구 저장 | 방문자 수는 메모리로만 세어져 재시작 때마다 0으로 리셋되고, 성과 검증용 추천 기록은 재시작마다 통째로 사라짐 |
 | `VISIT_SALT` | 방문자 식별용 해시 salt (아무 임의 문자열) | 매 재시작마다 새로 생성되어, 재시작 전후로 같은 사람이 다른 사람처럼 잡힘 |
 
 `UPSTASH_REDIS_REST_URL`/`TOKEN`은 rain-proxy(호우특보 모니터) 때 만든 Upstash 무료 DB를 그대로 재사용해도 됩니다. 키 이름이 겹치지 않아 서로 방해하지 않습니다. 새로 만들려면 upstash.com에서 무료 Redis 데이터베이스를 하나 만들고 REST API 탭의 URL·토큰을 그대로 넣으면 됩니다. **넣을 때 URL 칸과 TOKEN 칸을 바꿔 넣지 않도록, 그리고 콘솔에 표시된 값을 따옴표(`"..."`)까지 통째로 복사하지 않도록 주의하십시오** — 코드에서 앞뒤 따옴표는 자동으로 제거하지만, URL/TOKEN이 서로 바뀐 것까지는 코드가 알 수 없습니다. 다만 값이 잘못돼도 스캔 자체가 깨지지는 않습니다(위 "성과 검증" 항목 참고).

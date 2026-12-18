@@ -3739,6 +3739,7 @@ app.get('/api/health', (_, res) => res.json({
  *
  * 영구 저장은 Upstash Redis REST API를 그대로 fetch로 호출한다(별도 SDK 불필요).
  * UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN 이 없으면
+ * (UPSTASH_URL / UPSTASH_TOKEN 이름으로만 설정돼 있어도 읽는다)
  * 메모리에만 세는데, 이 경우 서버가 재시작되면(Render 무료 플랜은
  * 15분 무접속 시 잠들었다 재시작) 숫자가 0으로 돌아간다.
  * rain-proxy에서 쓰던 것과 같은 Upstash 무료 DB를 재사용해도 되고,
@@ -3755,8 +3756,10 @@ function cleanEnv(raw) {
   }
   return v;
 }
-const UPSTASH_URL = cleanEnv(process.env.UPSTASH_REDIS_REST_URL);
-const UPSTASH_TOKEN = cleanEnv(process.env.UPSTASH_REDIS_REST_TOKEN);
+// Render 환경변수에는 UPSTASH_REDIS_REST_* 대신 UPSTASH_URL / UPSTASH_TOKEN 이름으로
+// 설정돼 있을 수 있어, 앞 이름이 비어 있으면 뒤 이름을 fallback으로 읽는다.
+const UPSTASH_URL = (cleanEnv((process.env.UPSTASH_REDIS_REST_URL || process.env.UPSTASH_URL || '').trim()) || '').trim();
+const UPSTASH_TOKEN = (cleanEnv((process.env.UPSTASH_REDIS_REST_TOKEN || process.env.UPSTASH_TOKEN || '').trim()) || '').trim();
 const BOOT_SALT = crypto.randomBytes(16).toString('hex'); // VISIT_SALT 미설정 시 임시로 씀 (재시작마다 바뀜)
 
 async function redisCmd(...args) {
@@ -3882,7 +3885,7 @@ function renderStatsHtml(s) {
   }).join('');
   const todayRow = s.daily.find(d => d.day === s.today) || { uv: 0, pv: 0 };
   const warn = s.persisted ? '' : `<p style="color:#B4451C;font-size:13px">
-    UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN이 설정되지 않아 메모리에만 세는 중입니다.
+    UPSTASH_REDIS_REST_URL(또는 UPSTASH_URL) / UPSTASH_REDIS_REST_TOKEN(또는 UPSTASH_TOKEN)이 설정되지 않아 메모리에만 세는 중입니다.
     서버가 재시작되면(Render 무료 플랜은 15분 무접속 시 재시작) 숫자가 0으로 돌아갑니다.
   </p>`;
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8">
