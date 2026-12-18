@@ -11,6 +11,10 @@
  *   GET /api/raw/005930?src=fnguide   원본 HTML (파싱이 깨졌을 때 확인용)
  *   GET /stats                        방문자 통계 (Basic Auth, 소유자 전용)
  *   GET /screener.html, /api/screen   저평가·수급 스크리너 (Basic Auth, 소유자 전용)
+ *   GET /api/watchlist                카테고리별 관심종목 + 장중 현재가·적정주가(B안)·괴리율 (공개)
+ *   PUT /api/watchlist                관심종목 수정 (Basic Auth, 소유자 전용)
+ *   GET /api/intraday/signals         전 종목 장중 스캔 신호 (공개, 개인 보유주식 정보 없음)
+ *   PUT /api/intraday/signals         장중 스캔 상태 업로드 (Basic Auth, Lightsail 크론 전용)
  */
 
 const fs = require('fs');
@@ -32,8 +36,17 @@ app.set('trust proxy', true);   // Render는 프록시 뒤에 있어, 이게 있
 
 app.use((req, res, next) => {
   res.set('Access-Control-Allow-Origin', '*');
-  res.set('Access-Control-Allow-Headers', 'Content-Type');
+  res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.set('Access-Control-Allow-Methods', 'GET, PUT, OPTIONS');
   next();
+});
+
+// PUT /api/watchlist, PUT /api/intraday/signals의 JSON 본문 파싱 (장중 상태 스냅샷 포함 최대 2MB)
+app.use(express.json({ limit: '2mb' }));
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'JSON 본문을 해석하지 못했습니다.' });
+  if (err && err.type === 'entity.too.large') return res.status(413).json({ error: '요청 본문이 너무 큽니다(2MB 초과).' });
+  return next(err);
 });
 
 app.use((req, res, next) => {
@@ -3438,12 +3451,260 @@ app.get('/api/flow/:code', checkStatsAuth, async (req, res) => {
   }
 });
 
+/* ───────────────────────── 관심종목·장중 신호 (공개, 보유주식 정보 없음) ─────────────────────────
+ *
+ * 토스증권 Open API로 장중 전 종목 현재가를 받는 작업은 Lightsail 크론(intraday-sync.js)이 맡고,
+ * 그 결과(스냅샷·신호)를 PUT /api/intraday/signals(Basic Auth)로 이 서버에 밀어 넣는다.
+ * 상태는 Upstash Redis(fairprice:intraday-state) → 메모리 → data/intraday-state.json 순으로 읽는다.
+ * 관심종목 목록도 Redis(fairprice:watchlist) → 메모리 → watchlist.json 순.
+ * 여기 담기는 것은 공개 시세·적정주가뿐이며 개인 계좌·보유주식 정보는 받지도 저장하지도 않는다.
+ */
+
+const WATCHLIST_REDIS_KEY = 'fairprice:watchlist';
+const INTRADAY_REDIS_KEY = 'fairprice:intraday-state';
+let watchlistMem = null;
+let intradayStateMem = null;
+
+function watchlistFilePath() { return process.env.WATCHLIST_FILE || path.join(__dirname, 'watchlist.json'); }
+function intradayStateFilePath() { return process.env.INTRADAY_STATE_FILE || path.join(__dirname, 'data', 'intraday-state.json'); }
+
+function readJsonFileSafe(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+}
+function writeJsonFileSafe(file, obj) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + '.' + process.pid + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2));
+  fs.renameSync(tmp, file);
+}
+
+/** PUT /api/watchlist 본문 검증·정규화. 관심종목은 6자리 종목코드와 이름만 받는다. */
+function normalizeWatchlistPayload(body) {
+  const src = body && typeof body === 'object'
+    ? (Array.isArray(body.categories) ? body : (body.watchlist && Array.isArray(body.watchlist.categories) ? body.watchlist : null))
+    : null;
+  if (!src) return { error: 'categories 배열이 필요합니다.' };
+  if (!src.categories.length) return { error: '카테고리가 최소 1개 필요합니다.' };
+  if (src.categories.length > 30) return { error: '카테고리는 최대 30개까지입니다.' };
+
+  const out = [];
+  const usedNames = new Set();
+  const usedIds = new Set();
+  for (let i = 0; i < src.categories.length; i++) {
+    const c = src.categories[i] || {};
+    const name = String(c.name ?? '').trim();
+    if (!name) return { error: `카테고리 ${i + 1} 이름이 비어 있습니다.` };
+    if (name.length > 40) return { error: `카테고리 이름이 너무 깁니다(40자 이하): ${name.slice(0, 20)}…` };
+    if (usedNames.has(name)) return { error: `카테고리 이름이 중복됩니다: ${name}` };
+    usedNames.add(name);
+
+    let id = String(c.id ?? '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+    if (!id) id = 'cat-' + (i + 1);
+    while (usedIds.has(id)) id += '-' + (i + 1);
+    usedIds.add(id);
+
+    const stocksIn = Array.isArray(c.stocks) ? c.stocks : [];
+    if (stocksIn.length > 100) return { error: `«${name}»에 종목이 너무 많습니다(최대 100개).` };
+    const seen = new Set();
+    const stocks = [];
+    for (const s of stocksIn) {
+      const rawCode = typeof s === 'object' && s ? (s.code ?? s.symbol ?? '') : (s ?? '');
+      const digits = String(rawCode).trim();
+      if (!/^\d{1,6}$/.test(digits)) {
+        return { error: `«${name}»에 잘못된 종목코드가 있습니다: ${String(rawCode).slice(0, 20) || '(빈 값)'}` };
+      }
+      const code = digits.padStart(6, '0');
+      if (seen.has(code)) continue;
+      seen.add(code);
+      const sname = (typeof s === 'object' && s && s.name != null) ? String(s.name).trim().slice(0, 60) : '';
+      stocks.push(sname ? { code, name: sname } : { code });
+    }
+    out.push({ id, name, stocks });
+  }
+  return { categories: out };
+}
+
+async function getWatchlistSource() {
+  if (hasRedis()) {
+    try {
+      const raw = await redisCmd('GET', WATCHLIST_REDIS_KEY);
+      if (raw) {
+        const j = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (j && Array.isArray(j.categories)) return j;
+      }
+    } catch { /* Redis 장애 시 파일로 폴백 */ }
+  }
+  if (watchlistMem) return watchlistMem;
+  const file = readJsonFileSafe(watchlistFilePath());
+  if (file && Array.isArray(file.categories)) return file;
+  return { updatedAt: null, categories: [] };
+}
+
+async function getIntradayState() {
+  if (hasRedis()) {
+    try {
+      const raw = await redisCmd('GET', INTRADAY_REDIS_KEY);
+      if (raw) {
+        const j = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (j && typeof j === 'object') return j;
+      }
+    } catch { /* Redis 장애 시 메모리·파일로 폴백 */ }
+  }
+  if (intradayStateMem) return intradayStateMem;
+  const file = readJsonFileSafe(intradayStateFilePath());
+  return file && typeof file === 'object' ? file : null;
+}
+
+function statusForGap(gap, entryGapPct, reachBandPct) {
+  if (gap == null) return 'nodata';
+  if (gap >= reachBandPct) return 'reached';
+  if (gap < -entryGapPct) return 'undervalued';
+  return 'fair';
+}
+
+/** 관심종목 원본 + 최신 장중 스냅샷 → 화면/API용 결합 데이터. */
+function buildWatchlistView(source, state) {
+  const opts = (state && state.options) || {};
+  const entryGapPct = Number.isFinite(Number(opts.entryGapPct)) ? Number(opts.entryGapPct) : 0;
+  const reachBandPct = Number.isFinite(Number(opts.reachBandPct)) ? Number(opts.reachBandPct) : 0;
+  const snapshot = (state && state.snapshot) || {};
+  const categories = ((source && source.categories) || []).map(cat => ({
+    id: cat.id || null,
+    name: cat.name || '관심종목',
+    stocks: (cat.stocks || []).map(s => {
+      const code = String(s.code || '').padStart(6, '0');
+      const snap = snapshot[code] || null;
+      const price = snap && snap.price != null && Number.isFinite(Number(snap.price)) && Number(snap.price) > 0 ? Number(snap.price) : null;
+      const fairPrice = snap && snap.fairPrice != null && Number.isFinite(Number(snap.fairPrice)) && Number(snap.fairPrice) > 0 ? Number(snap.fairPrice) : null;
+      const g = gapPct(price, fairPrice);
+      const gap = g == null ? null : Math.round(g * 100) / 100;
+      const status = statusForGap(gap, entryGapPct, reachBandPct);
+      const row = {
+        code,
+        name: s.name || (snap && snap.name) || code,
+        price,
+        fairPrice,
+        gapPct: gap,
+        status,
+        undervalued: status === 'undervalued',
+        reached: status === 'reached',
+      };
+      if (snap && snap.eligible === false && fairPrice != null) row.note = 'ROE가 요구수익률 이하 — 초과이익 없음';
+      return row;
+    }),
+  }));
+  return {
+    updatedAt: (source && source.updatedAt) || null,
+    regime: opts.regime || 'up',
+    kbasePct: Number.isFinite(Number(opts.kbasePct)) ? Number(opts.kbasePct) : 4.64,
+    entryGapPct,
+    reachBandPct,
+    lastScanAt: (state && state.updatedAt) || null,
+    categories,
+  };
+}
+
+/** 공개용 신호 응답 — 내부 스냅샷(전 종목 시세 맵)은 빼고 신호·요약만 보낸다. */
+function publicSignalsPayload(state) {
+  const opts = (state && state.options) || {};
+  const sig = (state && state.signals) || {};
+  return {
+    available: !!state,
+    updatedAt: (state && state.updatedAt) || null,
+    options: {
+      regime: opts.regime || 'up',
+      kbasePct: Number.isFinite(Number(opts.kbasePct)) ? Number(opts.kbasePct) : 4.64,
+      entryGapPct: Number.isFinite(Number(opts.entryGapPct)) ? Number(opts.entryGapPct) : 0,
+      reachBandPct: Number.isFinite(Number(opts.reachBandPct)) ? Number(opts.reachBandPct) : 0,
+    },
+    baseline: state && state.baseline != null ? !!state.baseline : null,
+    summary: (state && state.summary) || null,
+    signals: {
+      undervalued: Array.isArray(sig.undervalued) ? sig.undervalued : [],
+      newlyEntered: Array.isArray(sig.newlyEntered) ? sig.newlyEntered : [],
+      reachedFair: Array.isArray(sig.reachedFair) ? sig.reachedFair : [],
+    },
+  };
+}
+
+app.get('/api/watchlist', async (req, res) => {
+  try {
+    const source = await getWatchlistSource();
+    if (String(req.query.raw || '') === '1') {
+      return res.json({ updatedAt: source.updatedAt || null, categories: source.categories || [] });
+    }
+    const state = await getIntradayState();
+    res.set('Cache-Control', 'no-store, must-revalidate');
+    res.json(buildWatchlistView(source, state));
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.put('/api/watchlist', checkStatsAuth, async (req, res) => {
+  try {
+    const norm = normalizeWatchlistPayload(req.body);
+    if (norm.error) return res.status(400).json({ error: norm.error });
+    const source = { updatedAt: new Date().toISOString(), categories: norm.categories };
+    watchlistMem = source;
+    let persisted = 'memory';
+    if (hasRedis()) {
+      try { await redisSetBody(WATCHLIST_REDIS_KEY, JSON.stringify(source)); persisted = 'redis'; }
+      catch { /* 아래에서 파일 저장 시도 */ }
+    }
+    if (persisted !== 'redis') {
+      try { writeJsonFileSafe(watchlistFilePath(), source); persisted = 'file'; } catch { /* 메모리만 유지 */ }
+    }
+    res.json({ ok: true, persisted, ...source });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.get('/api/intraday/signals', async (req, res) => {
+  try {
+    const state = await getIntradayState();
+    res.set('Cache-Control', 'no-store, must-revalidate');
+    res.json(publicSignalsPayload(state));
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Lightsail 크론(intraday-sync.js)이 장중 스캔 결과를 밀어 넣는 곳. 개인 보유·계좌 키는 거부한다.
+app.put('/api/intraday/signals', checkStatsAuth, async (req, res) => {
+  try {
+    const body = req.body;
+    if (!body || typeof body !== 'object' || !body.snapshot || typeof body.snapshot !== 'object' || !body.signals || typeof body.signals !== 'object') {
+      return res.status(400).json({ error: 'state 형식이 올바르지 않습니다(snapshot·signals 필요).' });
+    }
+    const raw = JSON.stringify(body);
+    if (/"(holdings|accounts|accountNumber|avgPrice|profitLoss|quantity)"/i.test(raw)) {
+      return res.status(400).json({ error: '개인 보유·계좌 정보는 저장할 수 없습니다.' });
+    }
+    if (raw.length > 2 * 1024 * 1024) return res.status(413).json({ error: '상태 데이터가 너무 큽니다(2MB 초과).' });
+    const state = { ...body, updatedAt: body.updatedAt || new Date().toISOString() };
+    intradayStateMem = state;
+    let persisted = 'memory';
+    if (hasRedis()) {
+      try { await redisSetBody(INTRADAY_REDIS_KEY, JSON.stringify(state)); persisted = 'redis'; }
+      catch { /* 아래에서 파일 저장 시도 */ }
+    }
+    if (persisted !== 'redis') {
+      try { writeJsonFileSafe(intradayStateFilePath(), state); persisted = 'file'; } catch { /* 메모리만 유지 */ }
+    }
+    res.json({ ok: true, persisted, updatedAt: state.updatedAt, summary: state.summary || null });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 /**
  * 배포 확인용 표식.
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-09-13i 조합 탐색';
+const BUILD = '2026-12-19a 토스 장중 관심종목';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -3462,6 +3723,8 @@ app.get('/api/health', (_, res) => res.json({
     probeEndpoint: true,            // /api/probe/:code
     universeMax: 2000,
     diagEndpoint: true,             // /api/diag
+    tossWatchlist: true,            // /api/watchlist (공개), PUT은 소유자 전용
+    intradaySignals: true,          // /api/intraday/signals (토스 API 장중 전 종목 스캔 결과)
   },
   universeSourceInUse: LAST_UNIVERSE_SOURCE,
   cache: cache.size,
@@ -3688,10 +3951,12 @@ module.exports = {
   fetchSectorListApi, fetchSectorMembersApi, splitSectorRanks, runUsMomentum, fetchUsUniverse,
   runBacktest, buildBacktestConfig, BACKTEST_FILTERS, runComboSearch, loadMomentumConfig, normalizeConditions,
   withRetry, fetchMarketCapPage, collectStocksFromJson, extractStocksFromText, extractStocksFromAnchors,
+  normalizeWatchlistPayload, buildWatchlistView, publicSignalsPayload, statusForGap, getIntradayState, getWatchlistSource,
   // 테스트에서 캐시 상태를 리셋하기 위한 것. alsoLastGood=true면 '마지막 성공 목록'까지 지운다.
   __clearCaches(alsoLastGood) {
     cache.clear();
     histCache.clear();
     if (alsoLastGood) LAST_GOOD_UNIVERSE.clear();
   },
+  __resetWatchlistMemory() { watchlistMem = null; intradayStateMem = null; },
 };

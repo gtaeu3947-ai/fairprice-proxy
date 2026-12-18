@@ -6,9 +6,10 @@
 
 서버가 계산기 페이지도 같이 서빙하므로, 배포 주소 하나만 공유하면 여럿이 그대로 씁니다.
 
-페이지 여섯 개가 함께 들어 있습니다.
+페이지 일곱 개가 함께 들어 있습니다.
 - `/` (`index.html`) — 상황별 적정주가 계산기
 - `/simulator.html` — 물타기·불타기 시뮬레이터 (실제 과거 시세로 하락 시 추가매수·상승 시 추가매수 전략의 수익률을 계산)
+- `/watchlist.html` — 카테고리별 관심종목·전 종목 장중 신호 (공개, 보유주식 정보 없음)
 - `/screener.html` — 저평가·수급 스크리너 (시가총액 상위 종목 중 저평가 폭이 크고 최근 기관·외국인 순매수가 들어온 종목 TOP 3, **소유자 전용**)
 - `/momentum.html` — 모멘텀·섹터 스크리너 (직접 정의한 일봉 조건식 + 업종 강도로 코스피·코스닥 각 3종목, **소유자 전용**)
 - `/us-momentum.html` — 미국장 모멘텀·섹터 스크리너 (같은 조건식을 미국 상장 종목에 적용, **소유자 전용**)
@@ -189,6 +190,83 @@ rain-proxy 때와 같은 방식입니다.
 순위를 매기는 가중치(퍼센트, 셋을 더한 값이 100이 아니어도 자동으로 정규화됨): `weightGap`(저평가 가중치, 기본 50) · `weightFlow`(수급강도 가중치, 기본 30) · `weightVolume`(거래량비율 가중치, 기본 20).
 
 선택적 사전 필터(기본값은 전부 0 = 필터 없음, 값을 넣으면 그 기준 미달 종목을 순위 계산에서 제외): `minGap`(최소 저평가 폭 %) · `minFlow`(최소 수급강도, 0~1 사이 비율 — 음수도 가능하며, 기본 -1은 사실상 무제한) · `minVolRatio`(최소 거래량비율 배수).
+
+---
+
+## 토스증권 Open API 장중 스캔 · 카테고리 관심종목
+
+평일 장중에 **전 종목 현재가를 토스증권 공식 Open API로 받아** `fairprice-proxy` 적정주가(B안)와 대조하고, ① 저평가 진입·② 적정주가 도달 종목을 추려 공개 화면(`/watchlist.html`)에 보여줍니다. **계좌·보유주식 API(`getAccounts`/`getHoldings`)는 구현하지 않았고, 개인 보유주식 정보는 어디에도 저장하지 않습니다** — 나중에 사람들에게 공개해도 문제없는 관심종목만 다룹니다.
+
+### 구성
+
+| 파일 | 역할 |
+| --- | --- |
+| `toss-api.js` | 토스증권 Open API 클라이언트 — OAuth2 토큰 발급·캐싱·만료 전 재발급, `GET /api/v1/stocks/all`(KOSPI·KOSDAQ 전체 종목, 하루 캐시), `GET /api/v1/prices`(최대 200종목씩 배치). 자격증명은 환경변수에서만 읽습니다. |
+| `watchlist.json` | 카테고리별 관심종목 기본 목록(반도체·조선·방산·전력·원전·금융·고배당 샘플). 관리자는 `PUT /api/watchlist`로 수정하거나 이 파일을 직접 고칩니다. |
+| `intraday-sync.js` | 장중 크론 스크립트. 적정주가 계산(B안: 상승장 `kAdj -0.5, w 0.9`, 기준금리 4.64%) → 전 종목 현재가 대조 → 신호 판정 → `data/intraday-state.json` 저장 → Render 서버로 푸시. |
+| `data/intraday-state.json` | 스캔 상태(스냅샷·신호·요약). 개인 정보 없음. `.gitignore` 등록된 런타임 파일. |
+| `data/fairvalue-fundamentals.json` | 종목별 재무 기초데이터 캐시(자기자본·ROE 3년·주식수·자사주). 서버 `/api/stock/:code`를 재사용해 조금씩 갱신. |
+| `data/toss-stocks.json` | 토스 전체 종목 목록 캐시(하루 단위). |
+| `public/watchlist.html` | 공개 화면 — 카테고리 탭별 현재가·적정주가(B안)·괴리율·상태 배지 + 저평가/신규 진입/적정가 도달 목록. 60초마다 자동 새로고침. |
+| `test-toss-watchlist.js` | 토큰 캐싱·200종목 배치·관심종목 매핑·신호 판정·서버 엔드포인트 테스트(mock). |
+
+### 엔드포인트
+
+| 엔드포인트 | 설명 |
+| --- | --- |
+| `GET /api/watchlist` | 카테고리별 관심종목 + 최신 현재가·적정주가(B안)·괴리율·상태(`undervalued`/`reached`/`fair`/`nodata`) — **공개**. `?raw=1`은 결합 전 원본 관심종목 목록. |
+| `PUT /api/watchlist` | 관심종목 수정 (`checkStatsAuth` Basic Auth, 소유자 전용). 본문 `{"categories":[{"name":"반도체","stocks":[{"code":"005930","name":"삼성전자"}]}]}`. 저장: Redis `fairprice:watchlist` → 파일 `watchlist.json` 순. |
+| `GET /api/intraday/signals` | 전 종목 장중 스캔 결과 — **공개**. `signals.undervalued`(현재 저평가)·`signals.newlyEntered`(이번 스캔 신규 진입)·`signals.reachedFair`(이전 스캔 대비 적정주가 도달), `summary`, `updatedAt`. 내부 스냅샷은 내보내지 않습니다. |
+| `PUT /api/intraday/signals` | 장중 스캔 상태 업로드 (`checkStatsAuth` Basic Auth, Lightsail 크론 전용). `snapshot`·`signals` 필요, 보유·계좌 키가 들어오면 400. 저장: Redis `fairprice:intraday-state` → 파일 `data/intraday-state.json` 순. |
+
+### 신호 기준
+
+- **저평가 진입 (`undervalued` / `newlyEntered`)**: 현재가 < 적정주가(괴리율 < 0). `INTRADAY_ENTRY_GAP_PCT`를 주면 그만큼 더 싸야(-5% 등) 인정됩니다. `newlyEntered`는 이전 스캔에서는 저평가 기준을 못 넘겼다가 이번에 넘어온 종목(첫 스캔 기준선 이후부터 잡힘).
+- **적정주가 도달 (`reachedFair`)**: 이전 스캔에선 적정주가 미만(괴리율 < `INTRADAY_REACH_BAND_PCT`, 기본 0)이었는데 이번 스캔에서 적정주가 이상으로 올라온 종목.
+- 초과이익(ROE > 요구수익률)이 양수인 종목만 신호 대상입니다(스크리너와 같은 기준). 적정주가는 `fairvalue-core.js`의 `fairValue()`를 그대로 씁니다.
+
+### 환경변수 (`.env.example` 참고)
+
+| 변수 | 용도 |
+| --- | --- |
+| `TOSS_INVEST_CLIENT_ID`, `TOSS_INVEST_CLIENT_SECRET` | 토스증권 Open API 자격증명. **저장소에 적지 말 것** — `.env`(gitignore) 또는 서버 환경변수로만. |
+| `FAIRPRICE_SERVER_URL` | Render 주소(예: `https://fairprice-proxy.onrender.com`). 기초데이터 조회 및 상태 푸시에 사용. |
+| `STATS_USER`, `STATS_PASS` (또는 `FAIRPRICE_STATS_USER/PASS`) | 서버 Basic Auth 계정과 같은 값. 상태 푸시(`PUT /api/intraday/signals`)에 사용. |
+| `FAIRPRICE_REGIME` / `FAIRPRICE_KBASE` | 적정주가 국면(기본 `up` = B안) / 기준 요구수익률(기본 `4.64`). |
+| `INTRADAY_ENTRY_GAP_PCT` / `INTRADAY_REACH_BAND_PCT` | 저평가 진입·도달 기준 괴리율(기본 0). |
+| `INTRADAY_FUNDAMENTALS_REFRESH_LIMIT` / `INTRADAY_FUNDAMENTALS_MAX_AGE_DAYS` | 스캔 1회당 기초데이터 갱신 종목 수(기본 25) / 재갱신 주기(기본 7일, 관심종목은 1일). |
+
+### Lightsail(`13.237.41.53`) 크론 설정
+
+토스증권은 등록된 **허용 IP에서만 API를 호출**할 수 있으므로, 토스증권 개발자센터의 허용 IP에 Lightsail 고정 IP `13.237.41.53`을 먼저 등록해야 합니다. Render 서버는 토스 API를 직접 호출하지 않습니다(한 client당 유효 토큰이 1개뿐이라 Render와 Lightsail이 동시에 토큰을 발급하면 서로 무효화됩니다).
+
+```bash
+# 최초 1회: 저장소 두고 의존성 설치(서버 실행에는 필요 없음 — 크론은 표준 모듈만 씀)
+cd ~ && git clone https://github.com/gtaeu3947-ai/fairprice-proxy.git
+cd fairprice-proxy
+cp .env.example .env && nano .env   # TOSS_INVEST_CLIENT_ID/SECRET, FAIRPRICE_SERVER_URL, STATS_USER/PASS 입력
+chmod 600 .env
+
+# (선택) 토스 전체 종목 목록은 첫 스캔이 자동으로 받아 캐시합니다.
+# 적정주가 기초데이터는 서버 /api/stock/:code 로 조금씩 채우므로, 처음 한 번 넉넉히 돌려둡니다.
+node intraday-sync.js --refresh-fundamentals --limit 300
+
+# 수동 1회 테스트(장외에도 강제 실행)
+node intraday-sync.js --force
+```
+
+```cron
+# crontab -e — 서버 시간대와 무관하게 스크립트가 KST 기준으로 장외 시간을 거릅니다.
+TZ=Asia/Seoul
+# 평일 09:00~14:55 5분 간격
+*/5 9-14 * * 1-5 cd $HOME/fairprice-proxy && /usr/bin/node intraday-sync.js >> $HOME/fairprice-intraday.log 2>&1
+# 평일 15:00~15:30 5분 간격(마지막 15:30 포함)
+0,5,10,15,20,25,30 15 * * 1-5 cd $HOME/fairprice-proxy && /usr/bin/node intraday-sync.js >> $HOME/fairprice-intraday.log 2>&1
+# (선택) 평일 장 전 08:20 기초데이터 미리 갱신 — 오래된 종목부터 200개
+20 8 * * 1-5 cd $HOME/fairprice-proxy && /usr/bin/node intraday-sync.js --refresh-fundamentals --limit 200 >> $HOME/fairprice-intraday.log 2>&1
+```
+
+스캔 결과는 `data/intraday-state.json`에 저장되고, `FAIRPRICE_SERVER_URL`이 설정돼 있으면 `PUT /api/intraday/signals`로 Render 서버에도 밀어 넣어 공개 화면에 바로 반영됩니다. Render 대시보드 Environment에는 `TOSS_INVEST_*` 없이 기존 `STATS_USER/PASS`·`UPSTASH_*`만 있으면 됩니다(Upstash가 있으면 상태 유지가 재시작에도 남습니다).
 
 ---
 

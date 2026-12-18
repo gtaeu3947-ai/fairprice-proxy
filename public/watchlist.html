@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>관심종목 · 장중 적정주가 추적</title>
+<meta name="description" content="카테고리별 관심종목과 전 종목 장중 시세를 적정주가(B안)와 대조해 저평가 진입·적정주가 도달 종목을 보여줍니다.">
+<meta name="theme-color" content="#16202C">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='14'%20fill='%2316202C'/%3E%3Ctext%20x='32'%20y='43'%20font-size='30'%20font-family='Arial,sans-serif'%20font-weight='bold'%20fill='%23fff'%20text-anchor='middle'%3E%EA%B0%92%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+  :root{
+    --ink:#16202C; --ink-2:#4A5966; --ink-3:#7B8896;
+    --paper:#EDF0F4; --panel:#FFFFFF; --line:#D6DDE5; --line-2:#E9EEF3;
+    --gain:#12704C; --loss:#B4451C; --accent:#6B3FA0;
+    --r:10px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--paper); color:var(--ink);
+    font-family:"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","맑은 고딕",sans-serif;
+    font-size:15px; line-height:1.55;
+    font-feature-settings:"tnum" 1;
+    -webkit-text-size-adjust:100%;
+  }
+  .wrap{max-width:1060px;margin:0 auto;padding:16px 16px 72px}
+  h1,h2,h3{margin:0;font-weight:700;letter-spacing:-0.02em}
+  nav{font-size:13px;display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+  nav a{color:var(--ink-2);text-decoration:none}
+  h1{font-size:24px}
+  .sub{color:var(--ink-2);font-size:14px;margin:6px 0 0}
+  .meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .chip{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:12.5px;color:var(--ink-2)}
+  .chip b{color:var(--ink);font-weight:700}
+  .warnbox{margin-top:12px;background:#FFF8E8;border:1px solid #E8D29A;border-radius:8px;padding:10px 13px;font-size:12.5px;color:#6B5312;line-height:1.55}
+  .warnbox b{color:#4E3B08}
+
+  section{margin-top:22px}
+  .stitle{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+  .stitle h2{font-size:17px}
+  .stitle span{font-size:12.5px;color:var(--ink-3)}
+
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  .tab{border:1px solid var(--line);background:var(--panel);color:var(--ink-2);border-radius:999px;padding:6px 14px;font-size:13.5px;cursor:pointer;font-family:inherit}
+  .tab:hover{border-color:#B9C4D0}
+  .tab.on{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:600}
+
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+  .tablewrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:9px 12px;font-size:13.5px;border-bottom:1px solid var(--line-2);text-align:right;white-space:nowrap}
+  th{color:var(--ink-3);font-weight:600;font-size:12px;background:#F8FAFC}
+  th:first-child,td:first-child{text-align:left}
+  tr:last-child td{border-bottom:none}
+  td.name{white-space:normal}
+  .code{color:var(--ink-3);font-size:11.5px;margin-left:6px;font-weight:500}
+  .num{font-variant-numeric:tabular-nums}
+  .neg{color:var(--gain);font-weight:700}
+  .pos{color:var(--loss);font-weight:700}
+  .muted{color:var(--ink-3)}
+
+  .badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11.5px;font-weight:700;letter-spacing:-0.01em}
+  .b-undervalued{background:#E6F4EE;color:var(--gain)}
+  .b-reached{background:#FDECE6;color:var(--loss)}
+  .b-fair{background:#F1F3F6;color:var(--ink-2)}
+  .b-nodata{background:#F1F3F6;color:var(--ink-3);font-weight:500}
+  .b-new{background:#6B3FA0;color:#fff;margin-left:5px}
+
+  .empty{padding:26px 16px;text-align:center;color:var(--ink-3);font-size:13.5px}
+  .notice{margin-top:10px;font-size:12px;color:var(--ink-3)}
+  .err{background:#FDECE6;border:1px solid #F0C4B3;color:#8A3315;border-radius:8px;padding:10px 13px;font-size:13px;margin-top:10px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+  .card h3{font-size:14px;padding:11px 13px;border-bottom:1px solid var(--line-2);display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .card h3 small{font-weight:500;color:var(--ink-3);font-size:11.5px}
+  .card .tablewrap table th,.card .tablewrap table td{padding:7px 10px;font-size:13px}
+
+  @media (max-width:820px){
+    .wrap{padding:14px 13px 60px}
+    h1{font-size:20px}
+    .grid2{grid-template-columns:1fr}
+    th,td{padding:8px 7px;font-size:12.5px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <nav>
+    <a href="index.html">← 상황별 적정주가 계산기</a>
+    <a href="simulator.html">물타기·불타기 시뮬레이터</a>
+    <a href="momentum.html">모멘텀·섹터 스크리너</a>
+    <a href="us-momentum.html">미국장 모멘텀 스크리너</a>
+    <a href="backtest.html">조건식 백테스트</a>
+  </nav>
+  <h1>관심종목 · 장중 적정주가 추적</h1>
+  <p class="sub">토스증권 Open API로 받은 장중 현재가를 공개 적정주가(<span id="regimeLabel">상승장 · B안</span>)와 대조합니다. 카테고리별 관심종목과 전 종목 장중 신호를 함께 볼 수 있습니다.</p>
+  <div class="meta">
+    <span class="chip">적정주가 기준 <b id="metaRegime">상승장 · B안</b></span>
+    <span class="chip">기준 요구수익률 <b id="metaKbase">4.64%</b></span>
+    <span class="chip">마지막 스캔 <b id="metaScan">—</b></span>
+    <span class="chip">전 종목 <b id="metaUniverse">—</b></span>
+  </div>
+  <div class="warnbox">
+    <b>이 페이지는 투자 권유가 아닙니다.</b>
+    적정주가는 공개 재무데이터에 초과이익모델(S-RIM)을 적용한 계산값일 뿐 매수를 추천하는 것이 아니며, 미래 수익을 보장하지 않습니다.
+    이 화면에는 개인 보유주식·계좌 정보가 들어 있지 않고, 누구나 볼 수 있는 공개 시세와 관심종목만 표시됩니다. 투자 판단과 그 결과는 이용자 본인의 몫입니다.
+  </div>
+  <div id="errbox"></div>
+</header>
+
+<section>
+  <div class="stitle">
+    <h2>카테고리별 관심종목</h2>
+    <span id="wlUpdated">불러오는 중…</span>
+  </div>
+  <div class="tabs" id="catTabs"></div>
+  <div class="panel">
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>종목</th>
+            <th>현재가</th>
+            <th>적정주가 (B안)</th>
+            <th>괴리율</th>
+            <th>상태</th>
+          </tr>
+        </thead>
+        <tbody id="wlBody">
+          <tr><td colspan="5" class="empty">불러오는 중…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="notice">괴리율 = (현재가 ÷ 적정주가 − 1) × 100. 음수(초록)는 현재가가 적정주가보다 낮은 저평가 상태입니다. 국면 설정에 따라 적정주가는 달라집니다.</p>
+</section>
+
+<section>
+  <div class="stitle">
+    <h2>전 종목 장중 신호</h2>
+    <span>평일 장중 5~10분 간격 자동 갱신 · 화면은 60초마다 새로고침</span>
+  </div>
+  <div class="tabs" id="sigTabs">
+    <button class="tab on" data-sig="newlyEntered">신규 저평가 진입</button>
+    <button class="tab" data-sig="undervalued">저평가 종목 (현재)</button>
+    <button class="tab" data-sig="reachedFair">적정주가 도달</button>
+  </div>
+  <div class="panel">
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>종목</th>
+            <th>현재가</th>
+            <th>적정주가</th>
+            <th>괴리율</th>
+            <th>이전 괴리율</th>
+          </tr>
+        </thead>
+        <tbody id="sigBody">
+          <tr><td colspan="5" class="empty">불러오는 중…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="notice" id="sigNote">
+    신규 진입은 이번 스캔에서 처음으로 저평가권(현재가 &lt; 적정주가)에 들어온 종목, 적정주가 도달은 이전 스캔에선 적정주가 아래였다가 이번에 적정주가 이상에 오른 종목입니다. 초과이익(ROE &gt; 요구수익률)이 있는 종목만 대상으로 합니다.
+  </p>
+</section>
+
+</div>
+
+<script>
+(function(){
+  var REGIME_LABEL = { up: '상승장 · B안', flat: '횡보장', down: '하락장' };
+  var state = { watch: null, signals: null, cat: null, sig: 'newlyEntered' };
+
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
+    });
+  }
+  function fmtNum(v){ return v == null || !isFinite(v) ? '—' : Math.round(Number(v)).toLocaleString('ko-KR'); }
+  function fmtGap(v){
+    if (v == null || !isFinite(v)) return '<span class="muted">—</span>';
+    var n = Number(v);
+    var cls = n < 0 ? 'neg' : (n > 0 ? 'pos' : '');
+    var sign = n > 0 ? '+' : '';
+    return '<span class="' + cls + '">' + sign + n.toFixed(1) + '%</span>';
+  }
+  function fmtTime(iso){
+    if (!iso) return '—';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+  function badge(status){
+    if (status === 'undervalued') return '<span class="badge b-undervalued">저평가</span>';
+    if (status === 'reached') return '<span class="badge b-reached">적정가 도달</span>';
+    if (status === 'fair') return '<span class="badge b-fair">적정가 근접</span>';
+    return '<span class="badge b-nodata">데이터 없음</span>';
+  }
+
+  function renderMeta(w, s){
+    var opts = (s && s.options) || {};
+    var regime = opts.regime || (w && w.regime) || 'up';
+    var label = REGIME_LABEL[regime] || regime;
+    $('regimeLabel').textContent = label;
+    $('metaRegime').textContent = label;
+    $('metaKbase').textContent = (Number(opts.kbasePct || (w && w.kbasePct) || 4.64)).toFixed(2) + '%';
+    $('metaScan').textContent = fmtTime((s && s.updatedAt) || (w && w.lastScanAt));
+    $('wlUpdated').textContent = (w && w.updatedAt) ? '관심종목 수정 ' + fmtTime(w.updatedAt) : '';
+    var sm = (s && s.summary) || null;
+    if (sm) {
+      var parts = [];
+      if (sm.stocksTotal != null) parts.push('조회 ' + sm.stocksTotal.toLocaleString('ko-KR'));
+      if (sm.quotes != null) parts.push('시세 ' + sm.quotes.toLocaleString('ko-KR'));
+      if (sm.fairValued != null) parts.push('적정가 산출 ' + sm.fairValued.toLocaleString('ko-KR'));
+      $('metaUniverse').textContent = parts.length ? parts.join(' · ') : '—';
+    } else {
+      $('metaUniverse').textContent = '—';
+    }
+  }
+
+  function renderTabs(){
+    var cats = (state.watch && state.watch.categories) || [];
+    if (!cats.length) { $('catTabs').innerHTML = ''; return; }
+    if (!state.cat || !cats.some(function(c){ return c.id === state.cat; })) state.cat = cats[0].id;
+    $('catTabs').innerHTML = cats.map(function(c){
+      var n = (c.stocks || []).length;
+      return '<button class="tab' + (c.id === state.cat ? ' on' : '') + '" data-cat="' + esc(c.id) + '">' + esc(c.name) + ' <span style="opacity:.65">' + n + '</span></button>';
+    }).join('');
+  }
+
+  function renderWatchlist(){
+    var cats = (state.watch && state.watch.categories) || [];
+    var cat = cats.filter(function(c){ return c.id === state.cat; })[0];
+    if (!cat || !(cat.stocks || []).length) {
+      $('wlBody').innerHTML = '<tr><td colspan="5" class="empty">이 카테고리에는 아직 종목이 없습니다.</td></tr>';
+      return;
+    }
+    $('wlBody').innerHTML = cat.stocks.map(function(s){
+      var note = s.note ? ' <span class="muted" style="font-size:11px">(' + esc(s.note) + ')</span>' : '';
+      return '<tr>' +
+        '<td class="name"><b>' + esc(s.name || s.code) + '</b><span class="code">' + esc(s.code) + '</span>' + note + '</td>' +
+        '<td class="num">' + fmtNum(s.price) + '</td>' +
+        '<td class="num">' + fmtNum(s.fairPrice) + '</td>' +
+        '<td class="num">' + fmtGap(s.gapPct) + '</td>' +
+        '<td>' + badge(s.status) + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  function renderSignals(){
+    var sig = (state.signals && state.signals.signals) || {};
+    var list = sig[state.sig] || [];
+    var emptyMsg = {
+      newlyEntered: '이번 스캔에서 새로 저평가권에 들어온 종목이 없습니다.',
+      undervalued: '현재 저평가 기준을 만족하는 종목이 없습니다.',
+      reachedFair: '이번 스캔에서 적정주가에 도달한 종목이 없습니다.'
+    }[state.sig];
+    if (!state.signals || !state.signals.available) {
+      $('sigBody').innerHTML = '<tr><td colspan="5" class="empty">아직 장중 스캔 기록이 없습니다. 평일 장중(09:00~15:30)에 5~10분 간격으로 자동 갱신됩니다.</td></tr>';
+      return;
+    }
+    if (!list.length) {
+      var baseNote = state.signals.baseline ? '<br><span style="font-size:12px">첫 스캔은 기준선만 저장하므로 신규 진입·도달 신호는 다음 스캔부터 잡힙니다.</span>' : '';
+      $('sigBody').innerHTML = '<tr><td colspan="5" class="empty">' + emptyMsg + baseNote + '</td></tr>';
+      return;
+    }
+    $('sigBody').innerHTML = list.map(function(x){
+      var newBadge = x.isNew ? '<span class="badge b-new">신규</span>' : '';
+      return '<tr>' +
+        '<td class="name"><b>' + esc(x.name || x.code) + '</b><span class="code">' + esc(x.code) + '</span>' + newBadge + '</td>' +
+        '<td class="num">' + fmtNum(x.price) + '</td>' +
+        '<td class="num">' + fmtNum(x.fairPrice) + '</td>' +
+        '<td class="num">' + fmtGap(x.gapPct) + '</td>' +
+        '<td class="num">' + fmtGap(x.prevGapPct) + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  function renderAll(){
+    renderTabs();
+    renderWatchlist();
+    renderSignals();
+    renderMeta(state.watch, state.signals);
+  }
+
+  document.addEventListener('click', function(e){
+    var t = e.target.closest ? e.target.closest('.tab') : null;
+    if (!t) return;
+    if (t.getAttribute('data-cat')) { state.cat = t.getAttribute('data-cat'); renderTabs(); renderWatchlist(); }
+    if (t.getAttribute('data-sig')) {
+      state.sig = t.getAttribute('data-sig');
+      Array.prototype.forEach.call(document.querySelectorAll('#sigTabs .tab'), function(el){
+        el.classList.toggle('on', el === t);
+      });
+      renderSignals();
+    }
+  });
+
+  function showErr(msg){
+    if (!msg) { $('errbox').innerHTML = ''; return; }
+    $('errbox').innerHTML = '<div class="err">' + esc(msg) + '</div>';
+  }
+
+  function pull(){
+    return Promise.all([
+      fetch('api/watchlist', { cache: 'no-store' }).then(function(r){ if (!r.ok) throw new Error('관심종목 API ' + r.status); return r.json(); }),
+      fetch('api/intraday/signals', { cache: 'no-store' }).then(function(r){ if (!r.ok) throw new Error('장중 신호 API ' + r.status); return r.json(); })
+    ]).then(function(res){
+      state.watch = res[0];
+      state.signals = res[1];
+      showErr('');
+      renderAll();
+    }).catch(function(e){
+      showErr('데이터를 불러오지 못했습니다: ' + e.message);
+    });
+  }
+
+  pull();
+  setInterval(pull, 60000);
+})();
+</script>
+</body>
+</html>
