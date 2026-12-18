@@ -2,389 +2,341 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>조건식 백테스트</title>
+<meta name="theme-color" content="#070b0f">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='12'%20fill='%23071016'/%3E%3Ctext%20x='32'%20y='42'%20font-size='24'%20font-family='Arial,sans-serif'%20font-weight='bold'%20fill='%2306b6d4'%20text-anchor='middle'%3EFP%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<style>
-  :root{
-    --ink:#16202C; --ink-2:#4A5966; --ink-3:#7B8896;
-    --paper:#EDF0F4; --panel:#FFFFFF; --line:#D6DDE5; --line-2:#E9EEF3;
-    --gain:#12704C; --loss:#B4451C; --accent:#1F5FBF; --amber:#A97614; --r:10px;
-  }
-  *{box-sizing:border-box}
-  html,body{margin:0;padding:0}
-  body{background:var(--paper);color:var(--ink);
-    font-family:"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
-    font-size:15px;line-height:1.55;font-feature-settings:"tnum" 1;-webkit-text-size-adjust:100%}
-  .wrap{max-width:1060px;margin:0 auto;padding:16px 16px 72px}
-  h1,h2,h3{margin:0;font-weight:700;letter-spacing:-0.02em}
-  nav{font-size:13px;display:flex;gap:14px;flex-wrap:wrap}
-  nav a{color:var(--ink-2);text-decoration:none}
-  nav a:hover{text-decoration:underline}
-  header{padding:8px 0 20px;border-bottom:2px solid var(--ink)}
-  h1{font-size:24px;line-height:1.2;margin-top:8px}
-  .sub{color:var(--ink-2);font-size:13.5px;margin-top:6px}
-  .warnbox{margin-top:14px;padding:12px 14px;background:#FDF1EC;border:1px solid #F0C9B8;
-    border-radius:var(--r);color:#7A2E10;font-size:13.5px}
-  .warnbox b{display:block;margin-bottom:4px}
-  section{margin-top:24px}
-  .stitle{display:flex;align-items:baseline;gap:10px;margin-bottom:12px;flex-wrap:wrap}
-  .stitle h2{font-size:17px}
-  .stitle span{font-size:13px;color:var(--ink-3)}
-  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
-  .grid{display:grid;gap:12px 14px;grid-template-columns:repeat(4,1fr)}
-  .f{display:flex;flex-direction:column;gap:5px;min-width:0}
-  .f label{font-size:12.5px;color:var(--ink-2);font-weight:600}
-  .f .hint{font-weight:400;color:var(--ink-3);font-size:11.5px}
-  input,select{font:inherit;font-size:15px;color:var(--ink);background:#FBFCFD;
-    border:1px solid var(--line);border-radius:7px;padding:9px 10px;width:100%}
-  button.act{font:inherit;font-weight:700;font-size:15px;cursor:pointer;background:var(--ink);color:#fff;
-    border:none;border-radius:8px;padding:12px 18px}
-  button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
-  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
-  .fstatus{font-size:13px;color:var(--ink-3)}
-  .fstatus.err{color:var(--loss)} .fstatus.busy{color:var(--accent)}
-  .checks{display:flex;flex-direction:column;gap:8px;margin-top:6px}
-  .chk{display:flex;gap:9px;align-items:flex-start;font-size:13.5px;cursor:pointer}
-  .chk input{width:auto;margin-top:3px}
-  .verdict{border-radius:var(--r);padding:14px 16px;color:#fff}
-  .verdict .tag{font-size:12.5px;opacity:.85;font-weight:700}
-  .verdict .big{font-size:22px;font-weight:800;margin:4px 0 2px}
-  .verdict .line{font-size:13.5px;opacity:.92}
-  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
-  .kpi{background:#F7F9FB;border:1px solid var(--line-2);border-radius:8px;padding:10px 12px}
-  .kpi .k{font-size:11.5px;color:var(--ink-3)}
-  .kpi .v{font-size:18px;font-weight:700;margin-top:2px}
-  table{width:100%;border-collapse:collapse;font-size:13.5px}
-  th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line-2)}
-  th{font-size:12px;color:var(--ink-2);font-weight:600;border-bottom:1px solid var(--line)}
-  th:first-child,td:first-child{text-align:left}
-  tbody tr:last-child td{border-bottom:none}
-  .gain-t{color:var(--gain)} .loss-t{color:var(--loss)}
-  .note{font-size:13px;color:var(--ink-2);margin-top:10px}
-  .warn-t{color:var(--amber);font-weight:600}
-  details{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:0 14px}
-  summary{cursor:pointer;padding:13px 0;font-weight:600;font-size:14.5px}
-  .dbody{padding:12px 0 14px;font-size:13.5px;color:var(--ink-2)}
-  .dbody ul{margin:8px 0;padding-left:18px} .dbody li{margin:4px 0}
-  footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink-3)}
-  @media (max-width:820px){
-    .grid{grid-template-columns:repeat(2,1fr)}
-    .kpis{grid-template-columns:repeat(2,1fr)}
-    h1{font-size:20px} .wrap{padding:14px 13px 60px}
-    table{font-size:12.5px} th,td{padding:7px 6px}
-  }
-</style>
+<link rel="stylesheet" href="terminal-shell.css">
 </head>
-<body>
-<div class="wrap">
+<body data-shell-active="backtest">
+<div id="shellRoot"></div>
 
-<header>
-  <nav>
-    <a href="index.html">상황별 적정주가 계산기</a>
-    <a href="momentum.html">국내 모멘텀</a>
-    <a href="us-momentum.html">미국장 모멘텀</a>
-    <a href="screener.html">저평가·수급</a>
-  </nav>
-  <h1>조건식 백테스트</h1>
-  <p class="sub">
-    조건식을 과거 봉에 되돌려 신호를 전부 찾고, 그 뒤 며칠이 어땠는지 셉니다.
-    목적은 좋은 조건식을 찾아주는 게 아니라, <b>조건을 바꿨을 때 나아졌는지 알 수 있게</b> 하는 것입니다.
-    필터를 하나씩 켜고 끄면서 아래 비교표에 쌓아 보십시오.
-  </p>
-  <div class="warnbox">
-    <b>백테스트 성적은 실제보다 항상 좋게 나옵니다.</b>
-    슬리피지·수수료·상한가 미체결·거래량 부족으로 못 사는 경우가 반영되지 않습니다.
-    그리고 조건을 수십 번 바꿔가며 제일 좋은 걸 고르면 과거에만 맞는 조합을 고르게 됩니다 —
-    그래서 뒤쪽 구간을 떼어두고 <b>검증 구간</b> 성적을 따로 보여줍니다. 그쪽이 무너지면 그 조건은 버리십시오.
-  </div>
-</header>
-
-<section>
-  <div class="stitle"><h2>설정</h2><span>처음에는 종목 수를 작게 잡으세요</span></div>
-  <div class="panel">
-    <div class="grid">
-      <div class="f">
-        <label for="market">시장</label>
-        <select id="market">
-          <option value="ALL">코스피+코스닥</option>
-          <option value="KOSPI">코스피</option>
-          <option value="KOSDAQ" selected>코스닥</option>
-          <option value="US">미국</option>
-        </select>
-      </div>
-      <div class="f">
-        <label for="n">종목 수</label>
-        <input id="n" type="number" value="150" min="5" max="200" step="10">
-        <span class="hint">150종목이면 2~3분</span>
-      </div>
-      <div class="f">
-        <label for="krDays">국내 기간 (일)</label>
-        <input id="krDays" type="number" value="1800" min="300" max="1800" step="100">
-        <span class="hint">1800이면 약 5년 (하락장 포함)</span>
-      </div>
-      <div class="f">
-        <label for="range">미국 기간</label>
-        <select id="range">
-          <option value="2y">2년</option>
-          <option value="5y" selected>5년</option>
-          <option value="10y">10년</option>
-        </select>
-      </div>
-    </div>
-
-    <p class="note" style="margin-top:14px">
-      <b>진입</b> — 눌림을 0으로 두면 신호 다음 봉 시가에 바로 삽니다.
-      값을 넣으면 <b>신호일 종가 대비 그만큼 밀릴 때까지 기다렸다가</b> 그 가격에 삽니다.
-      기다리는 동안 안 밀리면 그 신호는 건너뜁니다.
+<div class="page">
+  <header class="pagehead">
+    <span class="eyebrow">BACKTEST · CONDITION VERIFICATION · OWNER</span>
+    <h1>조건식 백테스트 <small>과거 봉 되돌림 검증</small></h1>
+    <p class="sub">
+      조건식을 과거 봉에 되돌려 신호를 전부 찾고, 그 뒤 며칠이 어땠는지 셉니다.
+      목적은 좋은 조건식을 찾아주는 게 아니라, <b>조건을 바꿨을 때 나아졌는지 알 수 있게</b> 하는 것입니다.
+      필터를 하나씩 켜고 끄면서 아래 비교표에 쌓아 보십시오.
     </p>
-    <div class="grid">
-      <div class="f">
-        <label for="pullback">눌림 대기 (%)</label>
-        <input id="pullback" type="number" value="5" step="0.5" min="0" max="20">
-        <span class="hint">0 = 바로 매수 · 5이면 종가 −5%에 지정가 (검증 결과 최적)</span>
-      </div>
-      <div class="f">
-        <label for="pullbackWait">최대 대기 (거래일)</label>
-        <input id="pullbackWait" type="number" value="3" step="1" min="1" max="10">
-        <span class="hint">이 안에 안 닿으면 진입 안 함</span>
-      </div>
-      <div class="f" style="grid-column:span 2">
-        <span class="hint" style="padding-top:22px;display:block">
-          진입 가격이 낮아지므로 손절폭도 같이 조일 수 있습니다. 대신 <b>진입률</b>이 떨어집니다 — 그 균형을 보세요.
-        </span>
-      </div>
+    <div class="warnbox">
+      <b>백테스트 성적은 실제보다 항상 좋게 나옵니다.</b>
+      슬리피지·수수료·상한가 미체결·거래량 부족으로 못 사는 경우가 반영되지 않습니다.
+      그리고 조건을 수십 번 바꿔가며 제일 좋은 걸 고르면 과거에만 맞는 조합을 고르게 됩니다 —
+      그래서 뒤쪽 구간을 떼어두고 <b>검증 구간</b> 성적을 따로 보여줍니다. 그쪽이 무너지면 그 조건은 버리십시오.
     </div>
+  </header>
 
-    <p class="note" style="margin-top:14px">
-      <b>분할매수</b> — 0이면 1회 매수. 값을 넣으면 1차 진입가에서 그만큼 더 빠질 때
-      나머지를 사고, <b>목표와 손절을 새 평단 기준으로 다시 잡습니다</b>.
-      손절폭은 이 값보다 넉넉해야 추가매수 전에 잘려나가지 않습니다.
-    </p>
-    <div class="grid">
-      <div class="f">
-        <label for="addOn">추가매수 지점 (%)</label>
-        <input id="addOn" type="number" value="0" step="1" min="0" max="40">
-        <span class="hint">0 = 안 함 · 14면 진입가 −14%</span>
-      </div>
-      <div class="f">
-        <label for="firstWeight">1차 비중</label>
-        <select id="firstWeight">
-          <option value="0.5" selected>절반씩 (5:5)</option>
-          <option value="0.3">3:7 (아래에 더 많이)</option>
-          <option value="0.7">7:3 (위에 더 많이)</option>
-        </select>
-      </div>
-      <div class="f" style="grid-column:span 2">
-        <span class="hint" style="padding-top:22px;display:block">
-          수익률은 <b>실제 투입 자금 기준</b>입니다. 추가매수를 안 한 거래는 절반만 넣은 것으로 계산하므로,
-          1회 매수와 같은 잣대로 비교됩니다.
-        </span>
-      </div>
-    </div>
+  <div class="layout-2">
+    <aside class="col">
+      <section class="panel">
+        <div class="ph"><h2>SETTINGS / 설정</h2><span class="tag">처음에는 종목 수를 작게</span></div>
+        <div class="pb">
+          <div class="formgrid">
+            <div class="fld">
+              <label for="market">시장</label>
+              <select id="market">
+                <option value="ALL">코스피+코스닥</option>
+                <option value="KOSPI">코스피</option>
+                <option value="KOSDAQ" selected>코스닥</option>
+                <option value="US">미국</option>
+              </select>
+            </div>
+            <div class="fld">
+              <label for="n">종목 수</label>
+              <input id="n" type="number" value="150" min="5" max="200" step="10">
+              <span class="hint">150종목이면 2~3분</span>
+            </div>
+            <div class="fld">
+              <label for="krDays">국내 기간 (일)</label>
+              <input id="krDays" type="number" value="1800" min="300" max="1800" step="100">
+              <span class="hint">1800이면 약 5년 (하락장 포함)</span>
+            </div>
+            <div class="fld">
+              <label for="range">미국 기간</label>
+              <select id="range">
+                <option value="2y">2년</option>
+                <option value="5y" selected>5년</option>
+                <option value="10y">10년</option>
+              </select>
+            </div>
+          </div>
 
-    <p class="note" style="margin-top:14px"><b>청산</b> — 아래 조건 중 먼저 닿는 쪽에 팝니다.</p>
-    <div class="grid">
-      <div class="f">
-        <label for="target">목표 수익률 (%)</label>
-        <input id="target" type="number" value="6" step="0.5" min="0.5">
-      </div>
-      <div class="f">
-        <label for="stop">손절폭 (%)</label>
-        <input id="stop" type="number" value="6" step="0.5" min="0.5">
-      </div>
-      <div class="f">
-        <label for="hold">최대 보유 (거래일)</label>
-        <input id="hold" type="number" value="10" step="1" min="1" max="40">
-        <span class="hint">기간 만료 시 종가 청산</span>
-      </div>
-      <div class="f">
-        <label for="splitDate">검증 구간 시작일</label>
-        <input id="splitDate" type="date">
-        <span class="hint">비워두면 뒤 3분의 1을 자동으로 뗍니다</span>
-      </div>
-    </div>
+          <div class="subhead"><span>진입</span></div>
+          <p class="note" style="margin-top:0">
+            눌림을 0으로 두면 신호 다음 봉 시가에 바로 삽니다.
+            값을 넣으면 <b>신호일 종가 대비 그만큼 밀릴 때까지 기다렸다가</b> 그 가격에 삽니다.
+            기다리는 동안 안 밀리면 그 신호는 건너뜁니다.
+          </p>
+          <div class="formgrid">
+            <div class="fld">
+              <label for="pullback">눌림 대기 (%)</label>
+              <input id="pullback" type="number" value="5" step="0.5" min="0" max="20">
+              <span class="hint">0 = 바로 매수 · 5이면 종가 −5% 지정가</span>
+            </div>
+            <div class="fld">
+              <label for="pullbackWait">최대 대기 (거래일)</label>
+              <input id="pullbackWait" type="number" value="3" step="1" min="1" max="10">
+              <span class="hint">이 안에 안 닿으면 진입 안 함</span>
+            </div>
+          </div>
+          <p class="note">진입 가격이 낮아지므로 손절폭도 같이 조일 수 있습니다. 대신 <b>진입률</b>이 떨어집니다 — 그 균형을 보세요.</p>
 
-    <p class="note" style="margin-top:16px"><b>조건</b></p>
-    <div class="checks">
-      <label class="chk"><input type="checkbox" id="useBase" checked>
-        <span id="baseLabel">내 조건식 사용</span></label>
-      <div id="filterList" style="display:flex;flex-direction:column;gap:8px;padding-left:2px"></div>
-    </div>
+          <div class="subhead"><span>분할매수</span></div>
+          <p class="note" style="margin-top:0">
+            0이면 1회 매수. 값을 넣으면 1차 진입가에서 그만큼 더 빠질 때
+            나머지를 사고, <b>목표와 손절을 새 평단 기준으로 다시 잡습니다</b>.
+            손절폭은 이 값보다 넉넉해야 추가매수 전에 잘려나가지 않습니다.
+          </p>
+          <div class="formgrid">
+            <div class="fld">
+              <label for="addOn">추가매수 지점 (%)</label>
+              <input id="addOn" type="number" value="0" step="1" min="0" max="40">
+              <span class="hint">0 = 안 함 · 14면 진입가 −14%</span>
+            </div>
+            <div class="fld">
+              <label for="firstWeight">1차 비중</label>
+              <select id="firstWeight">
+                <option value="0.5" selected>절반씩 (5:5)</option>
+                <option value="0.3">3:7 (아래에 더 많이)</option>
+                <option value="0.7">7:3 (위에 더 많이)</option>
+              </select>
+            </div>
+          </div>
+          <p class="note">수익률은 <b>실제 투입 자금 기준</b>입니다. 추가매수를 안 한 거래는 절반만 넣은 것으로 계산하므로, 1회 매수와 같은 잣대로 비교됩니다.</p>
 
-    <div class="row">
-      <button class="act" id="btnRun">백테스트 실행</button>
-      <button class="act ghost" id="btnClear">비교표 지우기</button>
-      <span id="status" class="fstatus">종목별로 긴 일봉을 받아옵니다. 처음 실행은 데이터를 받느라 더 걸리고, 두 번째부터는 캐시로 빨라집니다.</span>
-    </div>
+          <div class="subhead"><span>청산</span></div>
+          <p class="note" style="margin-top:0">아래 조건 중 먼저 닿는 쪽에 팝니다.</p>
+          <div class="formgrid">
+            <div class="fld">
+              <label for="target">목표 수익률 (%)</label>
+              <input id="target" type="number" value="6" step="0.5" min="0.5">
+            </div>
+            <div class="fld">
+              <label for="stop">손절폭 (%)</label>
+              <input id="stop" type="number" value="6" step="0.5" min="0.5">
+            </div>
+            <div class="fld">
+              <label for="hold">최대 보유 (거래일)</label>
+              <input id="hold" type="number" value="10" step="1" min="1" max="40">
+              <span class="hint">기간 만료 시 종가 청산</span>
+            </div>
+            <div class="fld">
+              <label for="splitDate">검증 구간 시작일</label>
+              <input id="splitDate" type="date">
+              <span class="hint">비워두면 뒤 3분의 1을 자동으로 뗍니다</span>
+            </div>
+          </div>
+
+          <div class="subhead"><span>조건</span></div>
+          <div class="checks">
+            <label class="chk"><input type="checkbox" id="useBase" checked>
+              <span id="baseLabel">내 조건식 사용</span></label>
+            <div id="filterList" style="display:flex;flex-direction:column;gap:5px;padding-left:2px"></div>
+          </div>
+
+          <div class="row">
+            <button class="act" id="btnRun" type="button">백테스트 실행</button>
+            <button class="act ghost" id="btnClear" type="button">비교표 지우기</button>
+          </div>
+          <p id="status" class="fstatus" style="margin-top:6px">종목별로 긴 일봉을 받아옵니다. 처음 실행은 데이터를 받느라 더 걸리고, 두 번째부터는 캐시로 빨라집니다.</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="ph"><h2>SEARCH / 조합 탐색</h2><span class="tag">필터 조합 전수</span></div>
+        <div class="pb">
+          <p class="note" style="margin-top:0">
+            위 설정(시장·종목 수·기간·진입·청산)을 그대로 쓰고, <b>추가 필터의 모든 조합</b>을 돌립니다.
+            수백 개 중 1등은 운으로도 나오므로, <b>1등이 아니라 상위권에 반복해서 등장하는 필터</b>를 보십시오.
+          </p>
+          <div class="formgrid">
+            <div class="fld">
+              <label for="maxFilters">조합 최대 개수</label>
+              <select id="maxFilters">
+                <option value="1">1개씩</option>
+                <option value="2" selected>2개까지</option>
+                <option value="3">3개까지 (느림)</option>
+              </select>
+            </div>
+            <div class="fld">
+              <label for="objective">정렬 기준</label>
+              <select id="objective">
+                <option value="avg" selected>평균 수익률</option>
+                <option value="stop">손절률 낮은 순</option>
+                <option value="edge">벤치마크 대비</option>
+                <option value="test">검증 구간 성적</option>
+              </select>
+            </div>
+            <div class="fld">
+              <label for="minTrades">최소 신호 건수</label>
+              <input id="minTrades" type="number" value="50" step="10" min="10">
+              <span class="hint">이보다 적으면 순위에서 뺍니다</span>
+            </div>
+            <div class="fld">
+              <label for="minYearAvg">연도별 최저 허용 (%)</label>
+              <input id="minYearAvg" type="number" value="0" step="0.5">
+              <span class="hint">한 해라도 이 아래면 탈락</span>
+            </div>
+          </div>
+          <div class="row">
+            <button class="act" id="btnSearch" type="button">조합 탐색 실행</button>
+          </div>
+          <p id="searchStatus" class="fstatus" style="margin-top:6px">일봉은 한 번만 받고 조합만 바꿔 계산하므로, 첫 실행 뒤로는 빠릅니다.</p>
+        </div>
+      </section>
+    </aside>
+
+    <main class="col">
+      <section id="resultSec" class="panel" style="display:none">
+        <div class="ph"><h2>RESULT / 결과</h2><span class="tag" id="resultMeta"></span></div>
+        <div class="pb">
+          <div class="verdict" id="verdict"></div>
+          <div class="kpis" id="kpis" style="margin-top:8px"></div>
+          <p class="note" id="edgeNote"></p>
+          <div class="infobox" id="addOnBox" style="display:none">
+            <b>분할매수 결과</b>
+            <div class="tablewrap" style="margin-top:6px">
+              <table class="dtbl">
+                <thead><tr><th>구분</th><th>비율</th><th>평균</th></tr></thead>
+                <tbody id="addOnTable"></tbody>
+              </table>
+            </div>
+            <p class="note" id="addOnNote" style="margin-top:6px"></p>
+          </div>
+
+          <div class="subhead"><span>구간별</span><span class="tag" style="text-transform:none">검증 구간은 조건을 고를 때 쓰지 않은 기간</span></div>
+          <div class="tablewrap">
+            <table class="dtbl">
+              <thead><tr><th>구간</th><th>건수</th><th>평균</th><th>승률</th><th>목표도달</th><th>손절</th><th>기간만료</th></tr></thead>
+              <tbody id="splitTable"></tbody>
+            </table>
+          </div>
+
+          <div class="subhead"><span>연도별</span><span class="tag" style="text-transform:none">건수 20 미만인 해는 회색</span></div>
+          <div class="tablewrap">
+            <table class="dtbl">
+              <thead><tr><th>연도</th><th>건수</th><th>평균</th><th>승률</th><th>목표도달</th><th>손절</th><th>안 팔았다면</th><th>최악</th></tr></thead>
+              <tbody id="yearTable"></tbody>
+            </table>
+          </div>
+
+          <div class="subhead"><span>조건 충족 개수별</span><span class="tag" style="text-transform:none">빡빡하게 걸수록 나아지는지</span></div>
+          <div class="tablewrap">
+            <table class="dtbl">
+              <thead><tr><th>충족</th><th>건수</th><th>평균</th><th>승률</th></tr></thead>
+              <tbody id="passTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <div id="searchSec" style="display:none">
+        <section class="panel">
+          <div class="ph"><h2>FILTER FREQ / 상위권에 자주 나온 필터</h2><span class="tag" id="searchMeta"></span></div>
+          <div class="pb">
+            <p class="note" style="margin-top:0"><b>이 표를 먼저 보십시오.</b> 개별 조합 1등보다 훨씬 믿을 만합니다.</p>
+            <div class="tablewrap">
+              <table class="dtbl">
+                <thead><tr><th>필터</th><th>상위권 등장</th><th>비율</th><th>평균</th><th>손절률</th></tr></thead>
+                <tbody id="freqTable"></tbody>
+              </table>
+            </div>
+            <p class="note" id="baselineNote"></p>
+          </div>
+        </section>
+
+        <section class="panel" style="margin-top:8px">
+          <div class="ph"><h2>SURVIVORS / 살아남은 조합</h2><span class="tag">최대 30개</span></div>
+          <div class="pb">
+            <div class="tablewrap">
+              <table class="dtbl">
+                <thead><tr><th>조합</th><th>건수</th><th>평균</th><th>승률</th><th>목표도달</th><th>손절률</th><th>검증구간</th><th>최악의 해</th></tr></thead>
+                <tbody id="comboTable"></tbody>
+              </table>
+            </div>
+            <p class="note">검증 구간과 최악의 해가 둘 다 양호한 조합만 여기 올라옵니다. 그래도 실전에서 그대로 재현되지는 않습니다.</p>
+          </div>
+        </section>
+      </div>
+
+      <section id="compareSec" class="panel" style="display:none">
+        <div class="ph"><h2>COMPARE / 변형 비교</h2><span class="tag">실행할 때마다 쌓입니다</span></div>
+        <div class="pb">
+          <div class="tablewrap">
+            <table class="dtbl">
+              <thead><tr>
+                <th>조건</th><th>건수</th><th>진입률</th><th>평균</th><th>승률</th><th>목표도달</th>
+                <th>검증구간 평균</th><th>검증 건수</th><th>벤치대비</th>
+              </tr></thead>
+              <tbody id="compareTable"></tbody>
+            </table>
+          </div>
+          <p class="note">검증 구간 성적이 학습 구간보다 크게 나쁘면 그 조합은 과거에만 맞는 것입니다. 건수가 30 미만이면 숫자를 믿지 마십시오.</p>
+        </div>
+      </section>
+
+      <section id="tradesSec" class="panel" style="display:none">
+        <div class="ph"><h2>TRADES / 최근 매매</h2><span class="tag">계산이 맞는지 눈으로 확인</span></div>
+        <div class="pb">
+          <div class="tablewrap">
+            <table class="dtbl">
+              <thead><tr><th>신호일</th><th>종목</th><th>진입</th><th>평단</th><th>청산</th><th>결과</th><th>사유</th><th>보유</th><th>최대하락</th></tr></thead>
+              <tbody id="tradeTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="ph"><h2>METHOD / NOTES</h2><span class="tag">숫자를 읽는 법 · 한계</span></div>
+        <div class="pb">
+          <details>
+            <summary>이 숫자를 어떻게 읽는가</summary>
+            <div class="dbody">
+              <ul>
+                <li><b>벤치마크 대비</b>가 가장 중요합니다. 상승장에서는 아무 날이나 사도 오릅니다. 신호가 의미 있으려면 아무 날 진입 평균보다 나아야 합니다. 이 값이 0 근처면 그 조건식은 아무것도 하고 있지 않은 것입니다.</li>
+                <li><b>목표 도달률</b>이 “5~10% 먹고 나오는 그림”에 해당합니다. 승률보다 이 숫자를 보십시오. 승률은 +0.1%도 승리로 세지만 그건 먹은 게 아닙니다.</li>
+                <li><b>평균 최대상승폭(MFE)</b>이 목표치에 한참 못 미치면, 목표를 낮춰야 한다는 뜻입니다. 반대로 MFE가 목표보다 훨씬 크면 너무 일찍 팔고 있는 것입니다.</li>
+                <li><b>평균 최대하락폭(MAE)</b>은 손절폭을 정하는 근거입니다. MAE가 -8%인데 손절을 5%에 두면 이길 거래도 손절로 끝납니다.</li>
+                <li><b>일목균형표 계열 필터</b>는 "구름 위 상승추세에서 기준선까지 눌린 자리"를 잡습니다. 널리 참고되는 조건검색식을 항목별로 나눠 넣은 것이라, 하나씩 켜면서 어느 항목이 실제로 성적을 올리는지 확인할 수 있습니다. 120·240일선 조건은 일봉이 그만큼 필요하니 국내 기간을 1800일로 두고 쓰십시오.</li>
+                <li><b>거래대금 500억 필터는 한국 기준</b>입니다. 미국은 단위가 백만 달러라 값이 맞지 않으니, 미국장에서는 이 항목을 끄고 쓰십시오.</li>
+                <li><b>분할매수를 볼 때는 평균을 믿지 마십시오.</b> 손실을 확정하지 않고 미루면 상승장에서는 대부분 회복되므로 백테스트가 거의 항상 좋게 평가합니다. 진짜 위험은 “물타고도 못 살아난” 소수 거래에 있습니다. 그 비율, 최악의 거래, 하위 10% 값을 보십시오.</li>
+                <li><b>조합 탐색은 1등을 믿으면 안 됩니다.</b> 수백 개를 돌리면 1등은 운으로도 나옵니다. “상위권에 자주 나온 필터” 표를 보고, 거기 반복 등장하는 것만 실제 조건식에 넣을지 고민하십시오. 그리고 기준선(필터 없음)보다 못하면 그 필터는 도움이 안 되는 것입니다.</li>
+                <li><b>연도별 표</b>에서 특정 해만 유독 좋거나 나쁘면, 그 조건식은 그 해의 장세에 기대고 있는 것입니다. 매년 비슷하게 나와야 믿을 만합니다. “안 팔았다면”은 목표·손절 없이 보유 기간을 다 채웠을 때의 수익률이라, 너무 일찍 파는지 판단하는 데 씁니다.</li>
+                <li><b>진입률</b>은 신호 중 실제로 살 수 있었던 비율입니다. 눌림을 깊게 기다릴수록 성적은 좋아지지만 진입률이 떨어집니다. 진입률이 20% 아래로 내려가면 실전에서는 거의 기회가 없다는 뜻입니다.</li>
+                <li><b>건수 30 미만</b>은 통계가 아닙니다. 종목 수나 기간을 늘리십시오.</li>
+                <li><b>검증 구간</b>에서 무너지면 버리십시오. 학습 구간 성적이 아무리 좋아도 의미 없습니다.</li>
+              </ul>
+            </div>
+          </details>
+          <details>
+            <summary>한계</summary>
+            <div class="dbody">
+              <ul>
+                <li>슬리피지·수수료·세금이 없습니다. 실제 수익률은 이보다 낮습니다.</li>
+                <li>상한가에 걸려 못 사거나 거래량이 모자라 못 사는 경우가 반영되지 않습니다. 소형주일수록 차이가 큽니다.</li>
+                <li>목표·손절이 같은 날 둘 다 닿으면 일봉만으로는 순서를 알 수 없어 손절로 셉니다. 실제보다 보수적입니다.</li>
+                <li>지금 유니버스는 <b>현재 시점의</b> 시가총액 상위입니다. 과거에 상장폐지됐거나 순위 밖으로 밀려난 종목은 빠져 있어, 살아남은 종목만 보는 편향이 있습니다. 성적이 실제보다 좋게 나오는 방향입니다.</li>
+                <li>국내 일봉은 수정주가 기준이라 액면분할·증자 이력이 있는 종목은 HTS와 값이 다를 수 있습니다.</li>
+              </ul>
+            </div>
+          </details>
+        </div>
+      </section>
+    </main>
   </div>
-</section>
+</div>
 
-<section id="resultSec" style="display:none">
-  <div class="stitle"><h2>결과</h2><span id="resultMeta"></span></div>
-  <div class="panel">
-    <div class="verdict" id="verdict"></div>
-    <div class="kpis" id="kpis"></div>
-    <p class="note" id="edgeNote"></p>
-    <div id="addOnBox" style="display:none;margin-top:14px;padding:12px 14px;background:#FBF7EE;border:1px solid #E8DCC2;border-radius:10px;font-size:13.5px">
-      <b>분할매수 결과</b>
-      <table style="margin-top:8px">
-        <thead><tr><th>구분</th><th>비율</th><th>평균</th></tr></thead>
-        <tbody id="addOnTable"></tbody>
-      </table>
-      <p class="note" id="addOnNote" style="margin-top:8px"></p>
-    </div>
-
-    <p class="note" style="margin-top:16px"><b>구간별</b> — 검증 구간은 조건을 고를 때 쓰지 않은 기간입니다.</p>
-    <table>
-      <thead><tr><th>구간</th><th>건수</th><th>평균</th><th>승률</th><th>목표도달</th><th>손절</th><th>기간만료</th></tr></thead>
-      <tbody id="splitTable"></tbody>
-    </table>
-
-    <p class="note" style="margin-top:16px"><b>연도별</b> — 특정 해에만 통한 조건인지 봅니다. 건수 20 미만인 해는 회색입니다.</p>
-    <table>
-      <thead><tr><th>연도</th><th>건수</th><th>평균</th><th>승률</th><th>목표도달</th><th>손절</th><th>안 팔았다면</th><th>최악</th></tr></thead>
-      <tbody id="yearTable"></tbody>
-    </table>
-
-    <p class="note" style="margin-top:16px"><b>조건 충족 개수별</b> — 빡빡하게 걸수록 나아지는지 봅니다.</p>
-    <table>
-      <thead><tr><th>충족</th><th>건수</th><th>평균</th><th>승률</th></tr></thead>
-      <tbody id="passTable"></tbody>
-    </table>
-  </div>
-</section>
-
-<section>
-  <div class="stitle"><h2>조합 탐색</h2><span>필터 조합을 전부 돌려 살아남는 것만 추립니다</span></div>
-  <div class="panel">
-    <p class="note" style="margin-top:0">
-      위 설정(시장·종목 수·기간·진입·청산)을 그대로 쓰고, <b>추가 필터의 모든 조합</b>을 돌립니다.
-      수백 개 중 1등은 운으로도 나오므로, <b>1등이 아니라 상위권에 반복해서 등장하는 필터</b>를 보십시오.
-    </p>
-    <div class="grid">
-      <div class="f">
-        <label for="maxFilters">조합 최대 개수</label>
-        <select id="maxFilters">
-          <option value="1">1개씩</option>
-          <option value="2" selected>2개까지</option>
-          <option value="3">3개까지 (느림)</option>
-        </select>
-      </div>
-      <div class="f">
-        <label for="objective">무엇을 기준으로 정렬</label>
-        <select id="objective">
-          <option value="avg" selected>평균 수익률</option>
-          <option value="stop">손절률 낮은 순</option>
-          <option value="edge">벤치마크 대비</option>
-          <option value="test">검증 구간 성적</option>
-        </select>
-      </div>
-      <div class="f">
-        <label for="minTrades">최소 신호 건수</label>
-        <input id="minTrades" type="number" value="50" step="10" min="10">
-        <span class="hint">이보다 적으면 순위에서 뺍니다</span>
-      </div>
-      <div class="f">
-        <label for="minYearAvg">연도별 최저 허용 (%)</label>
-        <input id="minYearAvg" type="number" value="0" step="0.5">
-        <span class="hint">한 해라도 이 아래면 탈락</span>
-      </div>
-    </div>
-    <div class="row">
-      <button class="act" id="btnSearch">조합 탐색 실행</button>
-      <span id="searchStatus" class="fstatus">일봉은 한 번만 받고 조합만 바꿔 계산하므로, 첫 실행 뒤로는 빠릅니다.</span>
-    </div>
-  </div>
-</section>
-
-<section id="searchSec" style="display:none">
-  <div class="stitle"><h2>상위권에 자주 나온 필터</h2><span id="searchMeta"></span></div>
-  <div class="panel">
-    <p class="note" style="margin-top:0"><b>이 표를 먼저 보십시오.</b> 개별 조합 1등보다 훨씬 믿을 만합니다.</p>
-    <table>
-      <thead><tr><th>필터</th><th>상위권 등장</th><th>비율</th><th>평균</th><th>손절률</th></tr></thead>
-      <tbody id="freqTable"></tbody>
-    </table>
-    <p class="note" id="baselineNote"></p>
-  </div>
-
-  <div class="stitle" style="margin-top:22px"><h2>살아남은 조합</h2><span>최대 30개</span></div>
-  <div class="panel" style="overflow-x:auto">
-    <table>
-      <thead><tr><th>조합</th><th>건수</th><th>평균</th><th>승률</th><th>목표도달</th><th>손절률</th><th>검증구간</th><th>최악의 해</th></tr></thead>
-      <tbody id="comboTable"></tbody>
-    </table>
-    <p class="note">검증 구간과 최악의 해가 둘 다 양호한 조합만 여기 올라옵니다. 그래도 실전에서 그대로 재현되지는 않습니다.</p>
-  </div>
-</section>
-
-<section id="compareSec" style="display:none">
-  <div class="stitle"><h2>변형 비교</h2><span>실행할 때마다 쌓입니다</span></div>
-  <div class="panel" style="overflow-x:auto">
-    <table>
-      <thead><tr>
-        <th>조건</th><th>건수</th><th>진입률</th><th>평균</th><th>승률</th><th>목표도달</th>
-        <th>검증구간 평균</th><th>검증 건수</th><th>벤치대비</th>
-      </tr></thead>
-      <tbody id="compareTable"></tbody>
-    </table>
-    <p class="note">검증 구간 성적이 학습 구간보다 크게 나쁘면 그 조합은 과거에만 맞는 것입니다. 건수가 30 미만이면 숫자를 믿지 마십시오.</p>
-  </div>
-</section>
-
-<section id="tradesSec" style="display:none">
-  <div class="stitle"><h2>최근 매매</h2><span>계산이 맞는지 눈으로 확인</span></div>
-  <div class="panel" style="overflow-x:auto">
-    <table>
-      <thead><tr><th>신호일</th><th>종목</th><th>진입</th><th>평단</th><th>청산</th><th>결과</th><th>사유</th><th>보유</th><th>최대하락</th></tr></thead>
-      <tbody id="tradeTable"></tbody>
-    </table>
-  </div>
-</section>
-
-<section>
-  <details>
-    <summary>이 숫자를 어떻게 읽는가</summary>
-    <div class="dbody">
-      <ul>
-        <li><b>벤치마크 대비</b>가 가장 중요합니다. 상승장에서는 아무 날이나 사도 오릅니다. 신호가 의미 있으려면 아무 날 진입 평균보다 나아야 합니다. 이 값이 0 근처면 그 조건식은 아무것도 하고 있지 않은 것입니다.</li>
-        <li><b>목표 도달률</b>이 “5~10% 먹고 나오는 그림”에 해당합니다. 승률보다 이 숫자를 보십시오. 승률은 +0.1%도 승리로 세지만 그건 먹은 게 아닙니다.</li>
-        <li><b>평균 최대상승폭(MFE)</b>이 목표치에 한참 못 미치면, 목표를 낮춰야 한다는 뜻입니다. 반대로 MFE가 목표보다 훨씬 크면 너무 일찍 팔고 있는 것입니다.</li>
-        <li><b>평균 최대하락폭(MAE)</b>은 손절폭을 정하는 근거입니다. MAE가 -8%인데 손절을 5%에 두면 이길 거래도 손절로 끝납니다.</li>
-        <li><b>일목균형표 계열 필터</b>는 "구름 위 상승추세에서 기준선까지 눌린 자리"를 잡습니다. 널리 참고되는 조건검색식을 항목별로 나눠 넣은 것이라, 하나씩 켜면서 어느 항목이 실제로 성적을 올리는지 확인할 수 있습니다. 120·240일선 조건은 일봉이 그만큼 필요하니 국내 기간을 1800일로 두고 쓰십시오.</li>
-        <li><b>거래대금 500억 필터는 한국 기준</b>입니다. 미국은 단위가 백만 달러라 값이 맞지 않으니, 미국장에서는 이 항목을 끄고 쓰십시오.</li>
-        <li><b>분할매수를 볼 때는 평균을 믿지 마십시오.</b> 손실을 확정하지 않고 미루면 상승장에서는 대부분 회복되므로 백테스트가 거의 항상 좋게 평가합니다. 진짜 위험은 “물타고도 못 살아난” 소수 거래에 있습니다. 그 비율, 최악의 거래, 하위 10% 값을 보십시오.</li>
-        <li><b>조합 탐색은 1등을 믿으면 안 됩니다.</b> 수백 개를 돌리면 1등은 운으로도 나옵니다. “상위권에 자주 나온 필터” 표를 보고, 거기 반복 등장하는 것만 실제 조건식에 넣을지 고민하십시오. 그리고 기준선(필터 없음)보다 못하면 그 필터는 도움이 안 되는 것입니다.</li>
-        <li><b>연도별 표</b>에서 특정 해만 유독 좋거나 나쁘면, 그 조건식은 그 해의 장세에 기대고 있는 것입니다. 매년 비슷하게 나와야 믿을 만합니다. “안 팔았다면”은 목표·손절 없이 보유 기간을 다 채웠을 때의 수익률이라, 너무 일찍 파는지 판단하는 데 씁니다.</li>
-        <li><b>진입률</b>은 신호 중 실제로 살 수 있었던 비율입니다. 눌림을 깊게 기다릴수록 성적은 좋아지지만 진입률이 떨어집니다. 진입률이 20% 아래로 내려가면 실전에서는 거의 기회가 없다는 뜻입니다.</li>
-        <li><b>건수 30 미만</b>은 통계가 아닙니다. 종목 수나 기간을 늘리십시오.</li>
-        <li><b>검증 구간</b>에서 무너지면 버리십시오. 학습 구간 성적이 아무리 좋아도 의미 없습니다.</li>
-      </ul>
-    </div>
-  </details>
-  <details style="margin-top:8px">
-    <summary>한계</summary>
-    <div class="dbody">
-      <ul>
-        <li>슬리피지·수수료·세금이 없습니다. 실제 수익률은 이보다 낮습니다.</li>
-        <li>상한가에 걸려 못 사거나 거래량이 모자라 못 사는 경우가 반영되지 않습니다. 소형주일수록 차이가 큽니다.</li>
-        <li>목표·손절이 같은 날 둘 다 닿으면 일봉만으로는 순서를 알 수 없어 손절로 셉니다. 실제보다 보수적입니다.</li>
-        <li>지금 유니버스는 <b>현재 시점의</b> 시가총액 상위입니다. 과거에 상장폐지됐거나 순위 밖으로 밀려난 종목은 빠져 있어, 살아남은 종목만 보는 편향이 있습니다. 성적이 실제보다 좋게 나오는 방향입니다.</li>
-        <li>국내 일봉은 수정주가 기준이라 액면분할·증자 이력이 있는 종목은 HTS와 값이 다를 수 있습니다.</li>
-      </ul>
-    </div>
-  </details>
-</section>
-
-<footer>
+<footer class="foot">
   이 페이지는 계산 도구입니다. 과거 성적은 미래 수익을 보장하지 않으며, 투자 판단과 그 결과는 이용자 본인의 몫입니다.
   <div id="buildInfo" style="margin-top:6px"></div>
 </footer>
 
-</div>
-
+<script src="terminal-shell.js"></script>
 <script>
 (function(){
   var $ = function(id){ return document.getElementById(id); };
@@ -394,6 +346,20 @@
   function plain(n, d){ return (n==null || !isFinite(n)) ? '—' : n.toFixed(d==null?1:d) + '%'; }
   function cls(n){ return (n==null) ? '' : (n>=0 ? 'gain-t' : 'loss-t'); }
   function status(msg, kind){ var e=$('status'); e.className='fstatus'+(kind?' '+kind:''); e.textContent=msg; }
+
+  /* 국내 6자리 종목 매매 행은 클릭 시 터미널 새 탭으로 */
+  function codeAttr(code){
+    var c = String(code || '');
+    return /^\d{6}$/.test(c) ? ' data-code="' + c + '" title="터미널에서 열기"' : '';
+  }
+  document.addEventListener('click', function(e){
+    var el = e.target && e.target.closest ? e.target.closest('[data-code]') : null;
+    if (!el) return;
+    if (e.target.closest && e.target.closest('input,label,a,select,button')) return;
+    var code = el.getAttribute('data-code');
+    if (!/^\d{6}$/.test(code)) return;
+    window.open('terminal.html?code=' + encodeURIComponent(code), '_blank', 'noopener');
+  });
 
   var FILTERS = [];
   var comparisons = [];
@@ -462,7 +428,7 @@
     $('resultMeta').textContent = label;
 
     if(!o.trades){
-      $('verdict').style.background = '#4A5966';
+      $('verdict').className = 'verdict v-hold';
       $('verdict').innerHTML = '<div class="tag">신호 없음</div><div class="big">0건</div>'
         + '<div class="line">조건이 너무 빡빡합니다. 필터를 줄이거나 종목 수·기간을 늘리세요.</div>';
       $('kpis').innerHTML = ''; $('splitTable').innerHTML = ''; $('passTable').innerHTML = '';
@@ -472,7 +438,7 @@
 
     var edge = o.edgeVsBenchmarkPct;
     var good = edge != null && edge > 0.5 && o.trades >= 30;
-    $('verdict').style.background = good ? '#12704C' : (edge != null && edge < 0 ? '#B4451C' : '#A97614');
+    $('verdict').className = 'verdict ' + (good ? 'v-buy' : (edge != null && edge < 0 ? 'v-trim' : 'v-watch'));
     $('verdict').innerHTML =
       '<div class="tag">목표 ' + $('target').value + '% · 손절 ' + $('stop').value + '% · 최대 ' + $('hold').value + '일 보유</div>'
       + '<div class="big">목표 도달 ' + plain(o.targetHitRatePct) + ' · 평균 ' + pct(o.avgReturnPct) + '</div>'
@@ -495,7 +461,7 @@
       ['기간 다 채웠을 때', pct(o.avgBuyHoldPct)],
       ['아무 날 진입 평균', pct(o.benchmarkAvgPct)],
       ['진입률', d.entryRatePct == null ? '—' : plain(d.entryRatePct)
-        + ' <span style="font-size:11px;color:#7B8896">(' + o.trades + '/' + d.signalTotal + ')</span>'],
+        + ' <span style="font-size:9px;color:var(--ink3)">(' + o.trades + '/' + d.signalTotal + ')</span>'],
       ['평균 진입 지연', o.avgEntryDelayBars == null ? '—' : o.avgEntryDelayBars + '일'],
     ].map(function(x){
       return '<div class="kpi"><div class="k">' + x[0] + '</div><div class="v">' + x[1] + '</div></div>';
@@ -537,7 +503,7 @@
 
     $('yearTable').innerHTML = (d.byYear||[]).map(function(y){
       // 표본이 적은 해는 숫자가 튀므로 회색으로 낮춰 보여준다.
-      var dim = y.reliable ? '' : ' style="color:#7B8896"';
+      var dim = y.reliable ? '' : ' class="dim"';
       return '<tr' + dim + '><td>' + y.year + '</td><td>' + y.trades + '</td>'
         + '<td class="' + (y.reliable ? cls(y.avgReturnPct) : '') + '">' + pct(y.avgReturnPct) + '</td>'
         + '<td>' + plain(y.winRatePct) + '</td><td>' + plain(y.targetHitRatePct) + '</td>'
@@ -555,9 +521,9 @@
     if((d.sampleTrades||[]).length){
       $('tradesSec').style.display = 'block';
       $('tradeTable').innerHTML = d.sampleTrades.map(function(t){
-        return '<tr><td>' + t.date + '</td><td>' + esc(t.name || t.code) + '</td>'
+        return '<tr' + codeAttr(t.code) + '><td>' + t.date + '</td><td>' + esc(t.name || t.code) + '</td>'
           + '<td>' + t.entry + '</td>'
-          + '<td>' + (t.addedAt != null ? t.avgPrice + ' <span style="color:#A97614">물</span>' : '—') + '</td>'
+          + '<td>' + (t.addedAt != null ? t.avgPrice + ' <span style="color:var(--amber)">물</span>' : '—') + '</td>'
           + '<td>' + t.exit + '</td>'
           + '<td class="' + cls(t.returnPct) + '">' + pct(t.returnPct) + '</td>'
           + '<td>' + ({target:'목표', stop:'손절', timeout:'만료'}[t.exitReason] || t.exitReason) + '</td>'
@@ -636,17 +602,17 @@
             + '<td class="' + cls(r.avgReturnPct) + '">' + pct(r.avgReturnPct) + '</td>'
             + '<td>' + plain(r.winRatePct) + '</td><td>' + plain(r.targetHitRatePct) + '</td>'
             + '<td>' + plain(r.stopHitRatePct) + '</td>'
-            + '<td class="' + cls(r.testAvgPct) + '">' + pct(r.testAvgPct) + ' <span style="color:#7B8896">(' + r.testTrades + ')</span></td>'
+            + '<td class="' + cls(r.testAvgPct) + '">' + pct(r.testAvgPct) + ' <span style="color:var(--ink3)">(' + r.testTrades + ')</span></td>'
             + '<td class="' + cls(r.worstYearAvgPct) + '">' + pct(r.worstYearAvgPct) + '</td></tr>';
         }).join('')
       : '<tr><td colspan="8">통과한 조합이 없습니다.</td></tr>';
   }
 
-  var PAGE_VERSION = '2026-09-13i';
+  var PAGE_VERSION = '2026-12-19c';
   fetch('/api/health').then(function(r){ return r.json(); }).then(function(j){
     var same = j.build && j.build.indexOf(PAGE_VERSION) === 0;
     $('buildInfo').innerHTML = '화면 ' + PAGE_VERSION + ' · 서버 ' + esc(j.build || '(표시 없음)')
-      + (same ? '' : ' <b style="color:#B4451C">— 화면과 서버 판이 다릅니다.</b>');
+      + (same ? '' : ' <b style="color:var(--red2)">— 화면과 서버 판이 다릅니다.</b>');
   }).catch(function(){});
 })();
 </script>

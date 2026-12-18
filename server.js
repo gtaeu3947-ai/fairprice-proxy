@@ -3848,7 +3848,7 @@ app.get('/api/terminal/flow/:code', async (req, res) => {
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-19b SnapTerminal UI';
+const BUILD = '2026-12-19c 전체 페이지 터미널 UI 통일';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,

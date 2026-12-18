@@ -2,345 +2,241 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>미국장 모멘텀·섹터 스크리너</title>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='14'%20fill='%2316202C'/%3E%3Crect%20x='14'%20y='34'%20width='8'%20height='18'%20rx='2'%20fill='%23C8342B'/%3E%3Crect%20x='28'%20y='22'%20width='8'%20height='30'%20rx='2'%20fill='%23A97614'/%3E%3Crect%20x='42'%20y='14'%20width='8'%20height='38'%20rx='2'%20fill='%231F5FBF'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#070b0f">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='12'%20fill='%23071016'/%3E%3Ctext%20x='32'%20y='42'%20font-size='24'%20font-family='Arial,sans-serif'%20font-weight='bold'%20fill='%2306b6d4'%20text-anchor='middle'%3EFP%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<style>
-  :root{
-    --ink:#16202C; --ink-2:#4A5966; --ink-3:#7B8896;
-    --paper:#EDF0F4; --panel:#FFFFFF; --line:#D6DDE5; --line-2:#E9EEF3;
-    --gain:#12704C; --loss:#B4451C; --accent:#1F5FBF; --amber:#A97614;
-    --r:10px;
-  }
-  *{box-sizing:border-box}
-  html,body{margin:0;padding:0}
-  body{
-    background:var(--paper); color:var(--ink);
-    font-family:"Pretendard Variable",Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic","맑은 고딕",sans-serif;
-    font-size:15px; line-height:1.55; font-feature-settings:"tnum" 1; -webkit-text-size-adjust:100%;
-  }
-  .wrap{max-width:1060px;margin:0 auto;padding:16px 16px 72px}
-  h1,h2,h3{margin:0;font-weight:700;letter-spacing:-0.02em}
-
-  nav{font-size:13px;display:flex;gap:14px;flex-wrap:wrap}
-  nav a{color:var(--ink-2);text-decoration:none}
-  nav a:hover{text-decoration:underline}
-
-  header{padding:8px 0 20px;border-bottom:2px solid var(--ink)}
-  h1{font-size:24px;line-height:1.2;margin-top:8px}
-  .sub{color:var(--ink-2);font-size:13.5px;margin-top:6px}
-
-  .warnbox{margin-top:14px;padding:12px 14px;background:#FDF1EC;border:1px solid #F0C9B8;
-    border-radius:var(--r);color:#7A2E10;font-size:13.5px}
-  .warnbox b{display:block;margin-bottom:4px}
-
-  section{margin-top:24px}
-  .stitle{display:flex;align-items:baseline;gap:10px;margin-bottom:12px;flex-wrap:wrap}
-  .stitle h2{font-size:17px}
-  .stitle span{font-size:13px;color:var(--ink-3)}
-
-  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
-  .grid{display:grid;gap:12px 14px;grid-template-columns:repeat(4,1fr)}
-  .grid2{display:grid;gap:12px 14px;grid-template-columns:repeat(2,1fr)}
-  .f{display:flex;flex-direction:column;gap:5px;min-width:0}
-  .f label{font-size:12.5px;color:var(--ink-2);font-weight:600}
-  .f .hint{font-weight:400;color:var(--ink-3);font-size:11.5px}
-  input,select{font:inherit;font-size:15px;color:var(--ink);background:#FBFCFD;
-    border:1px solid var(--line);border-radius:7px;padding:9px 10px;width:100%;font-feature-settings:"tnum" 1}
-  input:focus,select:focus,button:focus-visible{outline:2.5px solid var(--accent);outline-offset:1px}
-
-  button.act{font:inherit;font-weight:700;font-size:15px;cursor:pointer;background:var(--ink);color:#fff;
-    border:none;border-radius:8px;padding:12px 18px}
-  button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
-  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
-  .fstatus{font-size:13px;color:var(--ink-3)}
-  .fstatus.err{color:var(--loss)} .fstatus.busy{color:var(--accent)}
-
-  /* 조건식 표 */
-  .cond{font-size:13.5px}
-  .cond .cr{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--line-2);align-items:baseline}
-  .cond .cr:last-child{border-bottom:none}
-  .cond .k{font-weight:800;color:var(--accent);width:16px;flex:none}
-  .cond .d{color:var(--ink-2);font-size:12.5px;margin-left:auto;text-align:right}
-
-  /* 시장 국면 */
-  .verdict{border-radius:var(--r);padding:14px 16px;color:#fff}
-  .verdict .tag{font-size:12.5px;opacity:.85;font-weight:700}
-  .verdict .big{font-size:22px;font-weight:800;letter-spacing:-0.02em;margin:4px 0 2px}
-  .verdict .line{font-size:13.5px;opacity:.92}
-  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-  .chip{background:#fff;border:1px solid var(--line);border-radius:20px;padding:5px 12px;font-size:12.5px;cursor:pointer}
-  .chip b{color:var(--gain)}
-  .chip.dn b{color:var(--loss)}
-
-  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-  .cand{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:15px;
-    border-top:4px solid var(--accent);position:relative}
-  .cand.near{border-top-color:var(--amber)}
-  .cand .rank{position:absolute;top:-12px;left:14px;background:var(--accent);color:#fff;font-size:12px;
-    font-weight:800;padding:3px 9px;border-radius:12px}
-  .cand.near .rank{background:var(--amber)}
-  .cand h3{font-size:15.5px;margin-top:6px}
-  .cand .code{color:var(--ink-3);font-size:12.5px;font-weight:400}
-  .cand .sec{display:inline-block;margin-top:6px;font-size:11.5px;background:#EEF3FA;color:#1F5FBF;
-    border-radius:5px;padding:2px 7px}
-  .cand .metric{display:flex;justify-content:space-between;font-size:13px;margin-top:7px;padding-top:7px;
-    border-top:1px solid var(--line-2)}
-  .cand .metric span:first-child{color:var(--ink-2)}
-  .badges{display:flex;gap:4px;margin:10px 0 2px}
-  .b{flex:1;text-align:center;font-size:11px;font-weight:800;padding:4px 0;border-radius:5px;
-    background:#F1F4F8;color:var(--ink-3)}
-  .b.on{background:var(--gain);color:#fff}
-  .gain-t{color:var(--gain)} .loss-t{color:var(--loss)}
-  .strictTag{font-size:11px;font-weight:700;background:var(--gain);color:#fff;border-radius:5px;padding:2px 7px}
-  .nearTag{font-size:11px;font-weight:700;background:#FBF2DE;color:#7A5605;border-radius:5px;padding:2px 7px}
-
-  table{width:100%;border-collapse:collapse;font-size:13.5px}
-  th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line-2)}
-  th{font-size:12px;color:var(--ink-2);font-weight:600;border-bottom:1px solid var(--line)}
-  th:first-child,td:first-child{text-align:left}
-  tbody tr:last-child td{border-bottom:none}
-  .empty{color:var(--ink-3);font-size:13.5px;padding:20px 4px;text-align:center}
-  .note{font-size:13px;color:var(--ink-2);margin-top:10px}
-  details{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:0 14px}
-  summary{cursor:pointer;padding:13px 0;font-weight:600;font-size:14.5px}
-  details[open] summary{border-bottom:1px solid var(--line-2)}
-  .dbody{padding:12px 0 14px;font-size:13.5px;color:var(--ink-2)}
-  .dbody ul{margin:8px 0;padding-left:18px} .dbody li{margin:4px 0}
-  footer{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink-3)}
-
-  @media (max-width:820px){
-    .grid{grid-template-columns:repeat(2,1fr)}
-    .cards{grid-template-columns:1fr}
-    h1{font-size:20px} .wrap{padding:14px 13px 60px}
-  }
-</style>
+<link rel="stylesheet" href="terminal-shell.css">
 </head>
-<body>
-<div class="wrap">
+<body data-shell-active="us-momentum">
+<div id="shellRoot"></div>
 
-<header>
-  <nav>
-    <a href="index.html">상황별 적정주가 계산기</a>
-    <a href="momentum.html">국내 모멘텀 스크리너</a>
-    <a href="backtest.html">조건식 백테스트</a>
-    <a href="screener.html">저평가·수급 스크리너</a>
-    <a href="simulator.html">물타기·불타기 시뮬레이터</a>
-  </nav>
-  <h1>미국장 모멘텀·섹터 스크리너</h1>
-  <p class="sub">
-    <a href="momentum.html">국내 모멘텀 탭</a>과 같은 조건식·같은 지표를 미국 상장 종목에 적용합니다.
-    데이터는 나스닥 스크리너(유니버스)와 야후 차트(일봉)에서 받아옵니다.
-    미국은 기관·외국인 일별 순매수가 공개되지 않아 <b>수급 축이 없습니다</b> —
-    조건 충족·섹터 강도·거래량 급증 세 축으로 순위를 매기고 적정주가를 얹습니다.
-  </p>
-  <div class="warnbox">
-    <b>이 페이지는 투자 권유가 아닙니다.</b>
-    아래 결과는 정해진 지표 계산식을 통과한 종목을 나열한 것일 뿐이며, 매수를 추천하는 것이 아닙니다.
-    기술적 돌파 신호는 참고용 스크리닝 기준이고 미래 수익을 보장하지 않습니다. 투자 판단과 그 결과는 이용자 본인의 몫입니다.
-  </div>
-</header>
-
-<section id="condSec">
-  <div class="stitle">
-    <h2>조건식</h2>
-    <span id="condMeta"></span>
-    <button class="chip" id="btnToggleCond" style="margin-left:auto">보이기</button>
-  </div>
-  <div class="panel cond" id="condPanel" style="display:none">
-    <div id="condList"></div>
-    <p class="note" id="condNote"></p>
-  </div>
-</section>
-
-<section>
-  <div class="stitle"><h2>스캔 조건</h2><span>기본값 그대로도 실행할 수 있습니다</span></div>
-  <div class="panel">
-    <div class="grid">
-      <div class="f">
-        <label for="mode">유니버스 기준</label>
-        <select id="mode">
-          <option value="marketCap" selected>시가총액 상위</option>
-          <option value="turnover">거래대금 상위</option>
-        </select>
-        <span class="hint">거래대금 쪽이 잘 움직이는 종목을 잡습니다</span>
-      </div>
-      <div class="f">
-        <label for="n">유니버스 크기</label>
-        <input id="n" type="number" value="300" min="20" max="600" step="50">
-        <span class="hint">300종목이면 2~3분. 야후 한도 때문에 국내보다 느립니다</span>
-      </div>
-      <div class="f">
-        <label for="barsAgo">기준 봉</label>
-        <select id="barsAgo">
-          <option value="0" selected>0봉전 (최근 봉)</option>
-          <option value="1">1봉전 (그 전날)</option>
-        </select>
-        <span class="hint">미국장 마감이 한국 새벽이라 낮에는 전일 확정봉입니다</span>
-      </div>
-      <div class="f">
-        <label for="minPass">최소 조건 충족 개수</label>
-        <select id="minPass"></select>
-      </div>
-    </div>
-
-    <p class="note" style="margin-top:14px">
-      아래 넷은 <b>작전주를 거르는 하한선</b>입니다. 거래대금 기준으로 뽑을 때 특히 중요합니다.
+<div class="page">
+  <header class="pagehead">
+    <span class="eyebrow">MOMENTUM · US EQUITIES · OWNER</span>
+    <h1>미국장 모멘텀·섹터 스크리너 <small>나스닥 스크리너 × 야후 일봉</small></h1>
+    <p class="sub">
+      <a href="momentum.html">국내 모멘텀 탭</a>과 같은 조건식·같은 지표를 미국 상장 종목에 적용합니다.
+      데이터는 나스닥 스크리너(유니버스)와 야후 차트(일봉)에서 받아옵니다.
+      미국은 기관·외국인 일별 순매수가 공개되지 않아 <b>수급 축이 없습니다</b> —
+      조건 충족·섹터 강도·거래량 급증 세 축으로 순위를 매기고 적정주가를 얹습니다.
     </p>
-    <div class="grid">
-      <div class="f">
-        <label for="minPrice">최소 주가 ($)</label>
-        <input id="minPrice" type="number" value="5" step="1" min="0">
-        <span class="hint">SEC 페니스톡 기준선</span>
-      </div>
-      <div class="f">
-        <label for="minMarketCap">최소 시가총액 (백만$)</label>
-        <input id="minMarketCap" type="number" value="500" step="100" min="0">
-      </div>
-      <div class="f">
-        <label for="minTurnover">최소 거래대금 (백만$)</label>
-        <input id="minTurnover" type="number" value="20" step="5" min="0">
-        <span class="hint"><b>20일 평균</b>입니다. 하루 띄운 종목은 여기서 걸립니다</span>
-      </div>
-      <div class="f">
-        <label for="minListedYears">최소 상장 경과 (년)</label>
-        <input id="minListedYears" type="number" value="1" step="1" min="0">
-        <span class="hint">IPO·SPAC 합병 직후 제외</span>
-      </div>
+    <div class="warnbox">
+      <b>이 페이지는 투자 권유가 아닙니다.</b>
+      아래 결과는 정해진 지표 계산식을 통과한 종목을 나열한 것일 뿐이며, 매수를 추천하는 것이 아닙니다.
+      기술적 돌파 신호는 참고용 스크리닝 기준이고 미래 수익을 보장하지 않습니다. 투자 판단과 그 결과는 이용자 본인의 몫입니다.
     </div>
+  </header>
 
-    <p class="note" style="margin-top:14px">
-      아래 넷은 <b>순위 가중치</b>입니다. 조건식을 전부 만족한 종목이 항상 앞에 옵니다.
-    </p>
-    <div class="grid">
-      <div class="f">
-        <label for="weightCond">조건 충족 가중치</label>
-        <input id="weightCond" type="number" value="40" step="5" min="0">
-      </div>
-      <div class="f">
-        <label for="weightSector">섹터 강도 가중치</label>
-        <input id="weightSector" type="number" value="30" step="5" min="0">
-      </div>
-      <div class="f">
-        <label for="weightVolume">거래량 급증 가중치</label>
-        <input id="weightVolume" type="number" value="10" step="5" min="0">
-        <span class="hint">높이면 급등 자체를 쫓게 됩니다</span>
-      </div>
-      <div class="f">
-        <label for="weightKeyword">테마 키워드 가중치</label>
-        <input id="weightKeyword" type="number" value="20" step="5" min="0">
-      </div>
-    </div>
+  <div class="layout-2">
+    <aside class="col">
+      <section class="panel" id="condSec">
+        <div class="ph">
+          <h2>CONDITIONS / 조건식</h2>
+          <span class="tag" id="condMeta"></span>
+          <button class="chip" id="btnToggleCond" type="button" style="margin-left:auto">보이기</button>
+        </div>
+        <div class="pb cond" id="condPanel" style="display:none">
+          <div id="condList"></div>
+          <p class="note" id="condNote"></p>
+        </div>
+      </section>
 
-    <div class="grid" style="margin-top:14px">
-      <div class="f">
-        <label for="regime">시장 국면 <span class="hint">— 적정주가 계산용</span></label>
-        <select id="regime">
-          <option value="up" selected>상승장</option>
-          <option value="flat">횡보장</option>
-          <option value="down">하락장</option>
-        </select>
-      </div>
-      <div class="f">
-        <label for="kbase">기준 요구수익률 (%)</label>
-        <input id="kbase" type="number" value="5.5" step="0.01">
-        <span class="hint">미국 회사채 수준</span>
-      </div>
-      <div class="f" style="grid-column:span 2">
-        <label for="keywords">테마 키워드 <span class="hint">— 영문으로 넣습니다</span></label>
-        <input id="keywords" type="text" value="Semiconductor,Energy,Defense,Utilities" placeholder="쉼표로 구분 · 예: Semiconductor, Energy">
-        <span class="hint">섹터·업종·종목명에 걸리면 가점. 대소문자는 무시합니다.</span>
-      </div>
-    </div>
+      <section class="panel">
+        <div class="ph"><h2>SCAN PARAMS / 스캔 조건</h2><span class="tag">기본값 그대로 실행 가능</span></div>
+        <div class="pb">
+          <div class="formgrid">
+            <div class="fld">
+              <label for="mode">유니버스 기준</label>
+              <select id="mode">
+                <option value="marketCap" selected>시가총액 상위</option>
+                <option value="turnover">거래대금 상위</option>
+              </select>
+              <span class="hint">거래대금 쪽이 잘 움직이는 종목을 잡습니다</span>
+            </div>
+            <div class="fld">
+              <label for="n">유니버스 크기</label>
+              <input id="n" type="number" value="300" min="20" max="600" step="50">
+              <span class="hint">300종목이면 2~3분. 야후 한도 때문에 국내보다 느립니다</span>
+            </div>
+            <div class="fld">
+              <label for="barsAgo">기준 봉</label>
+              <select id="barsAgo">
+                <option value="0" selected>0봉전 (최근 봉)</option>
+                <option value="1">1봉전 (그 전날)</option>
+              </select>
+              <span class="hint">미국장 마감이 한국 새벽이라 낮에는 전일 확정봉입니다</span>
+            </div>
+            <div class="fld">
+              <label for="minPass">최소 조건 충족 개수</label>
+              <select id="minPass"></select>
+            </div>
+          </div>
 
-    <div class="row">
-      <button class="act" id="btnScan">스캔 실행</button>
-      <span id="status" class="fstatus">나스닥 스크리너로 후보군을 추린 뒤 종목별 일봉을 받아옵니다. 야후 한도 때문에 300종목이면 2~3분 걸립니다.</span>
-    </div>
+          <p class="note">
+            아래 넷은 <b>작전주를 거르는 하한선</b>입니다. 거래대금 기준으로 뽑을 때 특히 중요합니다.
+          </p>
+          <div class="formgrid">
+            <div class="fld">
+              <label for="minPrice">최소 주가 ($)</label>
+              <input id="minPrice" type="number" value="5" step="1" min="0">
+              <span class="hint">SEC 페니스톡 기준선</span>
+            </div>
+            <div class="fld">
+              <label for="minMarketCap">최소 시가총액 (백만$)</label>
+              <input id="minMarketCap" type="number" value="500" step="100" min="0">
+            </div>
+            <div class="fld">
+              <label for="minTurnover">최소 거래대금 (백만$)</label>
+              <input id="minTurnover" type="number" value="20" step="5" min="0">
+              <span class="hint"><b>20일 평균</b>. 하루 띄운 종목은 여기서 걸립니다</span>
+            </div>
+            <div class="fld">
+              <label for="minListedYears">최소 상장 경과 (년)</label>
+              <input id="minListedYears" type="number" value="1" step="1" min="0">
+              <span class="hint">IPO·SPAC 합병 직후 제외</span>
+            </div>
+          </div>
+
+          <p class="note">
+            아래 넷은 <b>순위 가중치</b>입니다. 조건식을 전부 만족한 종목이 항상 앞에 옵니다.
+          </p>
+          <div class="formgrid">
+            <div class="fld">
+              <label for="weightCond">조건 충족 가중치</label>
+              <input id="weightCond" type="number" value="40" step="5" min="0">
+            </div>
+            <div class="fld">
+              <label for="weightSector">섹터 강도 가중치</label>
+              <input id="weightSector" type="number" value="30" step="5" min="0">
+            </div>
+            <div class="fld">
+              <label for="weightVolume">거래량 급증 가중치</label>
+              <input id="weightVolume" type="number" value="10" step="5" min="0">
+              <span class="hint">높이면 급등 자체를 쫓게 됩니다</span>
+            </div>
+            <div class="fld">
+              <label for="weightKeyword">테마 키워드 가중치</label>
+              <input id="weightKeyword" type="number" value="20" step="5" min="0">
+            </div>
+            <div class="fld">
+              <label for="regime">시장 국면 <span class="hint">적정주가용</span></label>
+              <select id="regime">
+                <option value="up" selected>상승장</option>
+                <option value="flat">횡보장</option>
+                <option value="down">하락장</option>
+              </select>
+            </div>
+            <div class="fld">
+              <label for="kbase">기준 요구수익률 (%)</label>
+              <input id="kbase" type="number" value="5.5" step="0.01">
+              <span class="hint">미국 회사채 수준</span>
+            </div>
+            <div class="fld span2">
+              <label for="keywords">테마 키워드 <span class="hint">영문으로 넣습니다</span></label>
+              <input id="keywords" type="text" value="Semiconductor,Energy,Defense,Utilities" placeholder="쉼표로 구분 · 예: Semiconductor, Energy">
+              <span class="hint">섹터·업종·종목명에 걸리면 가점. 대소문자는 무시합니다.</span>
+            </div>
+          </div>
+
+          <div class="row">
+            <button class="act" id="btnScan" type="button">스캔 실행</button>
+          </div>
+          <p id="status" class="fstatus" style="margin-top:6px">나스닥 스크리너로 후보군을 추린 뒤 종목별 일봉을 받아옵니다. 야후 한도 때문에 300종목이면 2~3분 걸립니다.</p>
+        </div>
+      </section>
+    </aside>
+
+    <main class="col">
+      <section id="marketSec" class="panel" style="display:none">
+        <div class="ph"><h2>MARKET REGIME / 시장 국면과 강한 섹터</h2><span class="tag" id="marketMeta"></span></div>
+        <div class="pb">
+          <div class="verdict" id="marketVerdict"></div>
+          <p class="note"><b>강한 업종</b> — 유니버스 종목을 나스닥 스크리너의 GICS 분류로 묶어 최근 5일·20일 수익률로 매긴 순위입니다. 눌러서 테마 키워드에 넣을 수 있습니다.</p>
+          <div class="chips" id="sectorChips"></div>
+          <p class="note" style="color:var(--ink3)"><b>약한 업종</b></p>
+          <div class="chips" id="sectorChipsDown"></div>
+        </div>
+      </section>
+
+      <section id="resultSec" class="panel" style="display:none">
+        <div class="ph"><h2>TOP / 미국장 TOP <span class="nTop">6</span></h2><span class="tag" id="scanMeta"></span></div>
+        <div class="pb">
+          <div id="cards" class="cards"></div>
+          <p class="empty" id="emptyMsg" style="display:none">조건을 만족한 종목이 없습니다. “최소 조건 충족 개수”를 낮추거나, 최소 거래대금을 내리거나, 유니버스를 넓혀 보세요.</p>
+        </div>
+      </section>
+
+      <div class="layout-main">
+        <section id="runnerSec" class="panel" style="display:none">
+          <div class="ph"><h2>NEXT RANK / 다음 순위</h2><span class="tag">참고용</span></div>
+          <div class="pb nopad tablewrap">
+            <table class="dtbl">
+              <thead><tr><th>종목</th><th>섹터</th><th>조건</th><th>점수</th><th>종가</th><th>20일평균거래대금</th><th>5일</th><th>20일</th></tr></thead>
+              <tbody id="runnerTable"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="funnelSec" class="panel" style="display:none">
+          <div class="ph"><h2>FUNNEL / 조건별 통과 종목 수</h2><span class="tag">어디서 걸러졌는지</span></div>
+          <div class="pb nopad tablewrap">
+            <table class="dtbl">
+              <thead><tr><th>조건</th><th>통과 종목 수</th></tr></thead>
+              <tbody id="funnelTable"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel">
+        <div class="ph"><h2>METHOD / NOTES</h2><span class="tag">강한 섹터 · 한계</span></div>
+        <div class="pb">
+          <details>
+            <summary>“강한 섹터”를 어떻게 정하는가</summary>
+            <div class="dbody">
+              <ul>
+                <li>나스닥 스크리너의 GICS 섹터 분류로 유니버스 종목을 묶습니다.</li>
+                <li>업종 강도 = 구성종목 <b>5일 수익률 평균의 백분위 × 0.7 + 20일 수익률 평균의 백분위 × 0.3</b>. 단기 돌파를 찾는 스크리너라 최근 5일에 더 비중을 뒀습니다.</li>
+                <li>유니버스 안에 구성종목이 3개 미만인 업종은 표본이 작아 순위에서 빼고 중립(0.5)으로 둡니다.</li>
+                <li>시장 국면은 지수를 따로 받지 않고 <b>조회한 종목 중 20일선 위에 있는 비율</b>로 읽습니다. 65% 이상이면 강세, 45~65%면 중립, 45% 미만이면 약세입니다.</li>
+                <li><b>적정주가의 ROE는 최근 12개월 값 하나입니다.</b> 야후에서 3년치 ROE를 안 주기 때문에 같은 값을 세 번 넣습니다 — “최근 ROE가 그대로 유지된다”는 가정이 됩니다. 실적 변동이 큰 기업에서는 국내 탭보다 신뢰도가 떨어지니 참고용으로만 보십시오.</li>
+                <li><b>야후 재무(quoteSummary)는 401이 자주 납니다.</b> 그러면 적정주가만 빠지고 스크리너 자체는 정상 동작합니다. <code>/api/us-fundamentals-raw/AAPL</code>로 상태를 확인할 수 있습니다.</li>
+                <li><b>괴리율은 이 화면의 종가 기준</b>입니다. 음수면 적정주가보다 싸다는 뜻입니다. 자기자본을 BPS로 추정한 종목은 카드에 그 사실을 표시합니다 — 정확한 값이 필요하면 계산기에서 직접 확인하십시오.</li>
+                <li><b>조건식은 저장소 코드에 없습니다.</b> 서버 환경변수 <code>MOMENTUM_CONDITIONS</code>(또는 gitignore된 <code>conditions.local.json</code>)에서만 읽으므로, GitHub 저장소가 공개돼 있어도 조건 내용은 노출되지 않습니다. 화면에서도 상단 “보이기”를 눌러야 펼쳐집니다.</li>
+                <li><b>뉴스나 국제 정세를 서버가 직접 읽지는 않습니다.</b> 정세에 대한 판단은 “테마 키워드” 칸에 직접 넣으시면 그 단어가 업종명·종목명에 걸릴 때 가점으로 반영됩니다.</li>
+              </ul>
+            </div>
+          </details>
+          <details>
+            <summary>한계와 주의사항</summary>
+            <div class="dbody">
+              <ul>
+                <li><b>거래대금 기준은 2단으로 거릅니다.</b> 나스닥 스크리너가 주는 거래량은 <b>당일</b> 값이라 그것만 보면 하루 띄운 종목이 1등으로 올라옵니다. 그래서 후보군만 그걸로 넓게 잡고, 실제 <b>20일 평균</b> 거래대금은 받아온 일봉에서 직접 계산해 거릅니다.</li>
+                <li>주가·시가총액·상장기간 하한과 워런트·유닛·우선주 제외가 기본으로 걸려 있습니다. 그래도 유통주식이 극히 적은 소형주는 완전히 걸러지지 않습니다 — 적정주가가 계산되지 않거나 괴리율이 비상식적인 종목은 의심하십시오.</li>
+                <li>미국 상장은 7천 종목이 넘습니다. 유니버스 300이면 그중 상위 300만 봅니다. HTS 전 종목 검색과 결과가 다른 것은 당연합니다.</li>
+                <li>미국장 마감은 한국 시간 새벽 5~6시입니다(서머타임 기준). 한국 낮에 돌리면 0봉전이 이미 확정된 전날 봉이라 값이 흔들리지 않습니다.</li>
+                <li>야후는 공식 API가 아니라 사이트가 쓰는 경로를 그대로 부르는 것입니다. 예고 없이 막힐 수 있어 Stooq를 예비 경로로 붙여뒀습니다.</li>
+                <li>일봉은 수정주가 기준이라 액면분할·증자 이력이 있는 종목은 HTS와 지표값이 미세하게 다를 수 있습니다.</li>
+                <li>“강한 섹터”는 최근 수익률로 매긴 것이라 이미 많이 오른 업종이 상위에 옵니다. 지속될지 꺾일지는 이 지표로 알 수 없습니다.</li>
+                <li>결과는 과거·현재 데이터에 대한 계산일 뿐이며, 다음 날 주가를 예측하지 않습니다.</li>
+              </ul>
+            </div>
+          </details>
+        </div>
+      </section>
+    </main>
   </div>
-</section>
+</div>
 
-<section id="marketSec" style="display:none">
-  <div class="stitle"><h2>시장 국면과 강한 섹터</h2><span id="marketMeta"></span></div>
-  <div class="panel">
-    <div class="verdict" id="marketVerdict"></div>
-    <p class="note"><b>강한 업종</b> — 유니버스 종목을 네이버 업종 분류로 묶어 최근 5일·20일 수익률로 매긴 순위입니다. 눌러서 테마 키워드에 넣을 수 있습니다.</p>
-    <div class="chips" id="sectorChips"></div>
-    <p class="note" style="color:var(--ink-3)"><b>약한 업종</b></p>
-    <div class="chips" id="sectorChipsDown"></div>
-  </div>
-</section>
-
-<section id="resultSec" style="display:none">
-  <div class="stitle"><h2>TOP <span class="nTop">6</span></h2><span id="scanMeta"></span></div>
-  <div id="cards" class="cards"></div>
-  <p class="empty" id="emptyMsg" style="display:none">조건을 만족한 종목이 없습니다. “최소 조건 충족 개수”를 낮추거나, 최소 거래대금을 내리거나, 유니버스를 넓혀 보세요.</p>
-</section>
-
-<section id="runnerSec" style="display:none">
-  <div class="stitle"><h2>다음 순위</h2><span>참고용</span></div>
-  <div class="panel">
-    <table>
-      <thead><tr><th>종목</th><th>섹터</th><th>조건</th><th>점수</th><th>종가</th><th>20일평균거래대금</th><th>5일</th><th>20일</th></tr></thead>
-      <tbody id="runnerTable"></tbody>
-    </table>
-  </div>
-</section>
-
-<section id="funnelSec" style="display:none">
-  <div class="stitle"><h2>조건별 통과 종목 수</h2><span>어디서 걸러졌는지</span></div>
-  <div class="panel">
-    <table>
-      <thead><tr><th>조건</th><th>통과 종목 수</th></tr></thead>
-      <tbody id="funnelTable"></tbody>
-    </table>
-  </div>
-</section>
-
-<section>
-  <details>
-    <summary>“강한 섹터”를 어떻게 정하는가</summary>
-    <div class="dbody">
-      <ul>
-        <li>네이버 금융의 업종 분류를 받아와 유니버스 종목을 업종별로 묶습니다(업종 목록 1건 + 업종별 구성종목 약 40건, 하루 한 번만 받고 12시간 캐시).</li>
-        <li>업종 강도 = 구성종목 <b>5일 수익률 평균의 백분위 × 0.7 + 20일 수익률 평균의 백분위 × 0.3</b>. 단기 돌파를 찾는 스크리너라 최근 5일에 더 비중을 뒀습니다.</li>
-        <li>유니버스 안에 구성종목이 3개 미만인 업종은 표본이 작아 순위에서 빼고 중립(0.5)으로 둡니다.</li>
-        <li>시장 국면은 지수를 따로 받지 않고 <b>유니버스 종목 중 20일선 위에 있는 비율</b>로 읽습니다. 65% 이상이면 강세, 45~65%면 중립, 45% 미만이면 약세입니다.</li>
-        <li><b>적정주가의 ROE는 최근 12개월 값 하나입니다.</b> 야후에서 3년치 ROE를 안 주기 때문에 같은 값을 세 번 넣습니다 — “최근 ROE가 그대로 유지된다”는 가정이 됩니다. 실적 변동이 큰 기업에서는 국내 탭보다 신뢰도가 떨어지니 참고용으로만 보십시오.</li>
-        <li><b>야후 재무(quoteSummary)는 401이 자주 납니다.</b> 그러면 적정주가만 빠지고 스크리너 자체는 정상 동작합니다. <code>/api/us-fundamentals-raw/AAPL</code>로 상태를 확인할 수 있습니다.</li>
-        <li><b>괴리율은 이 화면의 종가 기준</b>입니다. 음수면 적정주가보다 싸다는 뜻입니다. 자기자본을 BPS로 추정한 종목은 카드에 그 사실을 표시합니다 — 정확한 값이 필요하면 계산기에서 직접 확인하십시오.</li>
-        <li><b>조건식은 저장소 코드에 없습니다.</b> 서버 환경변수 <code>MOMENTUM_CONDITIONS</code>(또는 gitignore된 <code>conditions.local.json</code>)에서만 읽으므로, GitHub 저장소가 공개돼 있어도 조건 내용은 노출되지 않습니다. 화면에서도 상단 “보이기”를 눌러야 펼쳐집니다.</li>
-        <li><b>뉴스나 국제 정세를 서버가 직접 읽지는 않습니다.</b> 정세에 대한 판단은 “테마 키워드” 칸에 직접 넣으시면 그 단어가 업종명·종목명에 걸릴 때 가점으로 반영됩니다.</li>
-      </ul>
-    </div>
-  </details>
-  <details style="margin-top:8px">
-    <summary>한계와 주의사항</summary>
-    <div class="dbody">
-      <ul>
-        <li><b>거래대금 기준은 2단으로 거릅니다.</b> 나스닥 스크리너가 주는 거래량은 <b>당일</b> 값이라 그것만 보면 하루 띄운 종목이 1등으로 올라옵니다. 그래서 후보군만 그걸로 넓게 잡고, 실제 <b>20일 평균</b> 거래대금은 받아온 일봉에서 직접 계산해 거릅니다.</li>
-        <li>주가·시가총액·상장기간 하한과 워런트·유닛·우선주 제외가 기본으로 걸려 있습니다. 그래도 유통주식이 극히 적은 소형주는 완전히 걸러지지 않습니다 — 적정주가가 계산되지 않거나 괴리율이 비상식적인 종목은 의심하십시오.</li>
-        <li>미국 상장은 7천 종목이 넘습니다. 유니버스 300이면 그중 상위 300만 봅니다. HTS 전 종목 검색과 결과가 다른 것은 당연합니다.</li>
-        <li>미국장 마감은 한국 시간 새벽 5~6시입니다(서머타임 기준). 한국 낮에 돌리면 0봉전이 이미 확정된 전날 봉이라 값이 흔들리지 않습니다.</li>
-        <li>야후는 공식 API가 아니라 사이트가 쓰는 경로를 그대로 부르는 것입니다. 예고 없이 막힐 수 있어 Stooq를 예비 경로로 붙여뒀습니다.</li>
-        <li>일봉은 수정주가 기준(네이버 차트)이라 액면분할·증자 이력이 있는 종목은 HTS와 지표값이 미세하게 다를 수 있습니다.</li>
-        <li>HTS와 결과 차이가 크면 <code>/api/ohlcv/종목코드</code>로 조건별 지표값을 직접 대조해 보세요. 지표 파라미터 해석 차이일 수 있습니다.</li>
-        <li>“강한 섹터”는 최근 수익률로 매긴 것이라 이미 많이 오른 업종이 상위에 옵니다. 지속될지 꺾일지는 이 지표로 알 수 없습니다.</li>
-        <li>결과는 과거·현재 데이터에 대한 계산일 뿐이며, 다음 날 주가를 예측하지 않습니다.</li>
-      </ul>
-    </div>
-  </details>
-</section>
-
-<footer>
+<footer class="foot">
   이 페이지는 계산 도구입니다. 투자 판단과 그 결과는 이용자 본인의 몫이며, 어떤 종목의 매수·매도 권유도 아닙니다.
   <div id="buildInfo" style="margin-top:6px"></div>
 </footer>
 
-</div>
-
+<script src="terminal-shell.js"></script>
 <script>
 (function(){
   var $ = function(id){ return document.getElementById(id); };
@@ -402,7 +298,7 @@
         return;
       }
       meta.textContent = (j.label || '조건 ' + condCount + '개')
-        + ' · ' + (j.source === 'env' ? '환경변수에서 로드' : '서버 파일에서 로드');
+        + ' · ' + (j.source === 'env' ? '환경변수' : '서버 파일');
       $('condList').innerHTML = (j.conditions || []).map(function(c){
         return '<div class="cr"><span class="k">' + esc(c.key) + '</span><span>' + esc(condDesc[c.key])
           + '</span><span class="d">' + esc(humanCond(c)) + '</span></div>';
@@ -456,12 +352,12 @@
       + (d.conditionsConfigured ? '' : ' ⚠ 조건 정의가 설정되지 않았습니다'));
 
     /* ── 시장 국면 ─────────────────────────────── */
-    var m = d.marketRead;
+    var m = d.marketRead || d.market || {};
     var vmap = {
-      strong: { c:'#12704C', t:'강세', s:'조회한 종목의 다수가 20일선 위입니다. 돌파 신호의 성공률이 상대적으로 높은 국면입니다.' },
-      neutral:{ c:'#A97614', t:'중립', s:'절반 안팎만 20일선 위입니다. 업종별로 갈리는 순환매 장세일 수 있습니다.' },
-      weak:   { c:'#B4451C', t:'약세', s:'대부분이 20일선 아래입니다. 돌파 신호가 되돌려질 확률이 커지는 국면입니다.' },
-      unknown:{ c:'#4A5966', t:'판정 불가', s:'데이터가 모자랍니다.' }
+      strong: { c:'#10352a', t:'강세', s:'조회한 종목의 다수가 20일선 위입니다. 돌파 신호의 성공률이 상대적으로 높은 국면입니다.' },
+      neutral:{ c:'#3a2c0e', t:'중립', s:'절반 안팎만 20일선 위입니다. 업종별로 갈리는 순환매 장세일 수 있습니다.' },
+      weak:   { c:'#3a1720', t:'약세', s:'대부분이 20일선 아래입니다. 돌파 신호가 되돌려질 확률이 커지는 국면입니다.' },
+      unknown:{ c:'#1c2831', t:'판정 불가', s:'데이터가 모자랍니다.' }
     };
     var v = vmap[m.regime] || vmap.unknown;
     $('marketVerdict').style.background = v.c;
@@ -476,7 +372,7 @@
 
     function chipHtml(s, down){
       return '<span class="chip' + (down?' dn':'') + '" data-sector="' + esc(s.name) + '">'
-        + esc(s.name) + ' <b>' + fmtPct(s.ret5) + '</b> <span style="color:#7B8896">('
+        + esc(s.name) + ' <b>' + fmtPct(s.ret5) + '</b> <span style="color:var(--ink3)">('
         + s.memberCount + '종목)</span></span>';
     }
     $('sectorChips').innerHTML = (d.sectorTop||[]).map(function(s){ return chipHtml(s,false); }).join('')
@@ -487,7 +383,7 @@
     var downLabel = $('sectorChipsDown').previousElementSibling;
     if(downLabel) downLabel.style.display = down.length ? '' : 'none';
     $('sectorChipsDown').style.display = down.length ? '' : 'none';
-    Array.prototype.forEach.call(document.querySelectorAll('.chip'), function(el){
+    Array.prototype.forEach.call(document.querySelectorAll('.chip[data-sector]'), function(el){
       el.addEventListener('click', function(){
         var cur = $('keywords').value.split(',').map(function(s){return s.trim();}).filter(Boolean);
         var name = el.getAttribute('data-sector');
@@ -512,15 +408,15 @@
       var valueRows = condVisible ? keys.map(function(k){
         var v = (c.values || {})[k] || {};
         return '<div class="metric"><span>' + esc(k) + ' · ' + esc(condShort[k] || '') + '</span><span>'
-          + fmtNum(v.now, 1) + (v.prev == null ? '' : ' <span style="color:#7B8896">← ' + fmtNum(v.prev,1) + '</span>')
+          + fmtNum(v.now, 1) + (v.prev == null ? '' : ' <span style="color:var(--ink3)">← ' + fmtNum(v.prev,1) + '</span>')
           + '</span></div>';
       }).join('') : '';
       return '<div class="cand' + (c.strict ? '' : ' near') + '">'
         + '<div class="rank">' + (i+1) + '순위 · 점수 ' + Math.round(c.score*100) + '</div>'
         + '<h3>' + esc(c.code) + ' <span class="code">' + esc(c.name) + '</span></h3>'
-        + '<div style="margin-top:6px">' + tag
+        + '<div style="margin-top:5px">' + tag
         + (c.sector ? ' <span class="sec">' + esc(c.sector) + ' ' + Math.round((c.sectorStrength||0)*100) + '</span>' : '')
-        + (c.keywordHit ? ' <span class="sec" style="background:#F3EEFA;color:#6B3FA0">테마</span>' : '')
+        + (c.keywordHit ? ' <span class="sec" style="background:rgba(139,92,246,.14);color:#c4b5fd">테마</span>' : '')
         + '</div>'
         + '<div class="badges">' + badges + '</div>'
         + '<div class="metric"><span>종가</span><span>' + fmtWon(c.close) + '</span></div>'
@@ -528,9 +424,9 @@
             ? '<div class="metric"><span>적정주가</span><span>' + fmtWon(c.fairPrice) + '</span></div>'
               + '<div class="metric"><span>괴리율</span><span class="' + (c.gapPct <= 0 ? 'gain-t' : 'loss-t') + '">'
               + fmtPct(c.gapPct) + (c.gapPct <= 0 ? ' (저평가)' : ' (고평가)') + '</span></div>'
-            : '<div class="metric"><span>적정주가</span><span style="color:#7B8896">' + esc(c.fairNote || '—') + '</span></div>')
+            : '<div class="metric"><span>적정주가</span><span style="color:var(--ink3)">' + esc(c.fairNote || '—') + '</span></div>')
         + (c.fairPrice != null && c.fairNote
-            ? '<div class="metric"><span style="color:#A97614;font-size:12px">' + esc(c.fairNote) + '</span><span></span></div>'
+            ? '<div class="metric"><span style="color:var(--amber);font-size:10px">' + esc(c.fairNote) + '</span><span></span></div>'
             : '')
         + valueRows
         + '<div class="metric"><span>거래량비율</span><span>' + (c.volumeRatio==null?'—':c.volumeRatio.toFixed(2)+'배') + '</span></div>'
@@ -554,7 +450,7 @@
     if(runners.length){
       $('runnerSec').style.display = 'block';
       $('runnerTable').innerHTML = runners.map(function(c){
-        return '<tr><td>' + esc(c.code) + ' <span style="color:#7B8896">' + esc(c.name) + '</span></td>'
+        return '<tr><td>' + esc(c.code) + ' <span class="sub">' + esc(c.name) + '</span></td>'
           + '<td>' + esc(c.sector || '—') + '</td>'
           + '<td>' + c.passCount + '/' + (c.condCount||'—') + (c.strict?' ✓':'') + '</td>'
           + '<td>' + Math.round(c.score*100) + '</td>'
@@ -579,16 +475,15 @@
     $('funnelTable').innerHTML = rowsF.map(function(r){
       return '<tr><td>' + esc(r[0]) + '</td><td>' + (r[1]==null?'—':r[1]) + '</td></tr>';
     }).join('');
-
   }
 
   /* 화면 파일과 서버가 같은 판인지 한눈에 보이게 한다.
      둘이 다르면 배포가 반만 됐거나 브라우저가 예전 HTML을 들고 있는 것이다. */
-  var PAGE_VERSION = '2026-09-13i';
+  var PAGE_VERSION = '2026-12-19c';
   fetch('/api/health').then(function(r){ return r.json(); }).then(function(j){
     var same = j.build && j.build.indexOf(PAGE_VERSION) === 0;
     $('buildInfo').innerHTML = '화면 ' + PAGE_VERSION + ' · 서버 ' + esc(j.build || '(표시 없음)')
-      + (same ? '' : ' <b style="color:#B4451C">— 화면과 서버 판이 다릅니다. 새로고침하거나 배포를 확인하세요.</b>');
+      + (same ? '' : ' <b style="color:var(--red2)">— 화면과 서버 판이 다릅니다. 새로고침하거나 배포를 확인하세요.</b>');
   }).catch(function(){});
 
   loadConditions();

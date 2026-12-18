@@ -130,35 +130,41 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
 
   /* ══════════════ 1. 정적 페이지·내비게이션 검사 ══════════════ */
 
-  console.log('\n[1] terminal.html 정적 검사 · 내비게이션 링크');
+  console.log('\n[1] terminal.html · 공통 셸 정적 검사 · 내비게이션 링크');
   const termSrc = fs.readFileSync(path.join(__dirname, 'public', 'terminal.html'), 'utf8');
+  const termCss = fs.readFileSync(path.join(__dirname, 'public', 'terminal-shell.css'), 'utf8');
+  const shellJs = fs.readFileSync(path.join(__dirname, 'public', 'terminal-shell.js'), 'utf8');
   check('terminal.html 존재·FairPrice Terminal 브랜드', termSrc.includes('FairPrice Terminal'));
+  check('terminal.html이 공통 셸 CSS·JS를 사용', termSrc.includes('<link rel="stylesheet" href="terminal-shell.css">') && termSrc.includes('<script src="terminal-shell.js"></script>') && termSrc.includes('id="shellRoot"'));
   [
     ['MARKET PULSE', 'MARKET PULSE'], ['WATCH GRID', 'WATCH GRID'], ['INTRADAY SIGNALS', 'INTRADAY SIGNALS'],
     ['REGIME MATRIX', 'REGIME MATRIX'], ['SCENARIO LAB', 'SCENARIO LAB'], ['FUNDAMENTALS', 'FUNDAMENTALS'],
     ['FLOW RADAR', 'FLOW RADAR'], ['DIAGNOSTICS / NOTES', 'DIAGNOSTICS / NOTES'],
   ].forEach(([label, needle]) => check('패널 헤더 ' + label, termSrc.includes(needle)));
 
-  // 전역 뷰 탭
-  ['터미널', '계산기', '관심종목', '스크리너', '모멘텀', '백테스트'].forEach(nm => {
-    check('전역 뷰 탭에 ' + nm, termSrc.includes('>' + nm + '<') || termSrc.includes(nm + '<span') || termSrc.includes(nm + ' →'));
+  // 전역 뷰 탭 (공통 셸이 8개 탭을 렌더링)
+  ['터미널', '계산기', '관심종목', '시뮬레이터', '스크리너', '모멘텀', '미국장', '백테스트'].forEach(nm => {
+    check('전역 뷰 탭에 ' + nm, shellJs.includes("label: '" + nm + "'") || shellJs.includes('>' + nm + '<') || shellJs.includes(nm + '<span'));
   });
-  check('소유자 전용 뷰에 소유자 표시', (termSrc.match(/<span class="own">소유자<\/span>/g) || []).length === 3);
+  check('소유자 전용 뷰 4개(스크리너·모멘텀·미국장·백테스트)에 소유자 표시', (shellJs.match(/<span class="own">소유자<\/span>/g) || []).length === 1 && (shellJs.match(/owner: true/g) || []).length === 4);
+  check('전역 탭 링크 8개', (shellJs.match(/href: '[a-z-]+\.html'/g) || []).length === 8);
 
   // 차트: 직접 렌더링, 외부 차트 라이브러리 없음
   check('HTML5 Canvas 직접 렌더링', termSrc.includes('<canvas id="chartCanvas"') && termSrc.includes("getContext('2d')"));
   check('외부 차트 라이브러리 미사용', !/lightweight-charts|chart\.js|Chart\.js|d3\.min|highcharts|echarts|plotly/i.test(termSrc));
   check('캔들·이동평균(SMA20/60)·거래량·적정가 기준선 렌더 코드', termSrc.includes('SMA20') && termSrc.includes('SMA60') && termSrc.includes('VOL ') && termSrc.includes('적정가'));
   check('기간 전환 1M/3M/6M/1Y', termSrc.includes('data-bars="22"') && termSrc.includes('data-bars="66"') && termSrc.includes('data-bars="132"') && termSrc.includes('data-bars="250"') && termSrc.includes('>1M<') && termSrc.includes('>1Y<'));
-  check('수치 정렬 tabular-nums', termSrc.includes('tabular-nums') && termSrc.includes('var(--mono)'));
-  check('SnapTerminal 색 규칙 (딥 다크·그린·레드·앰버·시안)', ['#070b0f', '#0b1117', '#16262e', '#10b981', '#22c55e', '#ef4444', '#f43f5e', '#f59e0b', '#06b6d4'].every(c => termSrc.includes(c)));
-  check('모바일 반응형 미디어쿼리(1024px 이하 스택)', /@media\s*\(max-width:1024px\)/.test(termSrc) && termSrc.includes('grid-template-columns:minmax(0,1fr)'));
-  check('가로 넘침 방지 처리', termSrc.includes('overflow-x:hidden') && termSrc.includes('.tablewrap{overflow-x:auto'));
+  check('수치 정렬 tabular-nums', termCss.includes('tabular-nums') && termCss.includes('var(--mono)'));
+  check('SnapTerminal 색 규칙 (딥 다크·그린·레드·앰버·시안)', ['#070b0f', '#0b1117', '#16262e', '#10b981', '#22c55e', '#ef4444', '#f43f5e', '#f59e0b', '#06b6d4'].every(c => termCss.includes(c)));
+  check('모바일 반응형 미디어쿼리(1024px 이하 스택)', /@media\s*\(max-width:1024px\)/.test(termCss) && termCss.includes('grid-template-columns:minmax(0,1fr)'));
+  check('가로 넘침 방지 처리', termCss.includes('overflow-x:hidden') && termCss.includes('.tablewrap{overflow-x:auto'));
 
   // 데이터 정책·가짜 숫자 금지
-  check('가짜 숫자 생성 코드 없음(Math.random 미사용)', !/Math\.random/.test(termSrc));
-  check('"데이터 없음" 표기 존재', termSrc.includes('데이터 없음'));
-  check('LIVE/CACHED/DELAYED 상태 배지 로직', termSrc.includes("label:'LIVE'") && termSrc.includes("label:'CACHED'") && termSrc.includes("label:'DELAYED'"));
+  check('가짜 숫자 생성 코드 없음(Math.random 미사용)', !/Math\.random/.test(termSrc) && !/Math\.random/.test(shellJs) && !/Math\.random/.test(termCss));
+  check('"데이터 없음" 표기 존재', termSrc.includes('데이터 없음') && shellJs.includes('데이터 없음'));
+  check('LIVE/CACHED/DELAYED 상태 배지 로직', (termSrc.includes("label:'LIVE'") || shellJs.includes("label: 'LIVE'")) && (termSrc.includes("label:'CACHED'") || shellJs.includes("label: 'CACHED'")) && (termSrc.includes("label:'DELAYED'") || shellJs.includes("label: 'DELAYED'")));
+  check('공통 셸이 지수·스캔 스트립 API만 사용(api/market-strip·api/intraday/signals·api/search)', ['api/market-strip', 'api/intraday/signals', 'api/search'].every(u => shellJs.includes(u)));
+  check('공통 셸 검색 → terminal.html?code= 연동', shellJs.includes('terminal.html?code='));
   check('fairvalue-core.js 공용 모듈 사용', termSrc.includes('<script src="fairvalue-core.js"></script>') && termSrc.includes('FairValueCore'));
   check('계산기와 같은 안전마진(mos) 매수구간 사용', termSrc.includes('buy1') && termSrc.includes('buy2') && termSrc.includes('mos/200') && termSrc.includes('mos/100'));
   check('3국면 적정가·괴리율·초과이익 마진 열', termSrc.includes('kAdj / w') && termSrc.includes('적정주가') && termSrc.includes('괴리율') && termSrc.includes('분할 매수 구간') && termSrc.includes('초과이익 마진'));
@@ -168,6 +174,30 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   for (const rel of ['public/index.html', 'index.html', 'public/watchlist.html']) {
     const s = fs.readFileSync(path.join(__dirname, rel), 'utf8');
     check(rel + ' 상단 내비게이션에 터미널 → 링크', /<a href="terminal\.html"[^>]*>터미널 →<\/a>/.test(s));
+  }
+
+  /* ══════════════ 1b. 전체 8개 HTML 페이지 공통 셸·필수 DOM ID 스모크 ══════════════ */
+  console.log('\n[1b] 전체 페이지 터미널 UI 통일 스모크 검사');
+  const PAGES = [
+    ['public/terminal.html', 'terminal', ['shellRoot', 'searchForm', 'searchInput', 'suggest', 'chartCanvas', 'matrixBody', 'labBody', 'fundBody', 'flowBody', 'diagBody']],
+    ['public/index.html', 'calculator', ['shellRoot', 'q', 'btnFetch', 'picker', 'fstatus', 'api', 'name', 'price', 'equity', 'roe3', 'roe2', 'roe1', 'roew', 'shares', 'treasury', 'grade', 'kbase', 'btnAdd', 'btnClear', 'btnShare', 'shareMsg', 'idxNow', 'idxMa', 'idxHigh', 'judge', 'verdict', 'vsub', 'vtag', 'vbig', 'vline', 'track', 'mark', 'marklab', 'warn', 'cards', 'chart', 'tsub', 'wtable', 'psub', 'ptable', 'pnote', 'cmpSec', 'cmptable']],
+    ['public/watchlist.html', 'watchlist', ['shellRoot', 'regimeLabel', 'metaRegime', 'metaKbase', 'metaScan', 'metaUniverse', 'wlUpdated', 'catTabs', 'wlBody', 'sigTabs', 'sigBody', 'sigNote', 'errbox']],
+    ['public/simulator.html', 'simulator', ['shellRoot', 'q', 'btnSearch', 'picker', 'fstatus', 'presets', 'start', 'end', 'stockLabel', 'initial', 'downOn', 'downTrig', 'downAmt', 'downMult', 'downMax', 'upOn', 'upTrig', 'upAmt', 'upMult', 'upMax', 'btnRun', 'runStatus', 'resultSec', 'periodLabel', 'verdict', 'rInvested', 'rShares', 'rAvg', 'rValue', 'rProfit', 'rReturn', 'lumpNote', 'chart', 'tradeTable']],
+    ['public/screener.html', 'screener', ['shellRoot', 'market', 'n', 'regime', 'kbase', 'weightGap', 'weightFlow', 'weightVolume', 'flowDays', 'minGap', 'minFlow', 'minVolRatio', 'btnScan', 'status', 'resultSec', 'topTitle', 'scanMeta', 'funnelStrip', 'cards', 'kosdaqSec', 'cardsKosdaq', 'emptyMsg', 'runnerSec', 'runnerTable', 'recoDate', 'asOfDate', 'recoPicks', 'btnPerf', 'perfStatus', 'perfResult', 'perfVerdict', 'perfTable', 'buildInfo']],
+    ['public/momentum.html', 'momentum', ['shellRoot', 'condSec', 'condMeta', 'btnToggleCond', 'condPanel', 'condList', 'condNote', 'market', 'n', 'barsAgo', 'regime', 'kbase', 'minTurnover', 'weightCond', 'weightSector', 'weightVolume', 'weightKeyword', 'keywords', 'minPass', 'btnScan', 'status', 'marketSec', 'marketMeta', 'marketVerdict', 'sectorChips', 'sectorChipsDown', 'resultSec', 'cards', 'kosdaqSec', 'cardsKosdaq', 'emptyMsg', 'runnerSec', 'runnerTable', 'funnelSec', 'funnelTable', 'recoDate', 'asOfDate', 'recoPicks', 'btnPerf', 'perfStatus', 'perfResult', 'perfVerdict', 'perfTable', 'buildInfo']],
+    ['public/us-momentum.html', 'us-momentum', ['shellRoot', 'condMeta', 'btnToggleCond', 'condPanel', 'condList', 'condNote', 'mode', 'n', 'barsAgo', 'minPass', 'minPrice', 'minMarketCap', 'minTurnover', 'minListedYears', 'weightCond', 'weightSector', 'weightVolume', 'weightKeyword', 'regime', 'kbase', 'keywords', 'btnScan', 'status', 'marketSec', 'marketMeta', 'marketVerdict', 'sectorChips', 'sectorChipsDown', 'resultSec', 'cards', 'emptyMsg', 'runnerSec', 'runnerTable', 'funnelSec', 'funnelTable', 'buildInfo']],
+    ['public/backtest.html', 'backtest', ['shellRoot', 'market', 'n', 'krDays', 'range', 'pullback', 'pullbackWait', 'addOn', 'firstWeight', 'target', 'stop', 'hold', 'splitDate', 'useBase', 'baseLabel', 'filterList', 'btnRun', 'btnClear', 'status', 'resultSec', 'resultMeta', 'verdict', 'kpis', 'edgeNote', 'addOnBox', 'addOnTable', 'addOnNote', 'splitTable', 'yearTable', 'passTable', 'maxFilters', 'objective', 'minTrades', 'minYearAvg', 'btnSearch', 'searchStatus', 'searchSec', 'searchMeta', 'freqTable', 'baselineNote', 'comboTable', 'compareSec', 'compareTable', 'tradesSec', 'tradeTable', 'buildInfo']],
+  ];
+  for (const [rel, active, ids] of PAGES) {
+    const s = fs.readFileSync(path.join(__dirname, rel), 'utf8');
+    check(rel + ' 공통 셸 CSS·JS 연결', s.includes('<link rel="stylesheet" href="terminal-shell.css">') && s.includes('<script src="terminal-shell.js"></script>') && s.includes('<div id="shellRoot"></div>'));
+    check(rel + ' data-shell-active="' + active + '"', s.includes('data-shell-active="' + active + '"'));
+    const missing = ids.filter(id => !s.includes('id="' + id + '"') && !shellJs.includes('id="' + id + '"'));
+    check(rel + ' 필수 DOM ID ' + ids.length + '개 존재', missing.length === 0, missing);
+    check(rel + ' Math.random 미사용·라이트 테마 잔재 없음', !/Math\.random/.test(s) && !/#EDF0F4|--paper:#EDF0F4|--ink:#16202C/.test(s));
+    const refs = Array.from(s.matchAll(/\$\('([A-Za-z0-9_]+)'\)/g)).map(m => m[1]);
+    const refMissing = Array.from(new Set(refs)).filter(id => !s.includes('id="' + id + '"') && !shellJs.includes('id="' + id + '"'));
+    check(rel + ' $() 참조 ID 모두 정의됨(셸 포함)', refMissing.length === 0, refMissing);
   }
 
   /* ══════════════ 2. 서버 기동 + 업스트림 mock ══════════════ */
