@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-theme="glass">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>FairPrice Terminal · 적정주가 터미널</title>
 <meta name="description" content="상황별 적정주가(S-RIM) 계산기·관심종목·장중 신호·수급을 한 화면에 모은 고밀도 금융 터미널. 모든 수치는 공개 API 실값만 표시합니다.">
-<meta name="theme-color" content="#070b0f">
+<meta name="theme-color" content="#eef5fc">
+<script>try{var fpt=localStorage.getItem("fp_theme");document.documentElement.setAttribute("data-theme",(fpt==="dark")?"dark":"glass");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='12'%20fill='%23071016'/%3E%3Ctext%20x='32'%20y='42'%20font-size='24'%20font-family='Arial,sans-serif'%20font-weight='bold'%20fill='%2306b6d4'%20text-anchor='middle'%3EFP%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="terminal-shell.css">
@@ -122,9 +123,9 @@
   /* ─────────── 상수 ─────────── */
   var FVREG = (FV && FV.REGIME) || { up:{kAdj:-0.5,w:0.9}, flat:{kAdj:0,w:0.8}, down:{kAdj:2.0,w:0.6} };
   var REGIME_META = [
-    { key:'up',   name:'상승장', sub:'B안', mos:15, hot:20, color:'#22c55e', short:'상승' },
-    { key:'flat', name:'횡보장', sub:'',    mos:25, hot:10, color:'#06b6d4', short:'횡보' },
-    { key:'down', name:'하락장', sub:'',    mos:40, hot:0,  color:'#f43f5e', short:'하락' }
+    { key:'up',   name:'상승장', sub:'B안', mos:15, hot:20, color:'var(--regime-up)', short:'상승' },
+    { key:'flat', name:'횡보장', sub:'',    mos:25, hot:10, color:'var(--regime-flat)', short:'횡보' },
+    { key:'down', name:'하락장', sub:'',    mos:40, hot:0,  color:'var(--regime-down)', short:'하락' }
   ];
   var REGIME_MAP = {};
   REGIME_META.forEach(function(r){
@@ -425,8 +426,8 @@
     $('pulseBody').innerHTML =
       '<div class="gaugewrap">' +
         '<svg class="gauge" viewBox="0 0 140 78" aria-hidden="true">' +
-          '<defs><linearGradient id="gGrad" x1="0" x2="1"><stop offset="0" stop-color="#06b6d4"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs>' +
-          '<path d="M14,68 A56,56 0 0 1 126,68" stroke="#15252d" stroke-width="9" fill="none" stroke-linecap="round"/>' +
+          '<defs><linearGradient id="gGrad" x1="0" x2="1"><stop offset="0" style="stop-color:var(--cyan)"/><stop offset="1" style="stop-color:var(--green2)"/></linearGradient></defs>' +
+          '<path d="M14,68 A56,56 0 0 1 126,68" style="stroke:var(--line2)" stroke-width="9" fill="none" stroke-linecap="round"/>' +
           '<path d="M14,68 A56,56 0 0 1 126,68" stroke="url(#gGrad)" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="' + arc + ' ' + arc + '" stroke-dashoffset="' + (arc - dash).toFixed(2) + '"/>' +
         '</svg>' +
         '<div class="gaugeval"><b class="num">' + (ratio === null ? '—' : (ratio * 100).toFixed(1) + '%') + '</b><small>저평가 비율 · 적정가 산출 대비</small></div>' +
@@ -615,8 +616,8 @@
   function renderChartPanel(){
     // 범례
     var lg = [];
-    lg.push('<span class="lg"><span class="sw" style="background:#22c55e"></span>상승 캔들</span>');
-    lg.push('<span class="lg"><span class="sw" style="background:#f43f5e"></span>하락 캔들</span>');
+    lg.push('<span class="lg"><span class="sw" style="background:var(--green2)"></span>상승 캔들</span>');
+    lg.push('<span class="lg"><span class="sw" style="background:var(--red2)"></span>하락 캔들</span>');
     var bars = displayBars();
     var has20 = false, has60 = false;
     if (S.chart && S.chart.bars && S.chart.bars.length){
@@ -625,8 +626,8 @@
       var base = S.chart.bars.length - bars.length;
       for (var i = base; i < cl.length; i++){ if (s20[i] !== null) has20 = true; if (s60[i] !== null) has60 = true; }
     }
-    if (has20) lg.push('<span class="lg"><span class="ln" style="border-color:#06b6d4"></span>SMA20</span>');
-    if (has60) lg.push('<span class="lg"><span class="ln" style="border-color:#f59e0b"></span>SMA60</span>');
+    if (has20) lg.push('<span class="lg"><span class="ln" style="border-color:var(--cyan)"></span>SMA20</span>');
+    if (has60) lg.push('<span class="lg"><span class="ln" style="border-color:var(--amber)"></span>SMA60</span>');
     currentFairLines().forEach(function(f){
       lg.push('<span class="lg" style="color:' + f.color + '"><span class="ln dash" style="border-color:' + f.color + '"></span>' + esc(f.label) + ' 적정가 ' + fmt(f.value) + '</span>');
     });
@@ -667,9 +668,41 @@
     ctx.closePath();
   }
 
+  /* 테마별 캔버스 색 (글래스모피즘 라이트 / 다크) */
+  function chartPalette(){
+    var dark = document.documentElement.getAttribute('data-theme') === 'dark';
+    if (dark) return {
+      grid:'#101e26', gridBase:'#1d3440', vgrid:'#0e1b22', axis:'#5a7280',
+      volLine:'#15252d', volUp:'rgba(34,197,94,.42)', volDown:'rgba(244,63,94,.42)',
+      candleUp:'#22c55e', candleDown:'#f43f5e', candleUpFill:'rgba(34,197,94,.9)', candleDownFill:'rgba(244,63,94,.9)',
+      sma20:'#06b6d4', sma60:'#f59e0b',
+      fairUp:'#22c55e', fairFlat:'#06b6d4', fairDown:'#f43f5e',
+      priceLine:'rgba(6,182,212,.55)', priceBg:'rgba(7,13,18,.86)', priceFg:'#67e8f9',
+      tagBg:'rgba(7,13,18,.88)', tagBg2:'rgba(7,13,18,.82)',
+      cross:'rgba(139,163,176,.5)', readBg:'#0b1922', readBd:'#284a5a', readFg:'#d7e5ed'
+    };
+    return {
+      grid:'rgba(15,23,42,.08)', gridBase:'rgba(15,23,42,.18)', vgrid:'rgba(15,23,42,.06)', axis:'#475569',
+      volLine:'rgba(15,23,42,.14)', volUp:'rgba(5,150,105,.38)', volDown:'rgba(220,38,38,.34)',
+      candleUp:'#059669', candleDown:'#dc2626', candleUpFill:'rgba(5,150,105,.9)', candleDownFill:'rgba(220,38,38,.88)',
+      sma20:'#0284c7', sma60:'#d97706',
+      fairUp:'#059669', fairFlat:'#0284c7', fairDown:'#dc2626',
+      priceLine:'rgba(2,132,199,.6)', priceBg:'rgba(255,255,255,.86)', priceFg:'#0369a1',
+      tagBg:'rgba(255,255,255,.88)', tagBg2:'rgba(255,255,255,.86)',
+      cross:'rgba(71,85,105,.55)', readBg:'rgba(255,255,255,.9)', readBd:'#0284c7', readFg:'#0f172a'
+    };
+  }
+  function fairColor(key, pal){
+    if (key === 'up') return pal.fairUp;
+    if (key === 'flat') return pal.fairFlat;
+    if (key === 'down') return pal.fairDown;
+    return pal.axis;
+  }
+
   function drawChart(){
     var cv = $('chartCanvas'), wrap = $('chartWrap');
     if (!cv || !wrap) return;
+    var P = chartPalette();
     var ctx = cv.getContext('2d');
     var rect = wrap.getBoundingClientRect();
     var W = Math.max(260, Math.floor(rect.width)), H = Math.max(180, Math.floor(rect.height));
@@ -733,9 +766,9 @@
     for (var g = 0; g <= 4; g++){
       var gv = lo + range * (g / 4);
       var gy = Math.round(yP(gv)) + 0.5;
-      ctx.strokeStyle = g === 0 ? '#1d3440' : '#101e26';
+      ctx.strokeStyle = g === 0 ? P.gridBase : P.grid;
       ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(W - padR, gy); ctx.stroke();
-      ctx.fillStyle = '#5a7280'; ctx.textAlign = 'left';
+      ctx.fillStyle = P.axis; ctx.textAlign = 'left';
       ctx.fillText(fmt(Math.round(gv)), W - padR + 5, gy);
     }
     // 세로 그리드 (약 5등분)
@@ -744,10 +777,10 @@
     for (var t = 0; t < tickCount; t++){
       var ti = Math.round((n - 1) * t / Math.max(1, tickCount - 1));
       var tx = Math.round(xC(ti)) + 0.5;
-      ctx.strokeStyle = '#0e1b22';
+      ctx.strokeStyle = P.vgrid;
       ctx.beginPath(); ctx.moveTo(tx, priceTop); ctx.lineTo(tx, volBot); ctx.stroke();
       var lbl = disp[ti].date ? String(disp[ti].date).slice(2) : '';
-      ctx.fillStyle = '#5a7280';
+      ctx.fillStyle = P.axis;
       if (t === 0) ctx.textAlign = 'left';
       else if (t === tickCount - 1) ctx.textAlign = 'right';
       else ctx.textAlign = 'center';
@@ -758,14 +791,15 @@
     var labels = [];
     inRange.forEach(function(f){
       var fy = yP(f.value);
-      ctx.strokeStyle = f.color;
+      var fc = fairColor(f.key, P);
+      ctx.strokeStyle = fc;
       ctx.globalAlpha = 0.85;
       ctx.lineWidth = 1;
       ctx.setLineDash([5, 3]);
       ctx.beginPath(); ctx.moveTo(padL, Math.round(fy) + 0.5); ctx.lineTo(W - padR, Math.round(fy) + 0.5); ctx.stroke();
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
-      labels.push({ y: fy, text: f.label + ' ' + fmt(Math.round(f.value)), color: f.color });
+      labels.push({ y: fy, text: f.label + ' ' + fmt(Math.round(f.value)), color: fc });
     });
     // 라벨 겹침 방지
     labels.sort(function(a, b){ return a.y - b.y; });
@@ -777,7 +811,7 @@
       ctx.font = '700 8.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
       var tw = ctx.measureText(L.text).width;
       var bx = W - padR + 4, by = ly - 7;
-      ctx.fillStyle = 'rgba(7,13,18,.88)';
+      ctx.fillStyle = P.tagBg;
       ctx.fillRect(bx - 1, by, Math.min(padR - 4, tw + 4), 14);
       ctx.fillStyle = L.color; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillText(L.text, bx + 1, ly);
@@ -790,9 +824,9 @@
       var txt = (above ? '▲ ' : '▼ ') + f.label + ' 적정가 ' + fmt(Math.round(f.value)) + (pct === null ? '' : ' (' + fmtSigned(pct, 0, '%') + ')') + (above ? ' — 위로 벗어남' : ' — 아래로 벗어남');
       ctx.font = '700 9px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
       var w2 = ctx.measureText(txt).width + 8;
-      ctx.fillStyle = 'rgba(7,13,18,.82)';
+      ctx.fillStyle = P.tagBg2;
       ctx.fillRect(padL + 2, ty - 7, w2, 14);
-      ctx.fillStyle = f.color; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = fairColor(f.key, P); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillText(txt, padL + 6, ty);
     });
 
@@ -800,7 +834,7 @@
     var maxVol = 0;
     for (var v = 0; v < n; v++) maxVol = Math.max(maxVol, disp[v].volume || 0);
     var bodyW = Math.max(1.5, Math.min(13, slot * 0.62));
-    ctx.strokeStyle = '#15252d';
+    ctx.strokeStyle = P.volLine;
     ctx.beginPath(); ctx.moveTo(padL, volTop + 0.5); ctx.lineTo(W - padR, volTop + 0.5); ctx.stroke();
     var volScale = maxVol > 0 ? (volH - 6) / maxVol : 0;
     for (var vb = 0; vb < n; vb++){
@@ -808,10 +842,10 @@
       var upv = bv.close >= bv.open;
       var vh = Math.max(0.6, (bv.volume || 0) * volScale);
       var vx = xC(vb) - bodyW / 2;
-      ctx.fillStyle = upv ? 'rgba(34,197,94,.42)' : 'rgba(244,63,94,.42)';
+      ctx.fillStyle = upv ? P.volUp : P.volDown;
       ctx.fillRect(vx, volBot - vh, bodyW, vh);
     }
-    ctx.fillStyle = '#5a7280'; ctx.font = '8.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+    ctx.fillStyle = P.axis; ctx.font = '8.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText('VOL ' + fmtVol(maxVol), padL + 2, volTop + 8);
 
@@ -819,14 +853,14 @@
     for (var ci = 0; ci < n; ci++){
       var b = disp[ci];
       var up = b.close >= b.open;
-      var col = up ? '#22c55e' : '#f43f5e';
+      var col = up ? P.candleUp : P.candleDown;
       var x = xC(ci);
       var yH = yP(b.high), yL = yP(b.low);
       ctx.strokeStyle = col; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, yH); ctx.lineTo(Math.round(x) + 0.5, yL); ctx.stroke();
       var yO = yP(b.open), yC = yP(b.close);
       var top = Math.min(yO, yC), hgt = Math.max(1.2, Math.abs(yC - yO));
-      ctx.fillStyle = up ? 'rgba(34,197,94,.9)' : 'rgba(244,63,94,.9)';
+      ctx.fillStyle = up ? P.candleUpFill : P.candleDownFill;
       ctx.fillRect(x - bodyW / 2, top, bodyW, hgt);
     }
 
@@ -843,14 +877,14 @@
       }
       ctx.stroke();
     }
-    drawLine(s20, '#06b6d4');
-    drawLine(s60, '#f59e0b');
+    drawLine(s20, P.sma20);
+    drawLine(s60, P.sma60);
 
     // 현재가(마지막 종가 vs 현재가) 기준선
     var lastPrice = currentPrice();
     if (lastPrice !== null && lastPrice >= lo && lastPrice <= hi){
       var py = Math.round(yP(lastPrice)) + 0.5;
-      ctx.strokeStyle = 'rgba(6,182,212,.55)'; ctx.setLineDash([2, 2]); ctx.lineWidth = 1;
+      ctx.strokeStyle = P.priceLine; ctx.setLineDash([2, 2]); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(W - padR, py); ctx.stroke();
       ctx.setLineDash([]);
       ctx.font = '700 8.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
@@ -858,9 +892,9 @@
       var curTxt = '현재 ' + fmt(Math.round(lastPrice));
       var curY = Math.max(priceTop + 18, py - 8);
       var curW = ctx.measureText(curTxt).width + 8;
-      ctx.fillStyle = 'rgba(7,13,18,.86)';
+      ctx.fillStyle = P.priceBg;
       ctx.fillRect(padL + 1, curY - 7, curW, 14);
-      ctx.fillStyle = '#67e8f9';
+      ctx.fillStyle = P.priceFg;
       ctx.fillText(curTxt, padL + 5, curY);
     }
 
@@ -871,16 +905,16 @@
     if (S.hoverIdx !== null && S.hoverIdx >= 0 && S.hoverIdx < n){
       var hi2 = S.hoverIdx;
       var hx = Math.round(xC(hi2)) + 0.5;
-      ctx.strokeStyle = 'rgba(139,163,176,.5)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = P.cross; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
       ctx.beginPath(); ctx.moveTo(hx, priceTop); ctx.lineTo(hx, volBot); ctx.stroke();
       var hb = disp[hi2];
       var hy = Math.round(yP(hb.close)) + 0.5;
       ctx.beginPath(); ctx.moveTo(padL, hy); ctx.lineTo(W - padR, hy); ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = '#0b1922'; ctx.strokeStyle = '#284a5a';
+      ctx.fillStyle = P.readBg; ctx.strokeStyle = P.readBd;
       ctx.fillRect(W - padR + 2, hy - 7, padR - 6, 14);
       ctx.strokeRect(W - padR + 2.5, hy - 6.5, padR - 7, 13);
-      ctx.fillStyle = '#d7e5ed'; ctx.font = '700 8.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
+      ctx.fillStyle = P.readFg; ctx.font = '700 8.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillText(fmt(hb.close), W - padR + 5, hy);
     }
@@ -1103,7 +1137,7 @@
         '<tbody>' + body + '</tbody>' +
       '</table></div>' +
       '<div class="sumbox"><span>20일 평균 거래량 ' + fmtCompact(f.volAvg20) + ' · 최근 ' + fmtCompact(f.lastVol) + '</span><span class="mut">출처: 네이버 모바일 수급</span></div>' +
-      (S.flowErr ? '<p class="note" style="color:#fbbf24">최신 조회 오류: ' + esc(S.flowErr) + '</p>' : '');
+      (S.flowErr ? '<p class="note" style="color:var(--warn-fg)">최신 조회 오류: ' + esc(S.flowErr) + '</p>' : '');
   }
 
   /* ─────────── DIAGNOSTICS / NOTES ─────────── */
@@ -1444,6 +1478,12 @@
     });
     cv.addEventListener('pointerleave', function(){
       if (S.hoverIdx !== null){ S.hoverIdx = null; drawChart(); updateReadout(null); }
+    });
+
+    // 테마 전환 시 차트·범례·국면 색 즉시 다시 그리기
+    window.addEventListener('fp-theme-change', function(){
+      renderChartPanel();
+      renderHeader(); renderMatrix(); renderFlow(); renderDiag();
     });
 
     // 리사이즈 시 다시 그리기

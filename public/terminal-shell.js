@@ -20,6 +20,79 @@
 (function () {
   'use strict';
 
+  /* ─────────── 테마 (글래스모피즘 기본 · 다크 전환) ───────────
+     선택값은 localStorage fp_theme (glass | dark). 기본값 glass.
+     페이지 깜빡임을 막기 위해 스크립트 초반에 즉시 data-theme 을 적용한다. */
+  var THEME_KEY = 'fp_theme';
+  var THEME_DEFAULT = 'glass';
+  var THEME_META = { glass: '#eef5fc', dark: '#070b0f' };
+
+  function validTheme(t) { return (t === 'dark' || t === 'glass') ? t : null; }
+  function readTheme() {
+    try { return validTheme(window.localStorage.getItem(THEME_KEY)) || THEME_DEFAULT; }
+    catch (e) { return THEME_DEFAULT; }
+  }
+  function currentTheme() {
+    var t = validTheme(document.documentElement.getAttribute('data-theme'));
+    return t || readTheme();
+  }
+  function syncThemeToggle(theme) {
+    var dark = theme === 'dark';
+    var ico = dark ? '☀' : '☾';
+    var lbl = dark ? '라이트' : '다크';
+    var aria = dark ? '글래스모피즘 라이트 모드로 전환' : '다크 모드로 전환';
+    var list = document.querySelectorAll('#themeToggle, [data-theme-toggle]');
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i];
+      b.setAttribute('aria-label', aria);
+      b.setAttribute('title', aria);
+      b.setAttribute('aria-pressed', dark ? 'true' : 'false');
+      var ic = b.querySelector('.tt-ico');
+      var lb = b.querySelector('.tt-lbl');
+      if (ic) ic.textContent = ico;
+      if (lb) lb.textContent = lbl;
+    }
+  }
+  function applyTheme(theme, opts) {
+    theme = validTheme(theme) || THEME_DEFAULT;
+    document.documentElement.setAttribute('data-theme', theme);
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', THEME_META[theme]);
+    syncThemeToggle(theme);
+    if (opts && opts.persist) {
+      try { window.localStorage.setItem(THEME_KEY, theme); } catch (e) { /* 저장 불가 환경 무시 */ }
+    }
+    if (opts && opts.notify) {
+      try { window.dispatchEvent(new CustomEvent('fp-theme-change', { detail: { theme: theme } })); } catch (e) { /* old browsers */ }
+    }
+    return theme;
+  }
+  function toggleTheme() {
+    var next = currentTheme() === 'dark' ? 'glass' : 'dark';
+    applyTheme(next, { persist: true, notify: true });
+    return next;
+  }
+  function themeToggleHtml() {
+    var dark = currentTheme() === 'dark';
+    return '<button class="theme-toggle" id="themeToggle" type="button" data-theme-toggle="1" ' +
+      'aria-label="' + (dark ? '글래스모피즘 라이트 모드로 전환' : '다크 모드로 전환') + '" ' +
+      'title="' + (dark ? '글래스모피즘 라이트 모드로 전환' : '다크 모드로 전환') + '" ' +
+      'aria-pressed="' + (dark ? 'true' : 'false') + '">' +
+      '<span class="tt-ico" aria-hidden="true">' + (dark ? '☀' : '☾') + '</span>' +
+      '<span class="tt-lbl">' + (dark ? '라이트' : '다크') + '</span></button>';
+  }
+  function initTheme() {
+    applyTheme(readTheme(), { persist: false, notify: false });
+    document.addEventListener('click', function (e) {
+      var t = (e.target && e.target.closest) ? e.target.closest('#themeToggle, [data-theme-toggle]') : null;
+      if (t) { e.preventDefault(); toggleTheme(); }
+    });
+    window.addEventListener('storage', function (e) {
+      if (e && e.key === THEME_KEY) applyTheme(validTheme(e.newValue) || THEME_DEFAULT, { persist: false, notify: true });
+    });
+  }
+  initTheme();
+
   var TABS = [
     { key: 'terminal',   href: 'terminal.html',   label: '터미널' },
     { key: 'calculator', href: 'index.html',      label: '계산기' },
@@ -115,6 +188,7 @@
         '<div class="status" id="statusBox">' +
           '<span class="badge" id="dataBadge">…</span>' +
           '<span class="statustime" id="dataTime">–</span>' +
+          themeToggleHtml() +
         '</div>' +
       '</header>';
   }
@@ -135,6 +209,7 @@
     if (!root) return false;
     var active = (document.body && document.body.getAttribute('data-shell-active')) || '';
     root.innerHTML = topbarHtml(stripEscape(active)) + stripHtml();
+    syncThemeToggle(currentTheme());
     return true;
   }
   // active 는 페이지가 지정한 고정 문자열이지만, 속성 값을 그대로 넣기 전에 한 번 거른다.
@@ -354,7 +429,12 @@
     refresh: pull,
     state: S,
     tabs: TABS,
-    version: '2026-12-19c'
+    theme: {
+      get: currentTheme,
+      set: function (t) { return applyTheme(t, { persist: true, notify: true }); },
+      toggle: toggleTheme
+    },
+    version: '2026-12-19d'
   };
   window.FairPriceShell = api;
 

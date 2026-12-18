@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" data-theme="glass">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>저평가·수급 스크리너</title>
-<meta name="theme-color" content="#070b0f">
+<meta name="theme-color" content="#eef5fc">
+<script>try{var fpt=localStorage.getItem("fp_theme");document.documentElement.setAttribute("data-theme",(fpt==="dark")?"dark":"glass");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='12'%20fill='%23071016'/%3E%3Ctext%20x='32'%20y='42'%20font-size='24'%20font-family='Arial,sans-serif'%20font-weight='bold'%20fill='%2306b6d4'%20text-anchor='middle'%3EFP%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="terminal-shell.css">
@@ -312,8 +313,7 @@
 
     function cardHtml(c, i){
       var warn = c.thinMargin
-        ? '<div style="margin:2px 0 7px;padding:4px 7px;background:rgba(245,158,11,.09);border:1px solid rgba(245,158,11,.45);'
-        + 'border-radius:3px;color:#fbbf24;font-size:10px;font-weight:700;line-height:1.45">'
+        ? '<div class="inline-warn">'
         + '⚠ ROE가 요구수익률을 ' + c.marginPct.toFixed(1) + '%p밖에 안 넘음 — 가정에 민감한 결과</div>'
         : '';
       return '<div class="cand"' + codeAttr(c.code, c.market) + '><div class="rank">' + (i+1) + '순위 · 점수 ' + (c.score*100).toFixed(0) + '</div>'

@@ -159,6 +159,21 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   check('모바일 반응형 미디어쿼리(1024px 이하 스택)', /@media\s*\(max-width:1024px\)/.test(termCss) && termCss.includes('grid-template-columns:minmax(0,1fr)'));
   check('가로 넘침 방지 처리', termCss.includes('overflow-x:hidden') && termCss.includes('.tablewrap{overflow-x:auto'));
 
+  // 글래스모피즘 기본 테마 + 다크 모드 전환
+  check('기본 글래스모피즘 토큰(진한 슬레이트·에메랄드·레드·시안·앰버)', ['#0f172a', '#475569', '#059669', '#dc2626', '#0284c7', '#d97706'].every(c => termCss.includes(c)));
+  check('다크 모드 토큰 오버라이드 html[data-theme="dark"]', /html\[data-theme="dark"\]\{/.test(termCss));
+  check('글래스 유리 질감 backdrop-filter blur(18px) saturate(160%) + -webkit-', termCss.includes('blur(18px) saturate(160%)') && termCss.includes('-webkit-backdrop-filter'));
+  check('글래스 반투명 화이트 표면·빛 반사 보더', termCss.includes('rgba(255,255,255,.62)') && termCss.includes('--panel-border:rgba(255,255,255,.65)'));
+  check('멀티 컬러 메시 그라데이션 배경(스카이·라벤더·틸·피치)', ['56,189,248', '167,139,250', '45,212,191', '253,186,116'].every(c => termCss.includes(c)));
+  check('테마 저장 키 fp_theme · 전환 이벤트 fp-theme-change', shellJs.includes('fp_theme') && shellJs.includes('fp-theme-change') && shellJs.includes('localStorage'));
+  check('테마 토글 버튼(달/해 아이콘 + 라벨)이 상단 바에 포함', shellJs.includes('themeToggle') && shellJs.includes('theme-toggle') && shellJs.includes('tt-ico') && shellJs.includes('tt-lbl'));
+  const loginSrc = fs.readFileSync(path.join(__dirname, 'public', 'login.html'), 'utf8');
+  check('login.html 테마 토글·terminal-shell.js 연결', loginSrc.includes('id="themeToggle"') && loginSrc.includes('data-theme-toggle') && loginSrc.includes('<script src="/terminal-shell.js"></script>'));
+  check('terminal.html 캔버스 테마 팔레트·전환 재렌더', termSrc.includes('function chartPalette()') && termSrc.includes("addEventListener('fp-theme-change'"));
+  const idxSrc = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
+  const simSrc = fs.readFileSync(path.join(__dirname, 'public', 'simulator.html'), 'utf8');
+  check('계산기·시뮬레이터 SVG 차트 테마 팔레트·전환 재렌더', idxSrc.includes('function chartPalette()') && idxSrc.includes("addEventListener('fp-theme-change'") && simSrc.includes('function chartPalette()') && simSrc.includes("addEventListener('fp-theme-change'"));
+
   // 데이터 정책·가짜 숫자 금지
   check('가짜 숫자 생성 코드 없음(Math.random 미사용)', !/Math\.random/.test(termSrc) && !/Math\.random/.test(shellJs) && !/Math\.random/.test(termCss));
   check('"데이터 없음" 표기 존재', termSrc.includes('데이터 없음') && shellJs.includes('데이터 없음'));
@@ -199,6 +214,8 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
     const refMissing = Array.from(new Set(refs)).filter(id => !s.includes('id="' + id + '"') && !shellJs.includes('id="' + id + '"'));
     check(rel + ' $() 참조 ID 모두 정의됨(셸 포함)', refMissing.length === 0, refMissing);
   }
+
+  check('전 페이지 data-theme="glass" 기본값·조기 적용 스크립트', PAGES.every(([rel]) => { const s = fs.readFileSync(path.join(__dirname, rel), 'utf8'); return /<html[^>]*data-theme="glass"/.test(s) && s.includes('fp_theme'); }));
 
   /* ══════════════ 2. 서버 기동 + 업스트림 mock ══════════════ */
 
