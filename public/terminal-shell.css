@@ -678,6 +678,10 @@ details[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
 
 /* ── 반응형 (1024px 이하: 세로 스택 · 표 내부 스크롤) ── */
 @media (max-width:1024px){
+  .ph{flex-wrap:wrap;row-gap:2px}
+  .ph h2{white-space:normal}
+  .chartbox{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .chartbox svg,#chart{min-width:640px}
   .layout-2,.layout-3,.layout-wl{grid-template-columns:minmax(0,1fr);padding:6px;gap:6px}
   .layout-main{grid-template-columns:minmax(0,1fr)}
   .col2,.col3{grid-template-columns:minmax(0,1fr)}
