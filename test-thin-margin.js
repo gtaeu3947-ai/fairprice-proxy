@@ -28,7 +28,7 @@ function trendJson() {
     const d = new Date('2026-09-08T00:00:00Z'); d.setUTCDate(d.getUTCDate() - i);
     rows.push({
       itemCode: '000000', bizdate: d.toISOString().slice(0, 10).replace(/-/g, ''),
-      closePrice: '10000', tradeVolume: '100000',
+      closePrice: '10000', accumulatedTradingVolume: '100000',
       organPureBuyQuant: '100', foreignerPureBuyQuant: '50', individualPureBuyQuant: '-150',
     });
   }
@@ -49,13 +49,13 @@ const SPEC = {
 global.fetch = async (url) => {
   const u = String(url);
   const html = (h) => ({ ok: true, status: 200, arrayBuffer: async () => Buffer.from(h, 'utf8') });
-  const mCode = u.match(/code=A?(\d{6})/) || u.match(/\/detail\/(\d{6})\//);
+  const mCode = u.match(/code=A?(\d{6})/) || u.match(/\/detail\/(\d{6})\//) || u.match(/\/api\/stock\/(\d{6})\//);
   const code = mCode ? mCode[1] : null;
   const spec = code && SPEC[code];
   if (!spec) throw new Error('알 수 없는 코드: ' + u);
   if (u.includes('SVD_Main.asp')) return html(fnHtml(spec));
   if (u.includes('item/main.naver')) return html(nvHtml(spec));
-  if (u.includes('stock.naver.com/api/domestic/detail')) {
+  if (u.includes('m.stock.naver.com/api/stock/') && u.includes('/trend')) {
     return { ok: true, status: 200, text: async () => JSON.stringify(trendJson()) };
   }
   throw new Error('예상치 못한 URL: ' + u);

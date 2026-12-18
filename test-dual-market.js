@@ -31,13 +31,13 @@ function trendJson(strength) {
     const d = new Date('2026-09-08T00:00:00Z'); d.setUTCDate(d.getUTCDate() - i);
     rows.push({
       itemCode: '000000', bizdate: d.toISOString().slice(0, 10).replace(/-/g, ''),
-      closePrice: '10000', tradeVolume: '100000',
+      closePrice: '10000', accumulatedTradingVolume: '100000',
       organPureBuyQuant: '100', foreignerPureBuyQuant: '50', individualPureBuyQuant: '-150',
     });
   }
   rows.push({
     itemCode: '000000', bizdate: '20260908', closePrice: '10000',
-    tradeVolume: String(strength.vol), organPureBuyQuant: String(strength.inst),
+    accumulatedTradingVolume: String(strength.vol), organPureBuyQuant: String(strength.inst),
     foreignerPureBuyQuant: String(strength.foreign), individualPureBuyQuant: '0',
   });
   return rows;
@@ -69,13 +69,13 @@ global.fetch = async (url) => {
     if (page > 1) return html('<html><body></body></html>');
     return html(marketCapPage(sosok));
   }
-  const mCode = u.match(/code=A?(\d{6})/) || u.match(/\/detail\/(\d{6})\//);
+  const mCode = u.match(/code=A?(\d{6})/) || u.match(/\/detail\/(\d{6})\//) || u.match(/\/api\/stock\/(\d{6})\//);
   const code = mCode ? mCode[1] : null;
   const spec = code && SPEC[code];
   if (!spec) throw new Error('알 수 없는 코드: ' + u);
   if (u.includes('SVD_Main.asp')) return html(fnHtml(spec));
   if (u.includes('item/main.naver')) return html(nvHtml(spec));
-  if (u.includes('stock.naver.com/api/domestic/detail')) {
+  if (u.includes('m.stock.naver.com/api/stock/') && u.includes('/trend')) {
     return { ok: true, status: 200, text: async () => JSON.stringify(trendJson(spec.flow)) };
   }
   throw new Error('예상치 못한 URL: ' + u);

@@ -26,7 +26,7 @@ function trend() {
   for (let i = 19; i >= 0; i--) {
     const d = new Date('2026-09-08T00:00:00Z'); d.setUTCDate(d.getUTCDate() - i);
     rows.push({
-      bizdate: d.toISOString().slice(0, 10).replace(/-/g, ''), tradeVolume: '100000',
+      bizdate: d.toISOString().slice(0, 10).replace(/-/g, ''), accumulatedTradingVolume: '100000',
       organPureBuyQuant: '100', foreignerPureBuyQuant: '50',
     });
   }
@@ -43,7 +43,7 @@ global.fetch = async (url) => {
   }
   if (u.includes('SVD_Main.asp')) return html(fnHtml(SPEC['100001']));
   if (u.includes('item/main.naver')) return html(nvHtml(SPEC['100001']));
-  if (u.includes('stock.naver.com/api/domestic/detail')) return { ok: true, status: 200, text: async () => JSON.stringify(trend()) };
+  if (u.includes('m.stock.naver.com/api/stock/') && u.includes('/trend')) return { ok: true, status: 200, text: async () => JSON.stringify(trend()) };
   // Upstash로 향하는 요청이 혹시라도 나가면(hasRedis()가 걸러내지 못했다는 뜻) 바로 실패시켜서 잡아낸다.
   if (u.includes('upstash.io') || u.includes('gQAAAAAAUZo')) throw new Error('Upstash로 요청이 나가면 안 됩니다: ' + u);
   throw new Error('예상치 못한 URL: ' + u);

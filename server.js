@@ -311,7 +311,7 @@ async function fromNaverApi(code) {
   const attempts = [
     { name: 'basic', url: `https://m.stock.naver.com/api/stock/${code}/basic` },
     { name: 'integration', url: `https://m.stock.naver.com/api/stock/${code}/integration` },
-    { name: 'trend', url: `https://stock.naver.com/api/domestic/detail/${code}/trend?tradeType=KRX&startIdx=0&pageSize=1` },
+    { name: 'trend', url: `https://m.stock.naver.com/api/stock/${code}/trend?pageSize=1&page=1` },
   ];
   const out = {
     sourceUrl: attempts[0].url, apiSources: [],
@@ -321,7 +321,7 @@ async function fromNaverApi(code) {
 
   for (const a of attempts) {
     let j;
-    try { j = await fetchJson(a.url, a.name === 'trend' ? 'https://stock.naver.com/' : undefined); }
+    try { j = await fetchJson(a.url, a.name === 'trend' ? 'https://m.stock.naver.com/' : undefined); }
     catch (e) { errors.push(`${a.name}: ${e.message}`); continue; }
     out.apiSources.push(a.name);
     if (out.price == null) out.price = findValueByKey(j, PRICE_KEY, 0);
@@ -1122,8 +1122,9 @@ async function fetchMarketCapUniverse(n, market) {
 
 /**
  * 필드명 후보 여러 개 중 실제로 존재하는 키를 찾는다.
- * 실제 응답(2026-09)으로 확인된 필드명은 organPureBuyQuant(기관 순매수),
- * foreignerPureBuyQuant(외국인 순매수), tradeVolume(거래량), bizdate(날짜)다.
+ * 실제 응답(m.stock.naver.com/api/stock/{code}/trend, 2026-12)으로 확인된 필드명은
+ * organPureBuyQuant(기관 순매수), foreignerPureBuyQuant(외국인 순매수),
+ * accumulatedTradingVolume(거래량), closePrice(종가), bizdate(날짜)다.
  * 정확한 키 대신 "organ+buy가 같이 들어감" 같은 느슨한 매칭을 쓰는 이유는,
  * 네이버가 필드명을 조금 바꿔도(예: Quant → Amt) 계속 버티게 하기 위해서다.
  * 매칭이 안 되면 /api/flow-raw로 실제 응답을 보고 검색 키워드를 조정한다.
@@ -1148,8 +1149,8 @@ async function fetchInvestorFlow(code, days) {
   const cached = cacheGet(cacheKey);
   if (cached) return cached;
 
-  const url = `https://stock.naver.com/api/domestic/detail/${code}/trend?tradeType=KRX&startIdx=0&pageSize=20`;
-  const r = await fetch(url, { headers: { 'User-Agent': UA, Referer: 'https://stock.naver.com/' } });
+  const url = `https://m.stock.naver.com/api/stock/${code}/trend?pageSize=20&page=1`;
+  const r = await fetch(url, { headers: { 'User-Agent': UA, Referer: 'https://m.stock.naver.com/' } });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const text = await r.text();
   let j;
@@ -3171,7 +3172,7 @@ app.get('/api/diag', async (req, res) => {
       } catch { return 'JSON 아님'; }
     }),
     probe('종목페이지HTML(삼성전자)', 'https://finance.naver.com/item/main.naver?code=005930', t => /no_today/.test(t) ? '현재가 영역 있음' : '현재가 영역 없음'),
-    probe('수급(삼성전자)', 'https://stock.naver.com/api/domestic/detail/005930/trend?tradeType=KRX&startIdx=0&pageSize=5', t => { try { return JSON.parse(t).length + '행'; } catch { return 'JSON 아님'; } }),
+    probe('수급(삼성전자)', 'https://m.stock.naver.com/api/stock/005930/trend?pageSize=5&page=1', t => { try { return JSON.parse(t).length + '행'; } catch { return 'JSON 아님'; } }),
     probe('일봉 차트API(삼성전자)', 'https://api.finance.naver.com/siseJson.naver?symbol=005930&requestType=1&timeframe=day', t => ((t.match(/\["?\d{8}/g) || []).length) + '봉'),
     probe('일별시세HTML(삼성전자)', 'https://finance.naver.com/item/sise_day.naver?code=005930&page=1', t => ((t.match(/\d{4}\.\d{2}\.\d{2}/g) || []).length) + '개 날짜셀'),
     probe('업종목록', 'https://finance.naver.com/sise/sise_group.naver?type=upjong', t => ((t.match(/sise_group_detail/g) || []).length) + '개 업종링크'),
@@ -3221,8 +3222,8 @@ app.get('/api/universe-raw', async (req, res) => {
 app.get('/api/flow-raw/:code', async (req, res) => {
   const code = String(req.params.code).replace(/\D/g, '');
   try {
-    const url = `https://stock.naver.com/api/domestic/detail/${code}/trend?tradeType=KRX&startIdx=0&pageSize=20`;
-    const r = await fetch(url, { headers: { 'User-Agent': UA, Referer: 'https://stock.naver.com/' } });
+    const url = `https://m.stock.naver.com/api/stock/${code}/trend?pageSize=20&page=1`;
+    const r = await fetch(url, { headers: { 'User-Agent': UA, Referer: 'https://m.stock.naver.com/' } });
     res.type('text/plain').send(`HTTP ${r.status}\n\n` + await r.text());
   } catch (e) {
     res.status(502).send(e.message);

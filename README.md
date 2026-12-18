@@ -277,7 +277,7 @@ TZ=Asia/Seoul
 배포하고 실제로 써보면서 두 데이터 소스가 예상과 다르게 동작한 적이 있습니다. 앞으로 비슷한 일이 또 생길 수 있으니 기록해둡니다.
 
 - **종목 검색**: `ac.finance.naver.com`(자동완성) → 실제로 막힘 → `finance.naver.com/search/searchList.naver`(검색결과 페이지) → 이 주소 자체가 없어서 404 → 지금의 `m.stock.naver.com/front-api/search/autoComplete`로 정착. 이 마지막 걸로 바꾸고 나서야 실제로 종목이 나왔습니다. 단, 이 API는 ETF도 같이 돌려주는데 일부 ETF 코드가 진짜 주식처럼 순수 6자리 숫자라서, `isEtf` 필드로 따로 걸러야 했습니다.
-- **기관·외국인 수급**: `finance.naver.com/item/frgn.naver` → 이 주소도 없어져서 홈페이지로 리다이렉트됨 → 지금의 `stock.naver.com/api/domestic/detail/{code}/trend`로 교체하고, 실제 응답으로 필드명까지 확인 완료(`organPureBuyQuant`, `foreignerPureBuyQuant`, `tradeVolume`, `bizdate`, 응답은 배열 자체).
+- **기관·외국인 수급**: `finance.naver.com/item/frgn.naver` → 이 주소도 없어져서 홈페이지로 리다이렉트됨 → `stock.naver.com/api/domestic/detail/{code}/trend`로 교체했다가 2026-12에 이 PC 경로가 404를 내기 시작해, 검증된 모바일 엔드포인트 `m.stock.naver.com/api/stock/{code}/trend?pageSize=20&page=1`(요청 헤더 `Referer: https://m.stock.naver.com/`)로 다시 교체. 실제 응답으로 필드명까지 확인 완료(`bizdate`, `organPureBuyQuant`, `foreignerPureBuyQuant`, `accumulatedTradingVolume`, `closePrice`, 응답은 배열 자체).
 - **스크리너가 조건을 다 꺼도 0개만 나옴**: 두 가지가 겹친 문제였습니다. (1) `숫자 || 기본값` 패턴이 사용자가 명시한 0을 "값 없음"으로 오인해 몰래 기본값으로 되돌리는 버그가 있었고, (2) 그걸 고친 뒤에도 저평가·수급·거래량 세 조건을 **전부 동시에** 만족해야 하는 AND 게이트 방식 자체가, 각 조건을 통과하는 종목군이 우연히 안 겹치면 0개가 나오는 구조적 문제였습니다. 지금은 세 지표를 백분위로 바꿔 가중합한 점수로 순위를 매기는 방식으로 바꿔서, 절대 임계값 없이도 매일 상대적으로 가장 나은 종목이 나오게 했습니다.
 
 두 경우 다 패턴이 같았습니다 — `finance.naver.com`의 옛날 페이지 기반 주소들이 하나씩 죽어가고 있고, 지금 서비스되는 진짜 주소는 `m.stock.naver.com` 또는 `stock.naver.com`의 JSON API 쪽입니다. 다른 파서(예: `/api/stock`이 쓰는 `item/main.naver`, `comp.fnguide.com`)도 언젠가 같은 이유로 깨질 수 있습니다.
@@ -369,7 +369,7 @@ TZ=Asia/Seoul
 | --- | --- | --- |
 | 1 | `m.stock.naver.com/api/stock/<코드>/basic` | 현재가, 종목명 |
 | 2 | `m.stock.naver.com/api/stock/<코드>/integration` | 상장주식수, BPS |
-| 3 | `stock.naver.com/api/domestic/detail/<코드>/trend` | 현재가(최근 종가). 수급 스크리너가 이미 쓰던 검증된 경로 |
+| 3 | `m.stock.naver.com/api/stock/<코드>/trend?pageSize=1&page=1` | 현재가(최근 종가). 수급 스크리너가 이미 쓰는 모바일 trend 경로 (PC `stock.naver.com/api/domestic/detail/.../trend`는 404) |
 | 4 | `item/main.naver` HTML | 종목명, 상장주식수, ROE, BPS (현재가는 더 이상 안 나옴) |
 
 **자기자본과 발행주식수는 계산해서 만듭니다.** 2026-09 기준 네이버 API에는 둘 다 없습니다.
@@ -431,7 +431,7 @@ const roe    = pick([/^ROE/]);
 **스크리너의 두 파서는 이번에 새로 추가한 것이라 가장 먼저 깨질 가능성이 높습니다.** 실제로 시가총액 순위·수급 데이터 소스는 배포 후 검색 API와 똑같이 한 번씩 깨졌던 이력이 있습니다(아래 "실제로 겪은 문제들" 참고).
 
 - 시가총액 순위(`fetchMarketCapPage`)는 `/item/main.naver?code=XXXXXX` 링크를 찾아서 코드와 이름을 뽑습니다. 안 나오면 `/api/universe-raw?page=1`로 실제 HTML을 보고, 링크 패턴이 바뀌었는지 확인하십시오.
-- 기관·외국인 수급(`fetchInvestorFlow`)은 `stock.naver.com/api/domestic/detail/{code}/trend`가 돌려주는 JSON 배열을 씁니다. 실제 응답으로 확인한 필드명은 `bizdate`(YYYYMMDD, 구분자 없음) · `organPureBuyQuant`(기관 순매수) · `foreignerPureBuyQuant`(외국인 순매수) · `tradeVolume`(거래량)입니다. 코드는 이 정확한 이름 대신 "키에 `date`가 들어감", "`organ`+`buy`가 같이 들어감" 같은 느슨한 매칭(`pickField`/`pickDate`)을 쓰는데, 이러면 네이버가 필드명을 살짝 바꿔도(예: `organPureBuyQuant` → `organPureBuyAmt`) 계속 buy할 가능성이 높기 때문입니다. 그래도 안 나오면 `/api/flow-raw/005930`으로 실제 JSON을 보고 `pickField`의 검색 키워드를 맞추십시오.
+- 기관·외국인 수급(`fetchInvestorFlow`)은 `m.stock.naver.com/api/stock/{code}/trend?pageSize=20&page=1`(헤더 `Referer: https://m.stock.naver.com/`)이 돌려주는 JSON 배열을 씁니다. 실제 응답으로 확인한 필드명은 `bizdate`(YYYYMMDD, 구분자 없음) · `organPureBuyQuant`(기관 순매수) · `foreignerPureBuyQuant`(외국인 순매수) · `accumulatedTradingVolume`(거래량) · `closePrice`(종가)입니다. 예전 PC 경로 `stock.naver.com/api/domestic/detail/{code}/trend`는 2026-12에 404를 반환해서 모바일 경로로 교체했습니다. 코드는 이 정확한 이름 대신 "키에 `date`가 들어감", "`organ`+`buy`가 같이 들어감", "키에 `volume`이 들어감" 같은 느슨한 매칭(`pickField`/`pickDate`)을 쓰는데, 이러면 네이버가 필드명을 살짝 바꿔도(예: `organPureBuyQuant` → `organPureBuyAmt`) 계속 buy할 가능성이 높기 때문입니다. 그래도 안 나오면 `/api/flow-raw/005930`으로 실제 JSON을 보고 `pickField`의 검색 키워드를 맞추십시오.
 
 ```js
 function pickField(row, mustIncludeAll) { /* ... */ }

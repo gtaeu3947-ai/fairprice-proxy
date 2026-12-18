@@ -1,7 +1,7 @@
 /**
  * fetchMarketCapPage / fetchMarketCapUniverse / fetchInvestorFlow 검증.
- * fetchInvestorFlow 픽스처는 2026-09 실제 캡처로 확인된 필드명을 그대로 쓴다
- * (organPureBuyQuant, foreignerPureBuyQuant, tradeVolume, bizdate, 배열 응답).
+ * fetchInvestorFlow 픽스처는 2026-12 실제 캡처(m.stock.naver.com 모바일 trend API)로 확인된 필드명을 그대로 쓴다
+ * (organPureBuyQuant, foreignerPureBuyQuant, accumulatedTradingVolume, closePrice, bizdate, 배열 응답).
  * 시가총액 페이지는 여전히 표 구조를 모사한 픽스처다.
  */
 process.env.PORT = '39996';
@@ -21,8 +21,8 @@ const UNIVERSE_PAGES = {
   3: marketCapPage([]),
 };
 
-// stock.naver.com trend API 픽스처 — 실제 캡처로 확인된 필드명 그대로 씀
-// (배열을 바로 반환, bizdate는 구분자 없는 YYYYMMDD, organPureBuyQuant/foreignerPureBuyQuant/tradeVolume)
+// m.stock.naver.com 모바일 trend API 픽스처 — 실제 캡처로 확인된 필드명 그대로 씀
+// (배열을 바로 반환, bizdate는 구분자 없는 YYYYMMDD, organPureBuyQuant/foreignerPureBuyQuant/accumulatedTradingVolume)
 function trendFixture() {
   const rows = [];
   for (let i = 19; i >= 0; i--) {
@@ -34,7 +34,7 @@ function trendFixture() {
       itemCode: '005930',
       bizdate,
       closePrice: String(50000 + (19 - i) * 100),
-      tradeVolume: String(isLast ? 500000 : 100000),
+      accumulatedTradingVolume: String(isLast ? 500000 : 100000),
       organPureBuyQuant: String(isLast ? 30000 : 1000),
       foreignerPureBuyQuant: String(isLast ? 20000 : 500),
       individualPureBuyQuant: '-1000',
@@ -51,7 +51,7 @@ global.fetch = async (url) => {
     const html = UNIVERSE_PAGES[p] || marketCapPage([]);
     return { ok: true, status: 200, arrayBuffer: async () => Buffer.from(html, 'utf8') };
   }
-  if (u.includes('stock.naver.com/api/domestic/detail')) {
+  if (u.includes('m.stock.naver.com/api/stock/') && u.includes('/trend')) {
     return { ok: true, status: 200, text: async () => JSON.stringify(trendFixture()) };
   }
   throw new Error('예상치 못한 URL: ' + u);
@@ -93,6 +93,10 @@ function check(name, cond, detail) {
   check('거래량비율 > 1 (마지막날 급증)', flow.volumeRatio > 1, flow.volumeRatio);
   check('순매수강도 > 0 (기관+외국인 순매수)', flow.flowStrength > 0, flow.flowStrength);
   check('flowSum > 0', flow.flowSum > 0, flow.flowSum);
+  check('마지막 날 필드 파싱 (accumulatedTradingVolume/organPureBuyQuant/foreignerPureBuyQuant)',
+    flow.rows[19].volume === 500000 && flow.rows[19].instNet === 30000 && flow.rows[19].foreignNet === 20000,
+    flow.rows[19]);
+  check('요청 URL이 모바일 trend 엔드포인트', /m\.stock\.naver\.com\/api\/stock\/005930\/trend\?pageSize=20&page=1/.test(flow.url), flow.url);
 
   console.log('\n' + (fail ? fail + '건 실패' : '전부 통과'));
   process.exit(fail ? 1 : 0);

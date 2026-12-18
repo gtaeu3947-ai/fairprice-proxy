@@ -41,13 +41,13 @@ function trendJson(lastDay, price) {
     const d = new Date('2026-08-29T00:00:00Z'); d.setUTCDate(d.getUTCDate() - i);
     rows.push({
       itemCode: '000000', bizdate: d.toISOString().slice(0, 10).replace(/-/g, ''),
-      closePrice: String(price), tradeVolume: '100000',
+      closePrice: String(price), accumulatedTradingVolume: '100000',
       organPureBuyQuant: '100', foreignerPureBuyQuant: '50', individualPureBuyQuant: '-150',
     });
   }
   rows.push({
     itemCode: '000000', bizdate: '20260908', closePrice: String(price),
-    tradeVolume: String(lastDay.vol),
+    accumulatedTradingVolume: String(lastDay.vol),
     organPureBuyQuant: String(lastDay.inst), foreignerPureBuyQuant: String(lastDay.foreign),
     individualPureBuyQuant: '0',
   });
@@ -98,7 +98,7 @@ global.fetch = async (url) => {
   }
   if (u.includes('SVD_Main.asp')) return html(fnHtml(spec));
   if (u.includes('item/main.naver')) return html(nvHtml(spec));
-  if (u.includes('stock.naver.com/api/domestic/detail')) {
+  if (u.includes('m.stock.naver.com/api/stock/') && u.includes('/trend')) {
     return { ok: true, status: 200, text: async () => JSON.stringify(trendJson(spec.flow, spec.price)) };
   }
   throw new Error('예상치 못한 URL: ' + u);
