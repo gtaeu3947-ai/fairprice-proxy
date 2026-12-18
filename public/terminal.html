@@ -996,7 +996,14 @@
     var gap = (up && !up.invalid) ? up.gap : (row ? num(row.gapPct) : null);
     var usingSnapshot = !(up && !up.invalid) && row && num(row.fairPrice) !== null;
     if (usingSnapshot && price !== null && num(row.fairPrice) > 0) gap = (price / row.fairPrice - 1) * 100;
-    var status = statusOf(gap);
+    var status;
+    if (!usingSnapshot && up && !up.invalid && gap !== null && gap !== undefined){
+      // 방금 계산한 적정가 기준 괴리율로 상태를 매긴다(장중 스냅샷이 없어 관심종목 행이 nodata여도 실데이터 기준으로 표시).
+      var so = scanOptions(), entryPct = firstNum(so.entryGapPct, 0), reachPct = firstNum(so.reachBandPct, 0);
+      status = gap >= reachPct ? 'reached' : (gap < -entryPct ? 'undervalued' : 'fair');
+    } else {
+      status = statusOf(gap);
+    }
     var srcNote = priceSourceLabel();
 
     var chips = '';
@@ -1318,8 +1325,13 @@
       ctx.setLineDash([]);
       ctx.font = '700 8.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      var curTxt = '현재 ' + fmt(Math.round(lastPrice));
+      var curY = Math.max(priceTop + 18, py - 8);
+      var curW = ctx.measureText(curTxt).width + 8;
+      ctx.fillStyle = 'rgba(7,13,18,.86)';
+      ctx.fillRect(padL + 1, curY - 7, curW, 14);
       ctx.fillStyle = '#67e8f9';
-      ctx.fillText('현재 ' + fmt(Math.round(lastPrice)), padL + 4, Math.max(priceTop + 18, py - 8));
+      ctx.fillText(curTxt, padL + 5, curY);
     }
 
     var meta = { padL: padL, slot: slot, n: n, xC: xC, yP: yP, priceTop: priceTop, priceBot: priceBot, volTop: volTop, volBot: volBot, plotW: plotW, W: W, disp: disp };
