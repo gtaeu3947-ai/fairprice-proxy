@@ -109,6 +109,7 @@ body{
   font-size:12.5px; line-height:1.45;
   -webkit-text-size-adjust:100%;
   overflow-x:hidden;
+  min-height:100vh;
 }
 /* ── 글래스모피즘: 멀티 컬러 메시 그라데이션 배경 ── */
 html[data-theme="glass"] body{
