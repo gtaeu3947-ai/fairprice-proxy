@@ -6,8 +6,9 @@
 
 서버가 계산기 페이지도 같이 서빙하므로, 배포 주소 하나만 공유하면 여럿이 그대로 씁니다.
 
-페이지 일곱 개가 함께 들어 있습니다.
+페이지 여덟 개가 함께 들어 있습니다.
 - `/` (`index.html`) — 상황별 적정주가 계산기
+- `/terminal.html` — 고밀도 다크 금융 터미널 (SnapTerminal 스타일 3컬럼 화면: 시장 펄스·관심종목·장중 신호·일봉 차트·3국면 적정가 매트릭스·시나리오 랩·재무·수급, **공개**)
 - `/simulator.html` — 물타기·불타기 시뮬레이터 (실제 과거 시세로 하락 시 추가매수·상승 시 추가매수 전략의 수익률을 계산)
 - `/watchlist.html` — 카테고리별 관심종목·전 종목 장중 신호 (공개, 보유주식 정보 없음)
 - `/screener.html` — 저평가·수급 스크리너 (시가총액 상위 종목 중 저평가 폭이 크고 최근 기관·외국인 순매수가 들어온 종목 TOP 3, **소유자 전용**)
@@ -122,6 +123,10 @@ rain-proxy 때와 같은 방식입니다.
 | `GET /api/diag` | 데이터 소스별 상태 점검(상태 코드·응답 크기·파싱 결과). 스캔이 갑자기 안 될 때 제일 먼저 볼 것 |
 | `GET /api/universe-raw?page=1&market=KOSDAQ` | 시가총액 순위 원본 HTML (파싱이 깨졌을 때 확인용, market 생략 시 코스피) |
 | `GET /api/flow-raw/005930` | 기관·외국인 수급 원본 JSON (파싱이 깨졌을 때 확인용) |
+| `GET /api/chart/005930?days=120` | 터미널 차트용 일봉 OHLCV (**공개**, 10분 캐시, `days` 20~260) |
+| `GET /api/market-strip` | KOSPI·KOSDAQ 지수 스트립 (**공개**, 5분 캐시) |
+| `GET /api/terminal/flow/005930?days=10` | 터미널 수급 패널용 최근 5~20거래일 기관·외국인 순매수 (**공개**, 5분 캐시) |
+| `GET /terminal.html` | 고밀도 다크 금융 터미널 화면 (**공개**) |
 
 `/api/stock` 응답 예시
 
@@ -209,6 +214,8 @@ rain-proxy 때와 같은 방식입니다.
 | `data/toss-stocks.json` | 토스 전체 종목 목록 캐시(하루 단위). |
 | `public/watchlist.html` | 공개 화면 — 카테고리 탭별 현재가·적정주가(B안)·괴리율·상태 배지 + 저평가/신규 진입/적정가 도달 목록. 60초마다 자동 새로고침. |
 | `test-toss-watchlist.js` | 토큰 캐싱·200종목 배치·관심종목 매핑·신호 판정·서버 엔드포인트 테스트(mock). |
+| `public/terminal.html` | 고밀도 다크 터미널 화면(공개). 3컬럼 그리드 + 모바일 세로 스택, Canvas 일봉 차트·3국면 매트릭스·시나리오 랩·수급 레이더. |
+| `test-terminal.js` | 터미널 공개 API(`/api/chart`, `/api/market-strip`, `/api/terminal/flow`) 및 `terminal.html` 정적 검사(mock). |
 
 ### 엔드포인트
 
@@ -224,6 +231,39 @@ rain-proxy 때와 같은 방식입니다.
 - **저평가 진입 (`undervalued` / `newlyEntered`)**: 현재가 < 적정주가(괴리율 < 0). `INTRADAY_ENTRY_GAP_PCT`를 주면 그만큼 더 싸야(-5% 등) 인정됩니다. `newlyEntered`는 이전 스캔에서는 저평가 기준을 못 넘겼다가 이번에 넘어온 종목(첫 스캔 기준선 이후부터 잡힘).
 - **적정주가 도달 (`reachedFair`)**: 이전 스캔에선 적정주가 미만(괴리율 < `INTRADAY_REACH_BAND_PCT`, 기본 0)이었는데 이번 스캔에서 적정주가 이상으로 올라온 종목.
 - 초과이익(ROE > 요구수익률)이 양수인 종목만 신호 대상입니다(스크리너와 같은 기준). 적정주가는 `fairvalue-core.js`의 `fairValue()`를 그대로 씁니다.
+
+### 고밀도 터미널 (`/terminal.html`)
+
+계산기·관심종목·장중 신호·재무·수급을 한 화면에 모은 **공개** 터미널 화면입니다. PC에서는 좌(시장 펄스·관심종목·장중 신호) / 중앙(종목 헤더·일봉 차트·3국면 매트릭스·시나리오 랩) / 우(재무·수급·진단) 3컬럼이고, 1024px 이하(아이폰)에서는 중앙→좌→우 순서의 세로 스택으로 떨어집니다. `?code=005930`처럼 6자리 종목코드로 바로 열 수 있습니다.
+
+| 구성 | 내용 |
+| --- | --- |
+| 상단 바 | 전역 뷰 탭(터미널·계산기·관심종목·스크리너·모멘텀·백테스트), 종목 검색(종목명 또는 6자리 코드), 데이터 상태 배지(`LIVE`/`CACHED`/`DELAYED`)·마지막 갱신 시각 |
+| 지수·스캔 스트립 | KOSPI·KOSDAQ 실시간 지수(`/api/market-strip`) + 장중 스캔 요약(스캔 종목·저평가·신규 진입·적정가 도달) + 수동 새로고침 |
+| MARKET PULSE | 저평가 비율 게이지, 스캔 종목·적정가 산출·저평가·신규 진입·적정가 도달 게이지·카운트, 기본 국면(`상승장 · B안`)·`kBase`·진입/도달 기준 |
+| WATCH GRID | `/api/watchlist` 카테고리 탭 + 종목별 현재가·괴리율·상태 배지. 클릭하면 중앙·우측이 그 종목으로 즉시 전환 |
+| INTRADAY SIGNALS | `/api/intraday/signals`의 `신규 저평가 진입` / `적정주가 도달` 빠른 전환 목록 |
+| 종목 헤더 | 종목명·코드·현재가(전일 대비)·적정주가(상승장 B안)·괴리율·ROE 가중평균·요구수익률 `k`·초과이익 마진, 데이터 출처·추정/경고 배지 |
+| 차트 | HTML5 Canvas로 **직접** 그리는 일봉 캔들 + SMA20/SMA60 + 거래량 + 상승/횡보/하락 적정가 수평 기준선. 기간 `1M`/`3M`/`6M`/`1Y`, 호버 시 시·고·저·종·거래량 리드아웃. 외부 차트 라이브러리 없음 |
+| REGIME MATRIX | 상승장(B안 `kAdj -0.5, w 0.9`)·횡보장·하락장 적정주가, 괴리율, 분할 매수 구간(계산기와 같은 안전마진 `mos`: 상승 15·횡보 25·하락 40), 초과이익 마진(`roeW − k`) |
+| SCENARIO LAB | 국면 버튼·신용등급·`kBase`·`kAdj`·`w`를 바꾸면 적정가·괴리율·판정이 즉시 재계산되고, `kBase` ±0.75%p·±1.5%p 민감도 5칸을 표시 |
+| FUNDAMENTALS | `/api/stock/:code`의 자기자본(지배주주지분)·최근 3년 ROE·발행주식수·자사주·유통주식수·BPS, BPS/자기자본 추정 여부, 경고 목록 |
+| FLOW RADAR | `/api/terminal/flow/:code` 최근 5/10/20거래일 기관·외국인 순매수(표 + 막대), 순매수 합, 수급강도, 거래량 비율. 응답에 수급 값이 없으면 숫자를 채우지 않고 `수급 데이터 없음`만 표시 |
+| DIAGNOSTICS / NOTES | 장중 스캔 시각·기준, 관심종목 갱신, 현재가 출처(토스 장중 스냅샷 / 네이버 현재가), 재무 추정·경고, 차트 출처(`chart-api`/`html-fallback`), 지수 상태, 데이터 정책 |
+
+**데이터 정책 — 가짜 숫자 금지:** 화면의 모든 숫자는 공개 API(`/api/watchlist`, `/api/intraday/signals`, `/api/stock/:code`, `/api/chart/:code`, `/api/market-strip`, `/api/terminal/flow/:code`)에서 받은 실값입니다. 값이 없거나 실패하면 `—`·`데이터 없음`·오류 배지로 표시하고 임의 값으로 채우지 않습니다.
+
+#### 터미널 공개 읽기 API
+
+종목 하나(또는 지수 2개)만 조회하는 가벼운 읽기 전용 공개 엔드포인트입니다. 종목 수십~수백 개를 한 번에 긁는 소유자 전용 스크리너(`/api/screen`·`/api/ohlcv`·`/api/flow`)의 Basic Auth 규칙은 그대로 유지됩니다.
+
+| 엔드포인트 | 설명 |
+| --- | --- |
+| `GET /api/chart/:code?days=120` | 일봉 OHLCV(`[{date, open, high, low, close, volume}]`, 오름차순). 네이버 차트 API(`api.finance.naver.com/siseJson.naver`)를 먼저 쓰고 실패하면 기존 일별시세 HTML로 대체합니다. `days`는 20~260으로 제한, **10분 캐시**. |
+| `GET /api/market-strip` | KOSPI·KOSDAQ 지수 — 네이버 모바일 지수 API(`m.stock.naver.com/api/index/{KOSPI,KOSDAQ}/basic`)에서 `value`·`change`·`changePct`·`marketStatus`·`tradedAt`을 뽑습니다. 둘 다 성공했을 때만 **5분 캐시**. 한쪽이 실패하면 그 항목만 `ok:false`+`error`로 내려가고 터미널은 `데이터 없음`을 표시합니다. |
+| `GET /api/terminal/flow/:code?days=10` | 종목 하나의 최근 5~20거래일 기관·외국인 순매수·거래량(`fetchInvestorFlow` 재사용, **5분 캐시**). `hasData:false`면 응답에 수급 값이 없다는 뜻입니다. `sourceUrl`은 실제로 조회한 네이버 주소를 그대로 노출합니다. |
+
+`node test-terminal.js`로 차트 파싱·캐시·HTML 대체 경로·지수 부분 실패·수급 데이터 없음·인증 규칙 유지·터미널 페이지 정적 검사를 확인할 수 있습니다(업스트림은 모두 mock).
 
 ### 환경변수 (`.env.example` 참고)
 

@@ -79,6 +79,13 @@ app.get('/us-momentum.html', checkStatsAuth, (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'us-momentum.html'));
 });
 
+// 고밀도 다크 터미널 뷰. 공개 페이지다 — 소유자 전용 스크리너와 달리 브라우저
+// 하나가 여는 조회는 가볍고, 데이터도 모두 공개 시세·재무뿐이다.
+app.get('/terminal.html', (req, res) => {
+  res.set('Cache-Control', 'no-store, must-revalidate');
+  res.sendFile(path.join(__dirname, 'public', 'terminal.html'));
+});
+
 // HTML은 캐시하지 않는다.
 // 고친 화면을 올렸는데 브라우저가 예전 파일을 계속 보여줘서 "왜 안 바뀌냐"로
 // 시간을 버린 적이 있다. js/css는 정상 캐시하되 html만 매번 새로 받게 한다.
@@ -3700,12 +3707,148 @@ app.put('/api/intraday/signals', checkStatsAuth, async (req, res) => {
   }
 });
 
+/* ───────────────────────── 터미널 공개 읽기 API ─────────────────────────
+ *
+ * /terminal.html(고밀도 다크 금융 터미널)이 쓰는 가벼운 읽기 전용 공개 API.
+ *   GET /api/chart/:code?days=120   일봉 OHLCV (차트용, 10분 캐시)
+ *   GET /api/market-strip           KOSPI·KOSDAQ 지수 스트립 (5분 캐시)
+ *   GET /api/terminal/flow/:code    종목 하나의 기관·외국인 수급 (기존 fetchInvestorFlow 재사용, 5분 캐시)
+ *
+ * 소유자 전용 스크리너(/api/screen·/api/ohlcv·/api/flow)는 종목 수십~수백 개를
+ * 한 번에 긁는 무거운 요청이라 그대로 Basic Auth를 유지한다. 여기 있는 것들은
+ * 종목 하나(또는 지수 2개)만 조회하고 캐시가 걸려 있어 공개로 열어도 요청량이 가볍다.
+ */
+
+const CHART_CACHE_MS = 10 * 60 * 1000;
+const chartCache = new Map();
+function chartCacheGet(key) {
+  const hit = chartCache.get(key);
+  if (hit && Date.now() - hit.t < CHART_CACHE_MS) return hit.v;
+  chartCache.delete(key);
+  return null;
+}
+function chartCacheSet(key, v) {
+  chartCache.set(key, { t: Date.now(), v });
+  if (chartCache.size > 200) chartCache.delete(chartCache.keys().next().value);
+}
+
+const CHART_DAYS_DEFAULT = 120;
+const CHART_DAYS_MAX = 260;
+
+/** 캔들 차트용 일봉. 네이버 차트 API(실패 시 일별시세 HTML)를 10분만 캐시한다. */
+async function getTerminalChart(code, daysWanted) {
+  const n = Number(daysWanted);
+  const days = Math.max(20, Math.min(CHART_DAYS_MAX, Number.isFinite(n) && n > 0 ? Math.floor(n) : CHART_DAYS_DEFAULT));
+  const key = code + ':' + days;
+  const hit = chartCacheGet(key);
+  if (hit) return { ...hit, cached: true };
+
+  // 거래일 → 달력일: 주말·휴장일을 넉넉히 더한다. SMA60 계산에 쓸 앞 구간도
+  // 클라이언트가 더 요청할 수 있으므로(예: 1M 표시에 82봉 요청) 그대로 계산한다.
+  const calendarDays = Math.ceil(days * 1.55) + 20;
+  let bars, source = 'chart-api';
+  try {
+    bars = await fetchOhlcvChartApi(code, calendarDays);
+  } catch (e) {
+    source = 'html-fallback';
+    bars = await fetchOhlcvHtml(code, Math.min(days + 5, 180));
+  }
+  const out = {
+    code, days, source,
+    bars: (bars || []).slice(-days),
+    fetchedAt: new Date().toISOString(),
+  };
+  if (out.bars.length) chartCacheSet(key, out);
+  return out;
+}
+
+app.get('/api/chart/:code', async (req, res) => {
+  const raw = String(req.params.code || '').trim();
+  if (!/^\d{1,6}$/.test(raw)) return res.status(400).json({ error: '종목코드는 6자리 숫자입니다.' });
+  const code = raw.padStart(6, '0');
+  try {
+    const out = await getTerminalChart(code, req.query.days);
+    if (!out.bars.length) return res.status(502).json({ error: '일봉 데이터를 가져오지 못했습니다.' });
+    res.set('Cache-Control', 'no-store, must-revalidate');
+    res.json(out);
+  } catch (e) {
+    res.status(502).json({ error: e.message });
+  }
+});
+
+/** 지수 하나(KOSPI·KOSDAQ)의 현재 지수와 등락. 네이버 모바일 증권 지수 API. */
+async function fetchIndexBasic(indexCode) {
+  const url = `https://m.stock.naver.com/api/index/${indexCode}/basic`;
+  const r = await fetch(url, {
+    headers: { 'User-Agent': UA, 'Accept-Language': 'ko-KR,ko;q=0.9', Referer: 'https://m.stock.naver.com/' },
+  });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const text = await r.text();
+  let j;
+  try { j = JSON.parse(text); } catch { throw new Error('JSON 파싱 실패: ' + text.slice(0, 120)); }
+  const value = toNum(j.closePrice);
+  if (value == null) throw new Error('지수 현재가 없음');
+  return {
+    ok: true,
+    code: j.itemCode || indexCode,
+    name: j.stockName || indexCode,
+    value,
+    change: toNum(j.compareToPreviousClosePrice),
+    changePct: toNum(j.fluctuationsRatio),
+    direction: (j.compareToPreviousPrice && j.compareToPreviousPrice.name) || null,
+    marketStatus: j.marketStatus || null,
+    tradedAt: j.localTradedAt || null,
+  };
+}
+
+app.get('/api/market-strip', async (req, res) => {
+  const cached = cacheGet('strip:v1');
+  if (cached) { res.set('Cache-Control', 'no-store, must-revalidate'); return res.json({ ...cached, cached: true }); }
+  const indices = await Promise.all(['KOSPI', 'KOSDAQ'].map(async name => {
+    try { return await fetchIndexBasic(name); }
+    catch (e) { return { ok: false, code: name, name, error: e.message }; }
+  }));
+  const payload = { indices, fetchedAt: new Date().toISOString() };
+  // 둘 다 성공했을 때만 5분 캐시한다. 한쪽이라도 실패하면 다음 요청에서 다시 시도해
+  // 일시 장애가 5분짜리 "데이터 없음"으로 굳지 않게 한다.
+  if (indices.every(x => x.ok)) cacheSet('strip:v1', payload);
+  res.set('Cache-Control', 'no-store, must-revalidate');
+  res.json(payload);
+});
+
+app.get('/api/terminal/flow/:code', async (req, res) => {
+  const raw = String(req.params.code || '').trim();
+  if (!/^\d{1,6}$/.test(raw)) return res.status(400).json({ error: '종목코드는 6자리 숫자입니다.' });
+  const code = raw.padStart(6, '0');
+  const n = Number(req.query.days);
+  const days = Math.max(5, Math.min(20, Number.isFinite(n) && n > 0 ? Math.floor(n) : 10));
+  try {
+    const flow = await fetchInvestorFlow(code, days);
+    res.set('Cache-Control', 'no-store, must-revalidate');
+    res.json({
+      code, days,
+      hasData: !!flow.hasData,
+      flowStrength: flow.flowStrength,
+      flowStrengthPct: flow.flowStrength != null ? Math.round(flow.flowStrength * 10000) / 100 : null,
+      volumeRatio: flow.volumeRatio,
+      flowSum: flow.flowSum,
+      volAvg20: flow.volAvg20,
+      lastVol: flow.lastVol,
+      rows: (flow.rows || []).slice(-days).map(r => ({ date: r.date, volume: r.volume, instNet: r.instNet, foreignNet: r.foreignNet })),
+      sourceUrl: flow.url,
+      fetchedAt: new Date().toISOString(),
+    });
+  } catch (e) {
+    res.status(502).json({ error: e.message });
+  }
+});
+
 /**
  * 배포 확인용 표식.
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-19a 토스 장중 관심종목';
+const BUILD = '2026-12-19b SnapTerminal UI';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -3726,6 +3869,10 @@ app.get('/api/health', (_, res) => res.json({
     diagEndpoint: true,             // /api/diag
     tossWatchlist: true,            // /api/watchlist (공개), PUT은 소유자 전용
     intradaySignals: true,          // /api/intraday/signals (토스 API 장중 전 종목 스캔 결과)
+    terminal: true,                 // /terminal.html 고밀도 다크 터미널 (공개)
+    chartApi: true,                 // /api/chart/:code 일봉 차트 (공개, 10분 캐시)
+    marketStrip: true,              // /api/market-strip KOSPI·KOSDAQ 지수 (공개, 5분 캐시)
+    terminalFlow: true,             // /api/terminal/flow/:code 종목별 수급 (공개, 5분 캐시)
   },
   universeSourceInUse: LAST_UNIVERSE_SOURCE,
   cache: cache.size,
@@ -3956,10 +4103,12 @@ module.exports = {
   runBacktest, buildBacktestConfig, BACKTEST_FILTERS, runComboSearch, loadMomentumConfig, normalizeConditions,
   withRetry, fetchMarketCapPage, collectStocksFromJson, extractStocksFromText, extractStocksFromAnchors,
   normalizeWatchlistPayload, buildWatchlistView, publicSignalsPayload, statusForGap, getIntradayState, getWatchlistSource,
+  getTerminalChart, fetchIndexBasic,
   // 테스트에서 캐시 상태를 리셋하기 위한 것. alsoLastGood=true면 '마지막 성공 목록'까지 지운다.
   __clearCaches(alsoLastGood) {
     cache.clear();
     histCache.clear();
+    chartCache.clear();
     if (alsoLastGood) LAST_GOOD_UNIVERSE.clear();
   },
   __resetWatchlistMemory() { watchlistMem = null; intradayStateMem = null; },

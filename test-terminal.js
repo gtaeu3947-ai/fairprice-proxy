@@ -1,0 +1,369 @@
+/**
+ * 터미널(/terminal.html) 및 공개 읽기 API 테스트
+ *
+ *  1) 정적 페이지 검사 — terminal.html 구성 요소·정책 문구·내비게이션 링크
+ *  2) GET /terminal.html 라우트 (공개) 및 기존 소유자 전용 인증 규칙 유지
+ *  3) GET /api/chart/:code   — 네이버 차트 API 파싱·캐시·HTML 대체 경로·실패 처리
+ *  4) GET /api/market-strip  — KOSPI·KOSDAQ 지수 파싱·캐시·부분 실패
+ *  5) GET /api/terminal/flow/:code — 수급 파싱·기간 절단·캐시·데이터 없음
+ *
+ * 실제 네이버에는 접속하지 않는다. 모든 업스트림 응답은 이 파일 안의 mock이다.
+ */
+'use strict';
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fp-terminal-'));
+process.env.WATCHLIST_FILE = path.join(tmpDir, 'watchlist.json');
+process.env.INTRADAY_STATE_FILE = path.join(tmpDir, 'intraday-state.json');
+process.env.FAIRPRICE_DATA_DIR = tmpDir;
+process.env.STATS_USER = 'owner';
+process.env.STATS_PASS = 'testpass';
+process.env.PORT = '39992';
+delete process.env.UPSTASH_REDIS_REST_URL;
+delete process.env.UPSTASH_REDIS_REST_TOKEN;
+delete process.env.UPSTASH_URL;
+delete process.env.UPSTASH_TOKEN;
+
+let fail = 0, pass = 0;
+function check(name, cond, detail) {
+  if (!cond) { fail++; console.log('  FAIL  ' + name + '  ' + JSON.stringify(detail).slice(0, 400)); }
+  else { pass++; console.log('  OK    ' + name); }
+}
+function near(a, b, eps) { return a != null && b != null && Math.abs(a - b) <= (eps == null ? 0.01 : eps); }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+/* ───────────── 업스트림 mock 데이터 ───────────── */
+
+function ymd(d) {
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
+}
+function dash(ymdStr) { return `${ymdStr.slice(0, 4)}-${ymdStr.slice(4, 6)}-${ymdStr.slice(6, 8)}`; }
+
+// 최근 평일 120거래일 (최신이 마지막)
+const CHART_DATES = (() => {
+  const out = [];
+  let d = new Date(2026, 11, 18); // 2026-12-18
+  while (out.length < 120) {
+    const day = d.getDay();
+    if (day !== 0 && day !== 6) out.unshift(ymd(d));
+    d = new Date(d.getTime() - 86400000);
+  }
+  return out;
+})();
+const CHART_ROWS = CHART_DATES.map((dt, i) => {
+  const close = 150000 + ((i * 7919) % 40000);
+  const open = close - 1000 + ((i * 31) % 2000);
+  const high = Math.max(open, close) + 900;
+  const low = Math.min(open, close) - 700;
+  const vol = 12000000 + ((i * 977) % 8000000);
+  return { date: dt, open, high, low, close, volume: vol };
+});
+function chartApiText() {
+  const lines = ["[['날짜', '시가', '고가', '저가', '종가', '거래량', '외국인소진율']"];
+  CHART_ROWS.forEach(r => {
+    lines.push(`["${r.date}", ${r.open}, ${r.high}, ${r.low}, ${r.close}, ${r.volume}, 45.61]`);
+  });
+  lines.push(']');
+  return lines.join('\n');
+}
+function htmlFallbackPage() {
+  const rows = CHART_ROWS.slice(-10).reverse().map(r => {
+    const dot = `${r.date.slice(0, 4)}.${r.date.slice(4, 6)}.${r.date.slice(6, 8)}`;
+    const fmt = n => Math.round(n).toLocaleString('en-US');
+    return `<tr><td>${dot}</td><td>${fmt(r.close)}</td><td>-1,200</td><td>${fmt(r.open)}</td><td>${fmt(r.high)}</td><td>${fmt(r.low)}</td><td>${fmt(r.volume)}</td></tr>`;
+  }).join('\n');
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><table class="type_2">
+  <tr><th>날짜</th><th>종가</th><th>전일비</th><th>시가</th><th>고가</th><th>저가</th><th>거래량</th></tr>
+  ${rows}</table></body></html>`;
+}
+
+// 최근 20거래일 수급 (최신이 index 0)
+const TREND_ROWS = (() => {
+  const out = [];
+  const dates = CHART_DATES.slice(-20).reverse();
+  dates.forEach((dt, i) => {
+    const inst = i === 0 ? -315112 : (i % 3 === 0 ? -500000 - i * 11000 : 900000 + i * 133000);
+    const frn = i === 0 ? -388332 : (i % 2 === 0 ? 250000 + i * 31000 : -1200000 - i * 41000);
+    out.push({
+      itemCode: '005930',
+      bizdate: dt,
+      foreignerPureBuyQuant: frn.toLocaleString('en-US'),
+      foreignerHoldRatio: '45.61%',
+      organPureBuyQuant: (inst > 0 ? '+' : '') + inst.toLocaleString('en-US'),
+      individualPureBuyQuant: '+100',
+      closePrice: '177,800',
+      compareToPreviousClosePrice: '-1,200',
+      compareToPreviousPrice: { code: '5', text: '하락', name: 'FALLING' },
+      accumulatedTradingVolume: (17000000 + i * 113000).toLocaleString('en-US'),
+    });
+  });
+  return out;
+})();
+
+const INDEX_PAYLOAD = {
+  KOSPI: {
+    stockEndType: 'index', itemCode: 'KOSPI', stockName: '코스피', closePrice: '5,150.48',
+    compareToPreviousClosePrice: '-3.18', compareToPreviousPrice: { code: '5', text: '하락', name: 'FALLING' },
+    fluctuationsRatio: '-0.06', marketStatus: 'CLOSE', localTradedAt: '2026-12-18T20:15:00+09:00',
+  },
+  KOSDAQ: {
+    stockEndType: 'index', itemCode: 'KOSDAQ', stockName: '코스닥', closePrice: '746.92',
+    compareToPreviousClosePrice: '3.46', compareToPreviousPrice: { code: '2', text: '상승', name: 'RISING' },
+    fluctuationsRatio: '0.47', marketStatus: 'CLOSE', localTradedAt: '2026-12-18T20:15:00+09:00',
+  },
+};
+
+function textRes(status, text) {
+  return {
+    ok: status >= 200 && status < 300, status,
+    text: async () => text,
+    arrayBuffer: async () => Buffer.from(text, 'utf8'),
+  };
+}
+function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
+
+(async () => {
+
+  /* ══════════════ 1. 정적 페이지·내비게이션 검사 ══════════════ */
+
+  console.log('\n[1] terminal.html 정적 검사 · 내비게이션 링크');
+  const termSrc = fs.readFileSync(path.join(__dirname, 'public', 'terminal.html'), 'utf8');
+  check('terminal.html 존재·FairPrice Terminal 브랜드', termSrc.includes('FairPrice Terminal'));
+  [
+    ['MARKET PULSE', 'MARKET PULSE'], ['WATCH GRID', 'WATCH GRID'], ['INTRADAY SIGNALS', 'INTRADAY SIGNALS'],
+    ['REGIME MATRIX', 'REGIME MATRIX'], ['SCENARIO LAB', 'SCENARIO LAB'], ['FUNDAMENTALS', 'FUNDAMENTALS'],
+    ['FLOW RADAR', 'FLOW RADAR'], ['DIAGNOSTICS / NOTES', 'DIAGNOSTICS / NOTES'],
+  ].forEach(([label, needle]) => check('패널 헤더 ' + label, termSrc.includes(needle)));
+
+  // 전역 뷰 탭
+  ['터미널', '계산기', '관심종목', '스크리너', '모멘텀', '백테스트'].forEach(nm => {
+    check('전역 뷰 탭에 ' + nm, termSrc.includes('>' + nm + '<') || termSrc.includes(nm + '<span') || termSrc.includes(nm + ' →'));
+  });
+  check('소유자 전용 뷰에 소유자 표시', (termSrc.match(/<span class="own">소유자<\/span>/g) || []).length === 3);
+
+  // 차트: 직접 렌더링, 외부 차트 라이브러리 없음
+  check('HTML5 Canvas 직접 렌더링', termSrc.includes('<canvas id="chartCanvas"') && termSrc.includes("getContext('2d')"));
+  check('외부 차트 라이브러리 미사용', !/lightweight-charts|chart\.js|Chart\.js|d3\.min|highcharts|echarts|plotly/i.test(termSrc));
+  check('캔들·이동평균(SMA20/60)·거래량·적정가 기준선 렌더 코드', termSrc.includes('SMA20') && termSrc.includes('SMA60') && termSrc.includes('VOL ') && termSrc.includes('적정가'));
+  check('기간 전환 1M/3M/6M/1Y', termSrc.includes('data-bars="22"') && termSrc.includes('data-bars="66"') && termSrc.includes('data-bars="132"') && termSrc.includes('data-bars="250"') && termSrc.includes('>1M<') && termSrc.includes('>1Y<'));
+  check('수치 정렬 tabular-nums', termSrc.includes('tabular-nums') && termSrc.includes('var(--mono)'));
+  check('SnapTerminal 색 규칙 (딥 다크·그린·레드·앰버·시안)', ['#070b0f', '#0b1117', '#16262e', '#10b981', '#22c55e', '#ef4444', '#f43f5e', '#f59e0b', '#06b6d4'].every(c => termSrc.includes(c)));
+  check('모바일 반응형 미디어쿼리(1024px 이하 스택)', /@media\s*\(max-width:1024px\)/.test(termSrc) && termSrc.includes('grid-template-columns:minmax(0,1fr)'));
+  check('가로 넘침 방지 처리', termSrc.includes('overflow-x:hidden') && termSrc.includes('.tablewrap{overflow-x:auto'));
+
+  // 데이터 정책·가짜 숫자 금지
+  check('가짜 숫자 생성 코드 없음(Math.random 미사용)', !/Math\.random/.test(termSrc));
+  check('"데이터 없음" 표기 존재', termSrc.includes('데이터 없음'));
+  check('LIVE/CACHED/DELAYED 상태 배지 로직', termSrc.includes("label:'LIVE'") && termSrc.includes("label:'CACHED'") && termSrc.includes("label:'DELAYED'"));
+  check('fairvalue-core.js 공용 모듈 사용', termSrc.includes('<script src="fairvalue-core.js"></script>') && termSrc.includes('FairValueCore'));
+  check('계산기와 같은 안전마진(mos) 매수구간 사용', termSrc.includes('buy1') && termSrc.includes('buy2') && termSrc.includes('mos/200') && termSrc.includes('mos/100'));
+  check('3국면 적정가·괴리율·초과이익 마진 열', termSrc.includes('kAdj / w') && termSrc.includes('적정주가') && termSrc.includes('괴리율') && termSrc.includes('분할 매수 구간') && termSrc.includes('초과이익 마진'));
+  check('시나리오 랩 입력(kBase·kAdj·w·신용등급)', termSrc.includes('id="labGrade"') && termSrc.includes('id="labKbase"') && termSrc.includes('id="labKadj"') && termSrc.includes('id="labW"') && termSrc.includes('민감도'));
+  check('터미널 API 엔드포인트만 호출(api/watchlist·api/intraday/signals·api/stock·api/chart·api/market-strip·api/terminal/flow)', ['api/watchlist', 'api/intraday/signals', 'api/stock/', 'api/chart/', 'api/market-strip', 'api/terminal/flow/', 'api/search'].every(u => termSrc.includes(u)));
+
+  for (const rel of ['public/index.html', 'index.html', 'public/watchlist.html']) {
+    const s = fs.readFileSync(path.join(__dirname, rel), 'utf8');
+    check(rel + ' 상단 내비게이션에 터미널 → 링크', /<a href="terminal\.html"[^>]*>터미널 →<\/a>/.test(s));
+  }
+
+  /* ══════════════ 2. 서버 기동 + 업스트림 mock ══════════════ */
+
+  console.log('\n[2] 서버 라우트·인증 규칙');
+  const realFetch = globalThis.fetch;
+  const server = require('./server.js');
+  const base = 'http://127.0.0.1:' + process.env.PORT;
+
+  const calls = { chartApi: 0, htmlFallback: 0, index: 0, trend: 0 };
+  const mode = { chart: 'json', htmlFail: false, indexFail: {}, trend: 'ok' };
+
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u.includes('api.finance.naver.com/siseJson.naver')) {
+      calls.chartApi++;
+      if (mode.chart === 'json') return textRes(200, chartApiText());
+      if (mode.chart === 'garbage') return textRes(200, "[['날짜', '시가']]\n[\"20260901\", 1]");
+      return textRes(500, 'upstream error');
+    }
+    if (u.includes('finance.naver.com/item/sise_day.naver')) {
+      calls.htmlFallback++;
+      if (mode.htmlFail) return textRes(404, 'not found');
+      return textRes(200, htmlFallbackPage());
+    }
+    if (u.includes('m.stock.naver.com/api/index/')) {
+      calls.index++;
+      const code = u.split('/api/index/')[1].split('/')[0];
+      if (mode.indexFail[code]) return textRes(500, 'index error');
+      return jsonRes(200, INDEX_PAYLOAD[code] || INDEX_PAYLOAD.KOSPI);
+    }
+    if (u.includes('m.stock.naver.com/api/stock/') && u.includes('/trend')) {
+      calls.trend++;
+      if (mode.trend === 'empty') return jsonRes(200, []);
+      return jsonRes(200, TREND_ROWS);
+    }
+    throw new Error('unexpected upstream fetch: ' + u);
+  };
+
+  async function http(method, p, headers) {
+    const r = await realFetch(base + p, { method, headers: headers || {} });
+    const text = await r.text();
+    let json = null; try { json = JSON.parse(text); } catch {}
+    return { status: r.status, json, text, headers: r.headers };
+  }
+  async function waitReady() {
+    for (let i = 0; i < 80; i++) {
+      try { const r = await realFetch(base + '/api/health'); if (r.ok) return true; } catch {}
+      await sleep(50);
+    }
+    return false;
+  }
+  const ready = await waitReady();
+  check('테스트 서버 기동', ready === true);
+  if (!ready) throw new Error('server did not start');
+
+  {
+    const r = await http('GET', '/terminal.html');
+    check('GET /terminal.html 공개 200 · HTML 반환', r.status === 200 && /text\/html/.test(r.headers.get('content-type') || '') && r.text.includes('FairPrice Terminal'), r.status);
+    check('GET /terminal.html Cache-Control no-store', /no-store/.test(r.headers.get('cache-control') || ''), r.headers.get('cache-control'));
+
+    for (const p of ['/screener.html', '/momentum.html', '/backtest.html', '/us-momentum.html', '/api/screen', '/api/flow/005930', '/api/ohlcv/005930']) {
+      const pr = await http('GET', p);
+      check('소유자 전용 유지 — 인증 없이 ' + p + ' → 401', pr.status === 401, pr.status);
+    }
+    const h = await http('GET', '/api/health');
+    check('health features에 terminal·chartApi·marketStrip·terminalFlow', h.status === 200 && h.json.features.terminal === true && h.json.features.chartApi === true && h.json.features.marketStrip === true && h.json.features.terminalFlow === true && /2026-12-19/.test(h.json.build), h.json && h.json.features);
+    check('shallow: 관심종목·장중 신호 공개 API는 그대로', (await http('GET', '/api/watchlist')).status === 200 && (await http('GET', '/api/intraday/signals')).status === 200);
+  }
+
+  /* ══════════════ 3. GET /api/chart/:code ══════════════ */
+
+  console.log('\n[3] GET /api/chart/:code');
+  server.__clearCaches();
+  {
+    const bad = await http('GET', '/api/chart/abc');
+    check('잘못된 코드 → 400', bad.status === 400 && /6자리/.test(bad.json.error), bad.json);
+
+    calls.chartApi = 0;
+    const r = await http('GET', '/api/chart/005930?days=66');
+    check('일봉 200 · chart-api 출처', r.status === 200 && r.json.source === 'chart-api' && r.json.code === '005930' && r.json.days === 66, { status: r.status, source: r.json && r.json.source, days: r.json && r.json.days });
+    check('요청 기간만큼 최근 66봉 반환', Array.isArray(r.json.bars) && r.json.bars.length === 66, r.json.bars && r.json.bars.length);
+    check('봉 정렬 오름차순 · 마지막 봉 = 최신 평일 2026-12-18', r.json.bars[65].date === '2026-12-18' && r.json.bars[0].date < r.json.bars[65].date, { first: r.json.bars[0], last: r.json.bars[65] });
+    const b = r.json.bars[65];
+    check('봉 필드 date/open/high/low/close/volume 숫자', /^\d{4}-\d{2}-\d{2}$/.test(b.date) && [b.open, b.high, b.low, b.close, b.volume].every(v => typeof v === 'number' && isFinite(v)) && b.high >= b.low, b);
+    check('원본 봉 값 그대로(마지막 봉 close)', b.close === CHART_ROWS[119].close && b.open === CHART_ROWS[119].open, { got: b, want: CHART_ROWS[119] });
+    check('업스트림 차트 API 1회 호출', calls.chartApi === 1, calls.chartApi);
+
+    const r2 = await http('GET', '/api/chart/005930?days=66');
+    check('같은 요청은 캐시(업스트림 재호출 없음) · cached:true', r2.status === 200 && r2.json.cached === true && calls.chartApi === 1, { calls: calls.chartApi, cached: r2.json && r2.json.cached });
+
+    const big = await http('GET', '/api/chart/005930?days=999');
+    check('days 상한 260 클램프', big.status === 200 && big.json.days === 260 && big.json.bars.length === 120, { days: big.json && big.json.days, n: big.json && big.json.bars.length });
+    const small = await http('GET', '/api/chart/005930?days=1');
+    check('days 하한 20 클램프', small.status === 200 && small.json.days === 20 && small.json.bars.length === 20, { days: small.json && small.json.days, n: small.json && small.json.bars.length });
+    const def = await http('GET', '/api/chart/000660');
+    check('days 생략 시 기본 120', def.status === 200 && def.json.days === 120 && def.json.bars.length === 120, { days: def.json && def.json.days });
+  }
+  {
+    // 차트 API 실패 → 일별시세 HTML 대체 경로
+    server.__clearCaches();
+    mode.chart = 'garbage'; mode.htmlFail = false;
+    calls.chartApi = 0; calls.htmlFallback = 0;
+    const r = await http('GET', '/api/chart/005930?days=30');
+    check('차트 API 부족 → HTML 대체 경로(html-fallback)', r.status === 200 && r.json.source === 'html-fallback' && r.json.bars.length === 10, { status: r.status, source: r.json && r.json.source, n: r.json && r.json.bars && r.json.bars.length });
+    check('HTML 대체 경로 봉 파싱(종가·시가·고가·저가·거래량)', r.json.bars && r.json.bars.length > 0 && r.json.bars[r.json.bars.length - 1].date === '2026-12-18' && r.json.bars[r.json.bars.length - 1].close === CHART_ROWS[119].close, r.json.bars && r.json.bars[r.json.bars.length - 1]);
+    check('HTML 대체 경로가 실제로 호출됨', calls.chartApi === 1 && calls.htmlFallback >= 1, calls);
+
+    // 둘 다 실패 → 502 (가짜 봉 만들지 않음)
+    server.__clearCaches();
+    mode.chart = 'fail'; mode.htmlFail = true;
+    const f = await http('GET', '/api/chart/005930?days=30');
+    check('차트·HTML 모두 실패 → 502 오류', f.status === 502 && f.json.error, { status: f.status, json: f.json });
+    mode.chart = 'json'; mode.htmlFail = false;
+  }
+
+  /* ══════════════ 4. GET /api/market-strip ══════════════ */
+
+  console.log('\n[4] GET /api/market-strip');
+  server.__clearCaches();
+  {
+    calls.index = 0;
+    const r = await http('GET', '/api/market-strip');
+    check('지수 스트립 200 · KOSPI/KOSDAQ 2개', r.status === 200 && Array.isArray(r.json.indices) && r.json.indices.length === 2, r.json);
+    const k = r.json.indices.find(x => x.code === 'KOSPI');
+    const q = r.json.indices.find(x => x.code === 'KOSDAQ');
+    check('KOSPI 값 파싱(5150.48 · -3.18 · -0.06%)', k && k.ok === true && k.name === '코스피' && near(k.value, 5150.48, 0.001) && near(k.change, -3.18, 0.001) && near(k.changePct, -0.06, 0.001), k);
+    check('KOSDAQ 값 파싱(746.92 · +3.46 · +0.47%)', q && q.ok === true && q.name === '코스닥' && near(q.value, 746.92, 0.001) && near(q.change, 3.46, 0.001) && near(q.changePct, 0.47, 0.001), q);
+    check('지수 상태·시각 포함(CLOSE · localTradedAt)', k && k.marketStatus === 'CLOSE' && k.tradedAt === '2026-12-18T20:15:00+09:00' && k.direction === 'FALLING', k);
+    check('업스트림 2회 호출', calls.index === 2, calls.index);
+
+    const r2 = await http('GET', '/api/market-strip');
+    check('5분 캐시(재호출 없음 · cached:true)', r2.status === 200 && r2.json.cached === true && calls.index === 2, { calls: calls.index, cached: r2.json && r2.json.cached });
+
+    // 한쪽 실패 → 그 항목만 ok:false, 캐시하지 않음(다음 요청에서 재시도)
+    server.__clearCaches();
+    calls.index = 0;
+    mode.indexFail = { KOSDAQ: true };
+    const part = await http('GET', '/api/market-strip');
+    const k2 = part.json.indices.find(x => x.code === 'KOSPI');
+    const q2 = part.json.indices.find(x => x.code === 'KOSDAQ');
+    check('KOSDAQ 실패 시 KOSPI는 실값·KOSDAQ은 ok:false + error', part.status === 200 && k2.ok === true && q2.ok === false && /500/.test(q2.error), part.json.indices);
+    check('부분 실패는 캐시하지 않음(cached 없음)', part.json.cached === undefined);
+    const retry = await http('GET', '/api/market-strip');
+    check('다음 요청에서 다시 시도(업스트림 재호출)', retry.status === 200 && calls.index === 4, calls.index);
+    mode.indexFail = {};
+
+    server.__clearCaches();
+    mode.indexFail = { KOSPI: true, KOSDAQ: true };
+    const allFail = await http('GET', '/api/market-strip');
+    check('둘 다 실패해도 가짜 값 없이 ok:false만 반환', allFail.status === 200 && allFail.json.indices.every(x => x.ok === false && x.value === undefined && typeof x.error === 'string'), allFail.json);
+    mode.indexFail = {};
+  }
+
+  /* ══════════════ 5. GET /api/terminal/flow/:code ══════════════ */
+
+  console.log('\n[5] GET /api/terminal/flow/:code');
+  server.__clearCaches();
+  {
+    const bad = await http('GET', '/api/terminal/flow/xyz');
+    check('잘못된 코드 → 400', bad.status === 400, bad.json);
+
+    calls.trend = 0;
+    const r = await http('GET', '/api/terminal/flow/005930?days=5');
+    check('수급 200 · hasData true · 최근 5거래일', r.status === 200 && r.json.hasData === true && r.json.days === 5 && r.json.rows.length === 5, { status: r.status, has: r.json && r.json.hasData, n: r.json && r.json.rows && r.json.rows.length });
+    const last = r.json.rows[r.json.rows.length - 1];
+    check('최신일 2026-12-18 · 기관 -315,112 · 외국인 -388,332 · 거래량', last.date === '2026-12-18' && last.instNet === -315112 && last.foreignNet === -388332 && last.volume === 17000000, last);
+    check('수급강도(%)·거래량비율·평균거래량 계산', typeof r.json.flowStrengthPct === 'number' && isFinite(r.json.flowStrengthPct) && typeof r.json.volumeRatio === 'number' && r.json.volAvg20 > 0 && r.json.lastVol > 0, { fs: r.json.flowStrengthPct, vr: r.json.volumeRatio });
+    check('flowStrengthPct = 수급강도×100', near(r.json.flowStrengthPct, Math.round(r.json.flowStrength * 10000) / 100, 0.01), { pct: r.json.flowStrengthPct, fs: r.json.flowStrength });
+    check('sourceUrl 포함(네이버 모바일 trend)', /m\.stock\.naver\.com\/api\/stock\/005930\/trend/.test(r.json.sourceUrl || ''), r.json.sourceUrl);
+    check('업스트림 1회 호출', calls.trend === 1, calls.trend);
+
+    const r2 = await http('GET', '/api/terminal/flow/005930?days=5');
+    check('같은 기간 캐시(업스트림 재호출 없음)', r2.status === 200 && calls.trend === 1, calls.trend);
+
+    const r20 = await http('GET', '/api/terminal/flow/005930?days=99');
+    check('days 상한 20 클램프 · 20행', r20.status === 200 && r20.json.days === 20 && r20.json.rows.length === 20, { days: r20.json && r20.json.days, n: r20.json && r20.json.rows && r20.json.rows.length });
+    const rmin = await http('GET', '/api/terminal/flow/005930?days=1');
+    check('days 하한 5 클램프', rmin.status === 200 && rmin.json.days === 5, rmin.json && rmin.json.days);
+
+    // 데이터 없음 → hasData:false · 가짜 숫자 없음
+    server.__clearCaches();
+    mode.trend = 'empty';
+    const empty = await http('GET', '/api/terminal/flow/005930?days=10');
+    check('업스트림 빈 응답 → hasData:false · rows 빈 배열', empty.status === 200 && empty.json.hasData === false && Array.isArray(empty.json.rows) && empty.json.rows.length === 0 && empty.json.flowStrengthPct === null && empty.json.volumeRatio === null, empty.json);
+    mode.trend = 'ok';
+  }
+
+  /* ══════════════ 6. 내보내기 · 정리 ══════════════ */
+
+  console.log('\n[6] 모듈 내보내기·정리');
+  check('getTerminalChart·fetchIndexBasic 내보냄', typeof server.getTerminalChart === 'function' && typeof server.fetchIndexBasic === 'function');
+  try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+  console.log('\n' + (fail ? fail + '건 실패' : '전부 통과') + ` (${pass}개 확인)`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => {
+  console.error('테스트 실행 중 오류:', e);
+  process.exit(1);
+});
