@@ -55,7 +55,7 @@ function trendJson(lastDay, price) {
 }
 
 // 공통 스펙: 자기자본 10,000억, 발행주식 1억주, 자사주 0 → sharesOut=1억
-// k=4.64%(AA), w=1.0(상승장) 일 때 fairPrice ≈ ? — 아래서 직접 계산해 fair 변수로 씀.
+// k=4.64%(AA), w=0.8(횡보장) 일 때 fairPrice ≈ ? — 아래서 직접 계산해 fair 변수로 씀.
 const SPEC = {
   '100001': { name: 'A_전지표1등', equityEok: 10000, roe: 15, shares: 100000000, treasury: 0,
     price: 7000, flow: { inst: 50000, foreign: 30000, vol: 800000 } },

@@ -13,7 +13,7 @@
 
   // public/index.html의 "국면 설정" 기본값과 동일
   const REGIME = {
-    up: { kAdj: -1.0, w: 1.0 },
+    up: { kAdj: -0.5, w: 0.9 },
     flat: { kAdj: 0.0, w: 0.8 },
     down: { kAdj: 2.0, w: 0.6 },
   };

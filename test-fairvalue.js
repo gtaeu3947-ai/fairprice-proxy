@@ -15,13 +15,16 @@ const up = fairValue(20000, 12, 14, 15, 10.80, 'up', shares);
 const flat = fairValue(20000, 12, 14, 15, 10.80, 'flat', shares);
 const down = fairValue(20000, 12, 14, 15, 10.80, 'down', shares);
 
-check('상승장 적정주가 ≈ 30,433원', close(up.fairPrice, 30433, 1), up.fairPrice);
+check('상승장 적정주가 ≈ 24,662원', close(up.fairPrice, 24662, 1), up.fairPrice);
 check('횡보장 적정주가 ≈ 22,894원', close(flat.fairPrice, 22894, 1), flat.fairPrice);
 check('하락장 적정주가 ≈ 21,380원', close(down.fairPrice, 21380, 1), down.fairPrice);
 
 check('가중평균 ROE = (12+28+45)/6 = 14.1667', close(flat.roeW, 14.16666667, 1e-6), flat.roeW);
 check('횡보 k = 10.80%', close(flat.k * 100, 10.80), flat.k * 100);
-check('상승 k = 9.80% (10.80-1.0)', close(up.k * 100, 9.80), up.k * 100);
+check('상승 k = 10.30% (10.80-0.5)', close(up.k * 100, 10.30), up.k * 100);
+check('상승 w = 0.9', close(up.w, 0.9, 1e-9), up.w);
+check('횡보 w = 0.8 유지', close(flat.w, 0.8, 1e-9), flat.w);
+check('하락 w = 0.6 유지', close(down.w, 0.6, 1e-9), down.w);
 check('하락 k = 12.80% (10.80+2.0)', close(down.k * 100, 12.80), down.k * 100);
 
 // 괴리율: 현재가가 적정주가보다 낮으면 음수(저평가)
