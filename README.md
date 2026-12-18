@@ -115,7 +115,7 @@ rain-proxy 때와 같은 방식입니다.
 | `GET /api/stock/005930` | 계산기에 넣을 값 일괄 수집 |
 | `GET /api/raw/005930?src=fnguide` | 원본 HTML 그대로 (`src=naver`도 가능) |
 | `GET /api/history/005930?since=2025-01-01` | 일별 종가 시계열 (물타기·불타기 시뮬레이터용) |
-| `GET /api/history-raw/005930?page=1` | 과거 시세 원본 HTML (파싱이 깨졌을 때 확인용) |
+| `GET /api/history-raw/005930` | 과거 시세 원본 (기본은 차트 API, `&src=fchart`·`&src=html`로 대체 경로도 확인) |
 | `GET /api/screen?n=100` | 저평가·수급 스크리너 스캔 (Basic Auth 필요) |
 | `GET /api/flow/005930` | 종목 하나의 수급강도·거래량비율만 빠르게 확인 (Basic Auth 필요, 전체 스캔 없이 진단용) |
 | `GET /api/performance/dates` | 추천 기록이 남아있는 날짜 목록 (Basic Auth 필요) |
@@ -160,7 +160,7 @@ rain-proxy 때와 같은 방식입니다.
 }
 ```
 
-날짜 오름차순이고 거래일(휴장일 제외)만 들어 있습니다. 지나간 날짜는 안 바뀌므로 12시간 캐시합니다 — 같은 종목·기간을 다시 조회하면 훨씬 빠릅니다. 페이지를 여러 개 병렬로 긁기 때문에, 2년치처럼 긴 기간은 첫 조회에 시간이 걸립니다.
+날짜 오름차순이고 거래일(휴장일 제외)만 들어 있습니다. 지나간 날짜는 안 바뀌므로 12시간 캐시합니다 — 같은 종목·기간을 다시 조회하면 훨씬 빠릅니다. 과거 시세는 네이버 차트 API(`api.finance.naver.com/siseJson.naver`)에서 날짜 범위 일봉을 한 번에 받고(실패하면 `fchart.stock.naver.com/sise.nhn`, 그다음 예전 일별시세 HTML 표 순서로 대체), `since` 이후의 종가만 추립니다. 예전 1순위였던 `finance.naver.com/item/sise_day.naver` HTML 페이지는 2026-12 현재 HTTP 410을 반환해 맨 뒤 대체 경로로 내렸습니다. 실패(0건)는 캐시하지 않습니다.
 
 `/api/screen` (Basic Auth 필요) 응답 예시
 
@@ -441,7 +441,7 @@ TZ=Asia/Seoul
 
 어느 경로가 실제로 쓰이는지는 `/api/diag`의 `universeSourceInUse`에서 확인합니다. 세 경로가 전부 0건이면 파서를 고쳐야 하고, 그때 `?raw=경로이름`으로 원문을 받아 확인합니다(예: `/api/universe-raw?raw=embedded-json`).
 
-같은 재구축이 종목 페이지(`item/main.naver`)나 일별시세(`sise_day.naver`)에도 오면 계산기·시뮬레이터가 같은 방식으로 깨집니다. `/api/diag`가 이 페이지들도 함께 점검하므로, `status: 200`인데 `parsed`가 "없음"으로 나오면 마크업이 바뀐 것입니다.
+같은 재구축이 종목 페이지(`item/main.naver`)에 오면 계산기가 같은 방식으로 깨집니다. 일별시세 HTML(`sise_day.naver`)은 2026-12 현재 HTTP 410이라, 과거 시세는 차트 API(`siseJson.naver`)와 fchart(`fchart.stock.naver.com/sise.nhn`)로 받습니다. `/api/diag`가 이 경로들도 함께 점검하므로, `status: 200`인데 `parsed`가 "없음"/"0봉"으로 나오면 응답 구조가 바뀐 것입니다.
 
 이제 시가총액 순위 수집은 페이지마다 3회까지 재시도하고, 그래도 실패하면 **마지막으로 성공한 목록**으로 대체해서 스캔을 계속합니다(화면에 "N시간 전 목록으로 스캔했습니다" 경고가 뜹니다). 시가총액 상위권 구성은 하루 사이에 거의 안 바뀌므로, 스캔 전체가 죽는 것보다 낫다고 봤습니다. 다만 이 목록은 메모리에만 있어서 Render 무료 플랜이 재시작하면(15분 무접속) 사라집니다.
 
@@ -451,7 +451,7 @@ TZ=Asia/Seoul
 
 고치는 순서
 
-1. `/api/raw/005930?src=fnguide` 를 열어 실제 HTML을 봅니다. 과거 시세가 안 나오면 `/api/history-raw/005930?page=1`을 보세요.
+1. `/api/raw/005930?src=fnguide` 를 열어 실제 HTML을 봅니다. 과거 시세가 안 나오면 `/api/history-raw/005930`(차트 API 원문)을 보고, `&src=fchart`·`&src=html`로 대체 경로 원문도 확인합니다.
 2. 찾으려는 항목의 표 행이 어떤 라벨을 쓰는지 확인합니다.
 3. `server.js`의 해당 부분에서 라벨 문자열만 고칩니다.
 
@@ -462,9 +462,7 @@ const roe    = pick([/^ROE/]);
 
 파서는 `id`나 `class`가 아니라 **항목명 텍스트로 행을 찾습니다**(`rowByLabel`). 사이트가 디자인을 바꿔도 항목명은 잘 안 바뀌기 때문에, 대부분 라벨 한 줄만 추가하면 복구됩니다.
 
-과거 시세 파서(`fetchNaverHistoryPage`)는 다른 방식입니다 — 항목명이 아니라 **"YYYY.MM.DD" 모양의 셀**을 찾아 그 행을 날짜 행으로 인식하고 바로 다음 칸을 종가로 읽습니다. 표의 컬럼 순서(날짜 다음이 종가)가 바뀌지 않는 한 마크업이 바뀌어도 버팁니다. 이 부분이 실제 사이트로 검증되지 않았다는 점은 아래 "먼저 알아둘 것"과 같습니다.
-
-`node test-history.js`로 이 파서의 로직을 표 구조를 모사한 데이터로 검증할 수 있고, `node test-simulator.js`로 물타기·불타기 계산 자체(수익률 산식)를 검증할 수 있습니다.
+과거 시세(`fetchNaverHistory`)는 세 경로를 차례로 시도합니다 — ① 차트 API(`fetchNaverHistorySiseJson` → `parseSiseJsonDaily`, 날짜 범위 일봉) ② fchart XML(`fetchNaverHistoryFchart` → `parseFchartDaily`, `날짜|시가|고가|저가|종가|거래량`) ③ 예전 일별시세 HTML 표(`fetchNaverHistoryPage`, 2026-12 현재 410). 앞 경로가 오류·0건이면 다음 경로로 자동으로 넘어갑니다. `node test-history.js`가 세 경로의 파싱·대체·캐시를 픽스처로 검증하고, `node test-simulator.js`가 물타기·불타기 계산 자체(수익률 산식)를 검증합니다.
 
 `test-parser.js`의 픽스처를 실제 구조에 맞게 고친 뒤 `node test-parser.js`로 확인하면 배포 전에 검증할 수 있습니다.
 

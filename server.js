@@ -604,12 +604,71 @@ async function searchByNaverPage(q) {
 
 /* ───────────────────────── 과거 시세 (일별 종가) ─────────────────────────
  *
- * 네이버 금융의 "일별 시세" 페이지를 페이지 단위(10행씩)로 긁는다.
- * id/class 대신 "YYYY.MM.DD" 모양의 셀을 찾아 그 행을 날짜 행으로 인식하고,
- * 바로 다음 칸을 종가로 읽는다 — 표 컬럼 순서(날짜, 종가, 전일비, 시가, 고가, 저가, 거래량)가
- * 바뀌지 않는 한 마크업이 조금 바뀌어도 버틴다.
+ * 2026-12: 예전에 쓰던 네이버 금융 "일별 시세" 페이지(finance.naver.com/item/sise_day.naver)가
+ * HTTP 410(Gone)을 반환해 시뮬레이터·수익률 계산이 모두 "가격 데이터를 가져오지 못했습니다"로
+ * 실패했다. 그래서 지금은 아래 세 경로를 차례로 시도한다.
+ *   1) api.finance.naver.com/siseJson.naver — 날짜 범위 일봉 (시가·고가·저가·종가·거래량)
+ *   2) fchart.stock.naver.com/sise.nhn     — 최근 count개 일봉 XML (최대 3000봉)
+ *   3) 기존 sise_day.naver HTML 표         — 되살아나면 사용
+ * 어느 경로에서 읽든 날짜·종가를 뽑아 { date, close } 시계열(오름차순)로 돌려준다.
  */
 
+/** siseJson.naver 응답(날짜별 배열 리터럴)에서 일봉 OHLCV를 뽑는다. 헤더 행은 날짜가 8자리 숫자가 아니라 걸러진다. */
+function parseSiseJsonDaily(text) {
+  const rows = [];
+  const re = /\[\s*["']?(\d{8})["']?\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)/g;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    const [, d, o, h, l, c, v] = m;
+    const close = Number(c);
+    if (!(close > 0)) continue;
+    rows.push({ date: dashDate(d), open: Number(o), high: Number(h), low: Number(l), close, volume: Number(v) });
+  }
+  rows.sort((a, b) => a.date.localeCompare(b.date));
+  return rows;
+}
+
+/** fchart.stock.naver.com XML의 <item data="YYYYMMDD|시가|고가|저가|종가|거래량">을 뽑는다. */
+function parseFchartDaily(xml) {
+  const rows = [];
+  const re = /<item\s+data="(\d{8})\|([\d.]+)\|([\d.]+)\|([\d.]+)\|([\d.]+)\|([\d.]+)"/g;
+  let m;
+  while ((m = re.exec(xml)) !== null) {
+    const [, d, o, h, l, c, v] = m;
+    const close = Number(c);
+    if (!(close > 0)) continue;
+    rows.push({ date: dashDate(d), open: Number(o), high: Number(h), low: Number(l), close, volume: Number(v) });
+  }
+  rows.sort((a, b) => a.date.localeCompare(b.date));
+  return rows;
+}
+
+/** 1순위: 네이버 차트 API. sinceDate ~ 오늘 범위의 일봉을 한 번에 준다. */
+async function fetchNaverHistorySiseJson(code, sinceDate) {
+  const start = sinceDate.replace(/-/g, '');
+  const end = kstDate().replace(/-/g, '');
+  const url = `https://api.finance.naver.com/siseJson.naver?symbol=${code}&requestType=1`
+    + `&startTime=${start}&endTime=${end}&timeframe=day`;
+  const res = await fetch(url, {
+    headers: { 'User-Agent': UA, 'Accept-Language': 'ko-KR,ko;q=0.9', Referer: 'https://finance.naver.com/' },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status} — chart api`);
+  return parseSiseJsonDaily(await res.text());
+}
+
+/** 2순위: fchart 주가 차트 XML. 최근 count봉만 주므로 sinceDate까지의 달력일을 거래일로 환산해 요청한다. */
+async function fetchNaverHistoryFchart(code, sinceDate) {
+  const todayMs = Date.parse(kstDate() + 'T00:00:00Z');
+  const sinceMs = Date.parse(sinceDate + 'T00:00:00Z');
+  const days = Number.isFinite(sinceMs) ? Math.max(0, Math.ceil((todayMs - sinceMs) / 86400000)) : 365;
+  const count = Math.min(3000, Math.max(10, Math.ceil(days * 0.75) + 20));
+  const url = `https://fchart.stock.naver.com/sise.nhn?symbol=${code}&timeframe=day&count=${count}&requestType=0`;
+  const res = await fetch(url, { headers: { 'User-Agent': UA, Referer: 'https://finance.naver.com/' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status} — fchart`);
+  return parseFchartDaily(await res.text());
+}
+
+/** 3순위: 네이버 금융 "일별 시세" HTML 표 (2026-12 기준 HTTP 410). 한 페이지에 10거래일씩이다. */
 async function fetchNaverHistoryPage(code, page) {
   const url = `https://finance.naver.com/item/sise_day.naver?code=${code}&page=${page}`;
   const html = await fetchHtml(url);
@@ -628,27 +687,26 @@ async function fetchNaverHistoryPage(code, page) {
 }
 
 /**
- * sinceDate('YYYY-MM-DD')까지 거슬러 올라가며 페이지를 긁는다.
- * 한 페이지에 며칠치가 실리는지 미리 알 수 없어서, 배치로 병렬 요청하고
- * 매 배치 뒤 "가장 이른 날짜가 sinceDate에 닿았는지"를 확인해 계속할지 정한다.
+ * HTML 표를 sinceDate까지 거슬러 올라가며 긁는다. 한 페이지에 며칠치가 실리는지 미리 알 수 없어서,
+ * 배치로 병렬 요청하고 매 배치 뒤 "가장 이른 날짜가 sinceDate에 닿았는지"를 확인해 계속할지 정한다.
  */
-async function fetchNaverHistory(code, sinceDate) {
-  const cacheKey = 'hist:' + code + ':' + sinceDate;
-  const cached = histCacheGet(cacheKey);
-  if (cached) return cached;
-
+async function fetchNaverHistoryHtml(code, sinceDate) {
   const BATCH = 6;
   const MAX_PAGES = 140; // 대략 2.5년치 안전판
   const all = new Map();
   let earliest = '9999-99-99';
   let page = 1;
+  let firstBatch = true;
 
   while (page <= MAX_PAGES && earliest > sinceDate) {
     const pages = [];
     for (let i = 0; i < BATCH && page <= MAX_PAGES; i++, page++) pages.push(page);
-    const results = await Promise.all(pages.map(p => fetchNaverHistoryPage(code, p).catch(() => [])));
+    const settled = await Promise.allSettled(pages.map(p => fetchNaverHistoryPage(code, p)));
+    if (firstBatch && settled.every(s => s.status === 'rejected')) throw settled[0].reason;
+    firstBatch = false;
     let gotAny = false;
-    for (const rows of results) {
+    for (const s of settled) {
+      const rows = s.status === 'fulfilled' ? s.value : [];
       if (rows.length) gotAny = true;
       for (const r of rows) {
         all.set(r.date, r.close);
@@ -658,14 +716,53 @@ async function fetchNaverHistory(code, sinceDate) {
     if (!gotAny) break; // 더 이상 과거 데이터가 없음 (상장 초기까지 다다름)
   }
 
-  const out = [...all.entries()]
+  return [...all.entries()]
     .map(([date, close]) => ({ date, close }))
     .filter(r => r.date >= sinceDate)
     .sort((a, b) => a.date.localeCompare(b.date));
+}
 
-  histCacheSet(cacheKey, out);
+/**
+ * sinceDate부터 최근 거래일까지의 일별 종가 시계열.
+ * 차트 API → fchart → HTML 표 순서로 시도하고, 먼저 데이터가 나온 경로의 결과를 쓴다.
+ * 실패(0건)는 캐시하지 않는다 — 일시 장애가 캐시에 12시간 굳지 않도록.
+ */
+async function fetchNaverHistory(code, sinceDate) {
+  const cacheKey = 'hist:' + code + ':' + sinceDate;
+  const cached = histCacheGet(cacheKey);
+  if (cached) return cached;
+
+  const sources = [
+    ['차트API', fetchNaverHistorySiseJson],
+    ['fchart', fetchNaverHistoryFchart],
+    ['일별시세HTML', fetchNaverHistoryHtml],
+  ];
+  const byDate = new Map();
+  const errors = [];
+  for (const [name, fn] of sources) {
+    let rows;
+    try {
+      rows = await fn(code, sinceDate);
+    } catch (e) {
+      errors.push(name + ': ' + e.message);
+      continue;
+    }
+    if (!rows || !rows.length) { errors.push(name + ': 결과 없음'); continue; }
+    for (const r of rows) {
+      if (r.date >= sinceDate && r.close > 0 && !byDate.has(r.date)) byDate.set(r.date, r.close);
+    }
+    if (byDate.size) break;
+  }
+
+  const out = [...byDate.entries()]
+    .map(([date, close]) => ({ date, close }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  if (out.length) histCacheSet(cacheKey, out);
+  else if (errors.length) console.warn('[history] ' + code + ' 조회 실패 — ' + errors.join(' / '));
   return out;
 }
+
 
 /* ───────────────────────── 조합 ───────────────────────── */
 
@@ -3121,10 +3218,26 @@ app.get('/api/raw/:code', async (req, res) => {
 
 app.get('/api/history-raw/:code', async (req, res) => {
   const code = String(req.params.code).replace(/\D/g, '');
-  const page = Number(req.query.page) || 1;
+  // 기본은 차트 API(1순위 경로) 원문. &src=fchart, &src=html 로 대체 경로 원문도 확인할 수 있다.
+  const src = req.query.src === 'fchart' ? 'fchart' : req.query.src === 'html' ? 'html' : 'chart';
   try {
-    const url = `https://finance.naver.com/item/sise_day.naver?code=${code}&page=${page}`;
-    res.type('text/plain').send(await fetchHtml(url));
+    let url;
+    if (src === 'fchart') {
+      const count = Math.min(3000, Math.max(1, Number(req.query.count) || 30));
+      url = `https://fchart.stock.naver.com/sise.nhn?symbol=${code}&timeframe=day&count=${count}&requestType=0`;
+    } else if (src === 'html') {
+      const page = Number(req.query.page) || 1;
+      url = `https://finance.naver.com/item/sise_day.naver?code=${code}&page=${page}`;
+    } else {
+      const days = Math.min(3000, Math.max(1, Number(req.query.days) || 30));
+      const end = kstDate().replace(/-/g, '');
+      const start = kstDate(new Date(Date.now() - days * 86400000)).replace(/-/g, '');
+      url = `https://api.finance.naver.com/siseJson.naver?symbol=${code}&requestType=1`
+        + `&startTime=${start}&endTime=${end}&timeframe=day`;
+    }
+    const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'ko-KR,ko;q=0.9', Referer: 'https://finance.naver.com/' } });
+    const buf = Buffer.from(await r.arrayBuffer());
+    res.type('text/plain').send((r.ok ? '' : `HTTP ${r.status}\n\n`) + buf.toString('utf8'));
   } catch (e) {
     res.status(502).send(e.message);
   }
@@ -3180,7 +3293,8 @@ app.get('/api/diag', async (req, res) => {
     }),
     probe('종목페이지HTML(삼성전자)', 'https://finance.naver.com/item/main.naver?code=005930', t => /no_today/.test(t) ? '현재가 영역 있음' : '현재가 영역 없음'),
     probe('수급(삼성전자)', 'https://m.stock.naver.com/api/stock/005930/trend?pageSize=5&page=1', t => { try { return JSON.parse(t).length + '행'; } catch { return 'JSON 아님'; } }),
-    probe('일봉 차트API(삼성전자)', 'https://api.finance.naver.com/siseJson.naver?symbol=005930&requestType=1&timeframe=day', t => ((t.match(/\["?\d{8}/g) || []).length) + '봉'),
+    probe('일봉 차트API(삼성전자)', 'https://api.finance.naver.com/siseJson.naver?symbol=005930&requestType=1&timeframe=day&startTime=' + kstDate(new Date(Date.now() - 30 * 86400000)).replace(/-/g, '') + '&endTime=' + kstDate().replace(/-/g, ''), t => ((t.match(/\["?\d{8}/g) || []).length) + '봉'),
+    probe('일봉 fchart(삼성전자)', 'https://fchart.stock.naver.com/sise.nhn?symbol=005930&timeframe=day&count=30&requestType=0', t => ((t.match(/<item\s+data=/g) || []).length) + '봉'),
     probe('일별시세HTML(삼성전자)', 'https://finance.naver.com/item/sise_day.naver?code=005930&page=1', t => ((t.match(/\d{4}\.\d{2}\.\d{2}/g) || []).length) + '개 날짜셀'),
     probe('업종목록', 'https://finance.naver.com/sise/sise_group.naver?type=upjong', t => ((t.match(/sise_group_detail/g) || []).length) + '개 업종링크'),
     probe('FnGuide(삼성전자)', 'https://comp.fnguide.com/SVO2/ASP/SVD_Main.asp?pGB=1&gicode=A005930', t => /highlight_D_A/.test(t) ? '재무표 있음' : '재무표 없음'),
@@ -4094,7 +4208,7 @@ app.listen(PORT, () => console.log(`fairprice-proxy listening on ${PORT}`));
 
 module.exports = {
   app, fromNaver, fromFnGuide, toNum, rowByLabel, recordVisit, getStats, kstDate, lastNDays,
-  fetchNaverHistoryPage, fetchNaverHistory, getFundamentals, fromNaverApi, fromNaverFinance, extractLabeledSeries, collectEstimatePeriods, parseKoreanAmount, pickTotalInfo, findValueByKey, findStringByKey, searchByNaverPage,
+  fetchNaverHistoryPage, fetchNaverHistory, parseSiseJsonDaily, parseFchartDaily, fetchNaverHistorySiseJson, fetchNaverHistoryFchart, getFundamentals, fromNaverApi, fromNaverFinance, extractLabeledSeries, collectEstimatePeriods, parseKoreanAmount, pickTotalInfo, findValueByKey, findStringByKey, searchByNaverPage,
   fetchMarketCapPage, fetchMarketCapSingle, fetchMarketCapUniverse, fetchInvestorFlow, screenOne, runScreen, percentileRanks,
   recordRecommendation, getRecommendation, listRecommendationDates, priceAsOf, computePerformance, hasRedis,
   fetchOhlcv, fetchOhlcvChartApi, fetchOhlcvHtml, fetchSectorMap, fetchSectorList, fetchSectorMembers,
