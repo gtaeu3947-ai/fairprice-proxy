@@ -1869,6 +1869,7 @@
     // 검색
     $('searchForm').addEventListener('submit', function(e){
       e.preventDefault();
+      clearTimeout(searchTimer);
       var q = $('searchInput').value.trim();
       if (!q) return;
       if (/^\d{6}$/.test(q)){ selectStock(q, ''); hideSuggest(); return; }
