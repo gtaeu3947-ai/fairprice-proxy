@@ -79,6 +79,7 @@
         <button type="button" class="ichip" data-ind="fibExt" aria-pressed="false" title="자동 피보나치 확장 100 · 127.2 · 161.8 · 200 · 261.8% (보이는 구간의 A→B→C 파동 기준)"><i class="idot" aria-hidden="true"></i>피보나치 확장</button>
       </div>
       <div class="chartlegend" id="chartLegend"></div>
+      <div class="waveguide" id="waveGuideBar" hidden></div>
       <div class="chartwrap" id="chartWrap">
         <canvas id="chartCanvas" aria-label="일봉 주가 차트와 적정주가 기준선"></canvas>
         <div class="chartmsg" id="chartMsg">차트 불러오는 중…</div>
@@ -163,6 +164,7 @@
     </div>
   </div>
   <div class="chartlegend" id="focusChartLegend"></div>
+  <div class="waveguide" id="focusWaveGuideBar" hidden></div>
   <div class="focus-chartwrap" id="focusChartWrap">
     <canvas id="focusChartCanvas" aria-label="집중 일봉 주가 차트와 적정주가 기준선"></canvas>
     <div class="chartmsg" id="focusChartMsg">차트 불러오는 중…</div>
@@ -802,6 +804,44 @@
       var fxtxt = fx ? (fx.trend === 'up' ? '상승 확장' : '하락 확장') : '구간 없음';
       Array.prototype.forEach.call(document.querySelectorAll('#chartLegend [data-fibext-dir], #focusChartLegend [data-fibext-dir]'), function(el){ el.textContent = fxtxt; });
     }
+    updateWaveGuide();
+  }
+
+  /* ── 초보자용 파동 위치 한 줄 가이드 (자동 파동 추정 · 참고용) ──
+     피보나치 되돌림(fib) 또는 확장(fibExt) 중 하나라도 켜져 있으면, 현재 뷰포트 구간의
+     고점·저점과 현재가로 파동 위치를 추정해 범례 아래 한 줄 배지로 보여준다. 둘 다 OFF면 숨김. */
+  function waveGuideHtml(g){
+    return '<span class="wg-note"><span class="wg-note-long">파동 위치 자동 추정 · </span>참고용</span>' +
+      '<b class="wg-title">' + esc(g.badge) + '</b>' +
+      '<span class="wg-msg">' + esc(g.message) + '</span>' +
+      (g.refLabel ? '<span class="wg-ref">' + esc(g.refLabel) + '</span>' : '');
+  }
+  function updateWaveGuide(){
+    var ind = S.ind || IND_DEFAULT;
+    var on = !!(ind.fib || ind.fibExt);
+    var all = chartAll(), bars = displayBars();
+    var g = null;
+    if (on && all.length && bars.length && IND && IND.waveGuide){
+      var vStart = viewStart(), vEnd = vStart + bars.length - 1;
+      var cur = currentPrice();
+      if (cur === null || cur === undefined) cur = all[all.length - 1].close;
+      g = IND.waveGuide(all, vStart, vEnd, cur);
+    }
+    ['waveGuideBar', 'focusWaveGuideBar'].forEach(function(id){
+      var el = $(id); if (!el) return;
+      if (!on || !g){
+        el.hidden = true; el.innerHTML = ''; el.className = 'waveguide';
+        el.removeAttribute('data-phase'); el.removeAttribute('data-trend');
+        el.removeAttribute('title');
+        return;
+      }
+      el.className = 'waveguide wg-' + (g.tone || 'neutral');
+      el.innerHTML = waveGuideHtml(g);
+      el.setAttribute('data-phase', g.phase);
+      el.setAttribute('data-trend', g.trend);
+      el.setAttribute('title', g.refLabel || g.badge);
+      el.hidden = false;
+    });
   }
   function afterViewChange(){
     clampView();
@@ -875,6 +915,7 @@
     var lgHtml = lg.join('');
     $('chartLegend').innerHTML = lgHtml;
     var flg = $('focusChartLegend'); if (flg) flg.innerHTML = lgHtml;
+    updateWaveGuide();
 
     var msgText = null, msgSub = null;
     if (S.chartLoading && !S.chart){ msgText = '차트 불러오는 중…'; }

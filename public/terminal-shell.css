@@ -53,6 +53,11 @@
   --mark-ring:rgba(255,255,255,0.9);
   --new-fg:#FFFFFF;
   --logo-ink:#FFFFFF;
+  /* 초보자용 파동 위치 가이드 토큰 (라이트) — good 그린 · info 블루/티얼 · warn 앰버 · neutral 그레이 */
+  --wg-good-fg:#248A3D; --wg-good-bg:rgba(52,199,89,0.13); --wg-good-bd:rgba(52,199,89,0.32);
+  --wg-info-fg:#0071A4; --wg-info-bg:rgba(50,173,230,0.12); --wg-info-bd:rgba(50,173,230,0.30);
+  --wg-warn-fg:#C93400; --wg-warn-bg:rgba(255,149,0,0.13); --wg-warn-bd:rgba(255,149,0,0.32);
+  --wg-neutral-fg:#6E6E73; --wg-neutral-bg:rgba(142,142,147,0.12); --wg-neutral-bd:rgba(142,142,147,0.26);
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Apple SD Gothic Neo","Pretendard",sans-serif;
   --mono:var(--font);
 }
@@ -104,6 +109,11 @@ html[data-theme="dark"]{
   --mark-ring:rgba(28,28,30,0.9);
   --new-fg:#FFFFFF;
   --logo-ink:#FFFFFF;
+  /* 초보자용 파동 위치 가이드 토큰 (다크) — Apple HIG 시스템 컬러 */
+  --wg-good-fg:#30D158; --wg-good-bg:rgba(48,209,88,0.15); --wg-good-bd:rgba(48,209,88,0.32);
+  --wg-info-fg:#64D2FF; --wg-info-bg:rgba(100,210,255,0.13); --wg-info-bd:rgba(100,210,255,0.30);
+  --wg-warn-fg:#FF9F0A; --wg-warn-bg:rgba(255,159,10,0.15); --wg-warn-bd:rgba(255,159,10,0.34);
+  --wg-neutral-fg:#98989D; --wg-neutral-bg:rgba(142,142,147,0.18); --wg-neutral-bd:rgba(142,142,147,0.30);
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -407,6 +417,33 @@ a{color:inherit}
 .chartlegend .sw{display:inline-block;width:8px;height:8px;border-radius:2px}
 .chartlegend .lg[hidden]{display:none}
 .chartlegend .lg.lgwrap{white-space:normal}
+/* 초보자용 파동 위치 한 줄 가이드 (피보나치 되돌림·확장 연동 · 자동 추정 참고용) */
+.waveguide[hidden]{display:none!important}
+.waveguide{
+  --wg-fg:var(--wg-neutral-fg); --wg-bg:var(--wg-neutral-bg); --wg-bd:var(--wg-neutral-bd);
+  display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;
+  margin:6px 16px 0;padding:6px 11px;
+  border:1px solid var(--wg-bd);border-radius:10px;background:var(--wg-bg);
+  color:var(--ink);font:500 11.5px/1.45 var(--font);letter-spacing:0;
+  min-width:0;max-width:100%;word-break:keep-all;overflow-wrap:anywhere;
+}
+.waveguide.wg-good{--wg-fg:var(--wg-good-fg);--wg-bg:var(--wg-good-bg);--wg-bd:var(--wg-good-bd)}
+.waveguide.wg-info{--wg-fg:var(--wg-info-fg);--wg-bg:var(--wg-info-bg);--wg-bd:var(--wg-info-bd)}
+.waveguide.wg-warn{--wg-fg:var(--wg-warn-fg);--wg-bg:var(--wg-warn-bg);--wg-bd:var(--wg-warn-bd)}
+.waveguide.wg-neutral{--wg-fg:var(--wg-neutral-fg);--wg-bg:var(--wg-neutral-bg);--wg-bd:var(--wg-neutral-bd)}
+.waveguide .wg-note{
+  flex:0 0 auto;padding:1px 7px;border-radius:999px;white-space:nowrap;
+  font:600 9.5px/1.5 var(--font);letter-spacing:.02em;color:var(--ink2);
+  background:var(--panel-bg);border:1px solid var(--wg-bd);
+}
+.waveguide .wg-title{
+  flex:0 0 auto;padding:1px 9px;border-radius:999px;white-space:nowrap;
+  font:700 11.5px/1.5 var(--font);letter-spacing:-.01em;
+  color:var(--wg-fg);background:var(--panel-bg);border:1px solid var(--wg-bd);
+}
+.waveguide .wg-msg{flex:1 1 auto;min-width:0;color:var(--ink)}
+.waveguide .wg-ref{flex:0 1 auto;min-width:0;color:var(--ink2);font-variant-numeric:tabular-nums}
+.focus-chart .waveguide{flex:0 0 auto;margin:6px 16px 0}
 /* 지표 선택 칩 (멀티 토글 · Apple HIG 캡슐형) */
 .indchips{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 16px 0}
 .ichip{
@@ -624,6 +661,13 @@ body.focus-open #chartCanvas{touch-action:none}
   .indchips{padding:8px 12px 0;gap:5px}
   .ichip{height:28px;padding:0 11px;font-size:11.5px}
   .brandtxt b{font-size:13px}
+  /* 파동 위치 가이드 — 390px 모바일에서 2줄 안에 자연스럽게 감싸이도록 압축 */
+  .waveguide{margin:5px 12px 0;padding:5px 8px;gap:3px 5px;font-size:10.5px;line-height:1.4}
+  .waveguide .wg-note{font-size:9px;padding:0 5px}
+  .waveguide .wg-note-long{display:none}
+  .waveguide .wg-title{font-size:10.5px;padding:0 7px}
+  .waveguide .wg-ref{display:none}
+  .focus-chart .waveguide{margin:5px 12px 0}
 }
 
 /* ══════════════════════════════════════════════════════════════

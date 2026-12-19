@@ -7,6 +7,7 @@
  *  - volumeProfile(bars, lo, hi, count) 가격대별 거래량 프로파일(매물대)
  *  - fibonacciRetracement(bars, startIdx, endIdx) 자동 피보나치 되돌림 (트레이딩뷰 스타일)
  *  - fibonacciExtension(bars, startIdx, endIdx)   자동 피보나치 확장 (트레이딩뷰 추세 기반 A→B→C 파동)
+ *  - waveGuide(bars, startIdx, endIdx, currentPrice) 초보자용 파동 위치 한 줄 가이드 (자동 추정 · 참고용)
  *
  * 모든 값은 실제 일봉(OHLCV) 배열에서만 계산한다. 데이터가 모자라면 null을 남기고
  * 임의 값으로 채우지 않는다. UMD로 감싸 브라우저(terminal.html)와 테스트(Node)가
@@ -344,5 +345,122 @@
     };
   }
 
-  return { sma: sma, bollinger: bollinger, ichimoku: ichimoku, volumeProfile: volumeProfile, fibonacciRetracement: fibonacciRetracement, fibonacciExtension: fibonacciExtension };
+  /**
+   * 초보자용 파동 위치 한 줄 가이드 (자동 파동 추정 · 참고용, 투자 권유 아님)
+   *   같은 구간(startIdx..endIdx)의 피보나치 되돌림·확장을 이용해 현재가가 어느 파동 구간에
+   *   가까운지 자동으로 추정한다. 현재가(currentPrice)를 생략하면 bars[endIdx].close를 쓴다.
+   *
+   *   상승 추세(trend:'up') — 되돌림 % = (고점 − 현재가) ÷ 구간폭 × 100
+   *     · 확장 161.8% 이상 도달                → phase:'wave5',   tone:'warn'     과열·익절 참고(5파 후보)
+   *     · 고점(B) 돌파 ~ 확장 161.8% 미만       → phase:'wave3',   tone:'info'     본 상승(3파 후보)
+   *     · 되돌림 38.2~61.8% 구간(±5%p 근처)     → phase:'wave2',   tone:'good'     눌림목(2파 후보)
+   *     · 되돌림 61.8% 초과 하락(바닥 A 근처)    → phase:'caution', tone:'warn'     지지 이탈 주의
+   *     · 고점(B)~되돌림 38.2% 미만(얕은 조정)   → phase:'shallow', tone:'info'     얕은 조정(1~2파 초입)
+   *   하락 추세(trend:'down') — 되돌림 % = (현재가 − 저점) ÷ 구간폭 × 100
+   *     · 저점(B) 하향 이탈                     → phase:'down_ext',  tone:'warn'     하락 연장(C파 주의)
+   *     · 반등이 되돌림 38.2~61.8% 구간(±5%p)   → phase:'rebound',   tone:'neutral'  하락 중 반등(조정 B파 후보)
+   *     · 그 외                                → phase:'down_wait', tone:'neutral'  하락 조정 관찰
+   *   확장(161.8%)이 계산되지 않는 구간(유효한 A→B→C 없음)은 되돌림만으로 판정하고,
+   *   확장 161.8% 목표 없이 안내한다.
+   *   반환: { trend, phase, tone, badge, title, message, refLabel, retracePct, price, high, low, ext1618 }
+   *   빈 배열·잘못된 인덱스·평탄 구간(고가 = 저가)·현재가 없음 → null
+   */
+  var WAVE_NEAR_PCT = 5; // 38.2~61.8% 경계 "바로 근처"로 보는 되돌림 %p 여유
+  function wavePct(v){ return Math.round(v * 10) / 10; }
+  function waveFmt(v){
+    if (v === null || v === undefined || !isFinite(v)) return '—';
+    var r = Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 100) / 100;
+    var parts = String(r).split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return parts.join('.');
+  }
+  function waveGuide(bars, startIdx, endIdx, currentPrice) {
+    var len = Array.isArray(bars) ? bars.length : 0;
+    if (!len) return null;
+    var fib = fibonacciRetracement(bars, startIdx, endIdx);
+    if (!fib) return null;
+    var e = (endIdx === null || endIdx === undefined) ? len - 1 : Math.round(Number(endIdx));
+    if (!isFinite(e)) return null;
+    if (e > len - 1) e = len - 1;
+    if (e < fib.startIdx) return null;
+
+    var price;
+    if (currentPrice === null || currentPrice === undefined || currentPrice === '') {
+      price = num((bars[e] || {}).close);
+    } else {
+      price = num(currentPrice);
+    }
+    if (price === null) return null;
+
+    var high = fib.high, low = fib.low, range = fib.range;
+    var up = fib.trend === 'up';
+    var ret382 = up ? high - range * 0.382 : low + range * 0.382;
+    var ret618 = up ? high - range * 0.618 : low + range * 0.618;
+    // 확장 161.8% 목표 — 같은 구간의 A→B→C 파동이 잡힐 때만
+    var ext = fibonacciExtension(bars, startIdx, endIdx);
+    var ext1618 = null;
+    if (ext && ext.trend === fib.trend && Array.isArray(ext.levels)) {
+      for (var i = 0; i < ext.levels.length; i++) {
+        if (Math.abs(ext.levels[i].ratio - 1.618) < 1e-9) { ext1618 = ext.levels[i].price; break; }
+      }
+    }
+
+    var retracePct, phase, tone, badge, message, refLabel;
+    if (up) {
+      retracePct = wavePct((high - price) / range * 100);
+      if (ext1618 !== null && price >= ext1618) {
+        phase = 'wave5'; tone = 'warn';
+        badge = '과열·익절 참고(5파 후보)';
+        message = '확장 161.8% 이상 도달 · 신규 추격보다 분할 익절 참고';
+        refLabel = '확장 161.8% ' + waveFmt(ext1618) + ' · 현재 ' + waveFmt(price) + ' (' + retracePct + '%)';
+      } else if (price > high) {
+        phase = 'wave3'; tone = 'info';
+        badge = '본 상승(3파 후보)';
+        message = '직전 고점 돌파 흐름 · 확장 161.8% 목표가 참고';
+        refLabel = '직전 고점 ' + waveFmt(high) + ' 돌파' + (ext1618 !== null ? ' · 확장 161.8% 목표 ' + waveFmt(ext1618) : ' · 확장 목표 없음');
+      } else if (retracePct < 38.2 - WAVE_NEAR_PCT) {
+        phase = 'shallow'; tone = 'info';
+        badge = '얕은 조정(1~2파 초입)';
+        message = '38.2% 눌림목 전 구간 · 추격보다 눌림 대기 참고';
+        refLabel = '38.2% 눌림목 ' + waveFmt(ret382) + ' · 고점 ' + waveFmt(high);
+      } else if (retracePct <= 61.8 + WAVE_NEAR_PCT) {
+        phase = 'wave2'; tone = 'good';
+        badge = '눌림목(2파 후보)';
+        message = '1파 상승의 38.2~61.8% 되돌림 구간 · 지지 확인 후 분할 관심';
+        refLabel = '지지 ' + waveFmt(ret618) + '(61.8%) · 손절 ' + waveFmt(low) + '(1파 저점 A) · 목표 ' +
+          (ext1618 !== null ? waveFmt(ext1618) + '(확장 161.8%)' : '확장 없음');
+      } else {
+        phase = 'caution'; tone = 'warn';
+        badge = '지지 이탈 주의';
+        message = '되돌림 61.8% 하회 · 1파 저점 지지 여부 확인 필요';
+        refLabel = '61.8% ' + waveFmt(ret618) + ' 이탈 · 1파 저점 A ' + waveFmt(low) + ' 지지 확인';
+      }
+    } else {
+      retracePct = wavePct((price - low) / range * 100);
+      if (price < low) {
+        phase = 'down_ext'; tone = 'warn';
+        badge = '하락 연장(C파 주의)';
+        message = '저점 이탈 흐름 · 바닥 다짐 확인 후 접근 참고';
+        refLabel = '저점 B ' + waveFmt(low) + ' 이탈 · 현재 ' + waveFmt(price);
+      } else if (retracePct >= 38.2 - WAVE_NEAR_PCT && retracePct <= 61.8 + WAVE_NEAR_PCT) {
+        phase = 'rebound'; tone = 'neutral';
+        badge = '하락 중 반등(조정 B파 후보)';
+        message = '되돌림 38.2~61.8% 저항 구간 · 추격 매수 주의';
+        refLabel = '저항 ' + waveFmt(ret382) + '(38.2%) ~ ' + waveFmt(ret618) + '(61.8%) · 저점 B ' + waveFmt(low);
+      } else {
+        phase = 'down_wait'; tone = 'neutral';
+        badge = '하락 조정 관찰';
+        message = '되돌림 저항·저점 지지 확인 전 관망 참고';
+        refLabel = '저항 ' + waveFmt(ret382) + '~' + waveFmt(ret618) + ' · 저점 B ' + waveFmt(low);
+      }
+    }
+
+    return {
+      trend: fib.trend, phase: phase, tone: tone, badge: badge, title: badge,
+      message: message, refLabel: refLabel, retracePct: retracePct,
+      price: price, high: high, low: low, ext1618: ext1618
+    };
+  }
+
+  return { sma: sma, bollinger: bollinger, ichimoku: ichimoku, volumeProfile: volumeProfile, fibonacciRetracement: fibonacciRetracement, fibonacciExtension: fibonacciExtension, waveGuide: waveGuide };
 });
