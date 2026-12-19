@@ -789,6 +789,13 @@
   function refreshRangeLegend(){
     var txt = rangeLabelText();
     Array.prototype.forEach.call(document.querySelectorAll('#chartLegend [data-range-label], #focusChartLegend [data-range-label]'), function(el){ el.textContent = txt; });
+    // 스크롤·줌으로 뷰포트가 바뀌면 피보나치 추세 방향 범례도 현재 구간 기준으로 갱신
+    var all = chartAll(), bars = displayBars();
+    if (all.length && bars.length && IND){
+      var fb = IND.fibonacciRetracement(all, viewStart(), viewStart() + bars.length - 1);
+      var ftxt = fb ? (fb.trend === 'up' ? '상승 되돌림' : '하락 되돌림') : '구간 없음';
+      Array.prototype.forEach.call(document.querySelectorAll('#chartLegend [data-fib-dir], #focusChartLegend [data-fib-dir]'), function(el){ el.textContent = ftxt; });
+    }
   }
   function afterViewChange(){
     clampView();
@@ -845,7 +852,7 @@
     if (ind.fib){
       var fibLg = (IND && all.length && bars.length) ? IND.fibonacciRetracement(all, viewStart(), viewStart() + bars.length - 1) : null;
       var fibDir = fibLg ? (fibLg.trend === 'up' ? '상승 되돌림' : '하락 되돌림') : '구간 없음';
-      lg.push('<span class="lg"><span class="ln dash" style="border-color:' + P.fibGold + '"></span>피보나치 ' + fibDir + '</span>');
+      lg.push('<span class="lg"><span class="ln dash" style="border-color:' + P.fibGold + '"></span>피보나치 <span data-fib-dir>' + fibDir + '</span></span>');
     }
     currentFairLines().forEach(function(f){
       lg.push('<span class="lg" style="color:' + f.color + '"><span class="ln dash" style="border-color:' + f.color + '"></span>' + esc(f.label) + ' 적정가 ' + fmt(f.value) + '</span>');
