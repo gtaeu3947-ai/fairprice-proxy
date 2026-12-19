@@ -433,7 +433,7 @@
         phase = 'caution'; tone = 'warn';
         badge = '지지 이탈 주의';
         message = '되돌림 61.8% 하회 · 1파 저점 지지 여부 확인 필요';
-        refLabel = '61.8% 이탈 · 1파 저점 A ' + waveFmt(low) + ' 지지 확인';
+        refLabel = '저점 A ' + waveFmt(low) + ' 지지 확인';
       }
     } else {
       retracePct = wavePct((price - low) / range * 100);
