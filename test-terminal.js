@@ -155,14 +155,23 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   check('차트 지표 칩 UI(이평선·일목균형표·볼린저밴드·매물대) + localStorage fp_chart_indicators', termSrc.includes('id="chartIndicatorChips"') && ['sma', 'ichimoku', 'boll', 'vp'].every(k => termSrc.includes('data-ind="' + k + '"')) && ['이평선', '일목균형표', '볼린저밴드', '매물대'].every(t => termSrc.includes('>' + t + '<')) && termSrc.includes("IND_KEY = 'fp_chart_indicators'") && termSrc.includes('localStorage.setItem(IND_KEY') && termSrc.includes('localStorage.getItem(IND_KEY'));
   check('지표 기본값 — 이평선 ON · 일목균형표/볼린저밴드/매물대 OFF', /IND_DEFAULT = \{ sma:true, ichimoku:false, boll:false, vp:false \}/.test(termSrc));
   check('지표 계산 모듈 indicators.js 로드 · FairPriceIndicators 사용', termSrc.includes('<script src="indicators.js"></script>') && termSrc.includes('window.FairPriceIndicators') && fs.existsSync(path.join(__dirname, 'public', 'indicators.js')));
-  check('지표 계산/렌더 코드(일목 전환·기준·선행스팬·후행·구름, 볼린저 20 ±2σ, 매물대 12구간)', termSrc.includes('IND.ichimoku(all)') && termSrc.includes('IND.bollinger(closes, 20, 2)') && termSrc.includes('IND.volumeProfile(disp, lo, hi, VP_N)') && termSrc.includes('VP_N = 12') && termSrc.includes('ichi.tenkan') && termSrc.includes('ichi.kijun') && termSrc.includes('ichi.chikou') && termSrc.includes('ichi.cloudA') && termSrc.includes('cloudUpFill') && termSrc.includes('cloudDownFill'));
+  check('지표 계산/렌더 코드(일목 전환·기준·선행스팬·후행·구름, 볼린저 20 ±2σ, 매물대 12구간)', termSrc.includes('IND.ichimoku(all)') && termSrc.includes('IND.bollinger(closes, 20, 2)') && termSrc.includes('IND.volumeProfile(vpBars, lo, hi, VP_N)') && termSrc.includes('VP_N = 12') && termSrc.includes('ichi.tenkan') && termSrc.includes('ichi.kijun') && termSrc.includes('ichi.chikou') && termSrc.includes('ichi.cloudA') && termSrc.includes('cloudUpFill') && termSrc.includes('cloudDownFill'));
   check('지표 토글 클릭 → 상태 저장·칩 동기화·차트 재렌더', termSrc.includes("closest('#chartIndicatorChips button[data-ind]')") && termSrc.includes('saveIndicators(); syncIndicatorChips(); renderChartPanel();'));
   check('지표 색상 라이트/다크 팔레트 분기(일목·볼린저·매물대)', (termSrc.match(/tenkan:'#/g) || []).length === 2 && (termSrc.match(/cloudUpFill:'/g) || []).length === 2 && (termSrc.match(/cloudDownFill:'/g) || []).length === 2 && (termSrc.match(/bollLine:'#/g) || []).length === 2 && (termSrc.match(/vpBar:'/g) || []).length === 2);
   check('x축 날짜 라벨 겹침 방지 — 글자 폭 측정 + 최소 간격(MIN_GAP) 검사 후 건너뛰기', termSrc.includes('var MIN_GAP = 8') && termSrc.includes('function fits(x0, x1)') && termSrc.includes('if (!fits(x0, x1)) return false') && termSrc.includes('ctx.measureText(text).width'));
   check('HTML5 Canvas 직접 렌더링', termSrc.includes('<canvas id="chartCanvas"') && termSrc.includes("getContext('2d')"));
   check('외부 차트 라이브러리 미사용', !/lightweight-charts|chart\.js|Chart\.js|d3\.min|highcharts|echarts|plotly/i.test(termSrc));
   check('캔들·이동평균(SMA20/60)·거래량·적정가 기준선 렌더 코드', termSrc.includes('SMA20') && termSrc.includes('SMA60') && termSrc.includes('VOL ') && termSrc.includes('적정가'));
-  check('기간 전환 1M/3M/6M/1Y', termSrc.includes('data-bars="22"') && termSrc.includes('data-bars="66"') && termSrc.includes('data-bars="132"') && termSrc.includes('data-bars="250"') && termSrc.includes('>1M<') && termSrc.includes('>1Y<'));
+  check('기간 프리셋 1M(22)·3M(65)·6M(130)·1Y(245)·전체', termSrc.includes('data-bars="22"') && termSrc.includes('data-bars="65"') && termSrc.includes('data-bars="130"') && termSrc.includes('data-bars="245"') && termSrc.includes('data-range="ALL"') && termSrc.includes('>1M<') && termSrc.includes('>1Y<') && termSrc.includes('>전체<') && termSrc.includes("var RANGE_PRESETS = { '1M': 22, '3M': 65, '6M': 130, '1Y': 245, 'ALL': 0 }"));
+  check('장기 일봉 1200봉 1회 로드 · 메모리 캐시로 기간 전환 재호출 없음', termSrc.includes('var CHART_FETCH_DAYS = 1200') && termSrc.includes("?days=' + fetchDays") && termSrc.includes("var fetchDays = CHART_FETCH_DAYS") && termSrc.includes('chartMem.set(memKey, j)') && termSrc.includes('applyRangePreset(rk);') && !/rgBtn[^}]*loadChart\(/.test(termSrc));
+  check('차트 뷰포트 상태 viewEnd·viewCount·최소 15봉', termSrc.includes('viewEnd:null, viewCount:65') && termSrc.includes('var CHART_MIN_VIEW = 15') && termSrc.includes('function clampView()') && termSrc.includes('S.viewEnd = Math.max(S.viewCount - 1') && termSrc.includes('S.viewCount = Math.max(Math.min(CHART_MIN_VIEW, len)'));
+  check('뷰포트 패닝(드래그)·핀치 줌·마우스 휠 줌', termSrc.includes('function bindChartGestures(cvId, target)') && termSrc.includes("addEventListener('pointerdown'") && termSrc.includes('pointers.size >= 2 && pinch') && termSrc.includes("addEventListener('wheel'") && termSrc.includes('e.preventDefault()') && termCss.includes('touch-action:pan-y') && termCss.includes('body.focus-open #chartCanvas{touch-action:none}') && termCss.includes('#focusChartCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none'));
+  check('확대/축소 버튼 − / + / 최신', termSrc.includes('data-zoom="out"') && termSrc.includes('data-zoom="in"') && termSrc.includes('data-zoom="latest"') && termSrc.includes("zk === 'latest'") && termSrc.includes('function zoomView(newCount, xFrac)') && termSrc.includes('function gotoLatest()'));
+  check('지표는 전체 로드 데이터로 계산 후 뷰포트 구간만 잘라 그리기', termSrc.includes('var baseIdx = viewStart();') && termSrc.includes('var viewStop = baseIdx + n;') && termSrc.includes('for (var k = baseIdx; k < viewStop; k++)') && termSrc.includes('IND.ichimoku(all)') && termSrc.includes('IND.bollinger(closes, 20, 2)') && termSrc.includes('all.slice(0, S.viewEnd + 1).filter'));
+  check('현재가·적정가 pill 겹침 방지 — 우측 가격축·간격 배치(layoutPills)', termSrc.includes('function layoutPills(list, top, bottom, gap)') && termSrc.includes("'현재 ' + fmt(Math.round(lastPrice))") && termSrc.includes('layoutPills(rightLabels') && termSrc.includes('axisX = W - padR + 4'));
+  check('집중 차트 뷰 버튼(전체화면 ⤢) · 차트 짧은 탭(이동 < 6px) 열기', termSrc.includes('id="btnChartFocus"') && termSrc.includes('전체화면 ⤢') && termSrc.includes('Math.abs(dx) < 6 && Math.abs(dy) < 6') && termSrc.includes('openChartFocus()'));
+  check('집중 차트 뷰 오버레이(헤더·툴바·대형 캔버스·닫기)', ['chartFocus', 'focusTitle', 'focusClose', 'focusModeTabs', 'focusRangeTabs', 'focusIndicatorChips', 'focusChartCanvas', 'focusChartReadout'].every(id => termSrc.includes('id="' + id + '"')) && termSrc.includes('role="dialog"') && termSrc.includes('aria-modal="true"') && termSrc.includes('focus-chartwrap'));
+  check('집중 뷰 스크롤 잠금(overflow hidden)·복원·ESC 닫기', termSrc.includes("document.body.style.overflow = 'hidden'") && termSrc.includes('document.body.style.overflow = S.focusPrevOverflow') && termSrc.includes("e.key === 'Escape'") && termCss.includes('body.focus-open{overflow:hidden'));
   check('수치 정렬 tabular-nums', termCss.includes('tabular-nums') && termCss.includes('var(--mono)'));
   check('Apple HIG 다크 기본 색 (배경·카드·서브 표면·그린·레드·앰버·블루)', ['#000000', '#1C1C1E', '#2C2C2E', '#30D158', '#FF453A', '#FF9F0A', '#0A84FF'].every(c => termCss.includes(c)));
   check('모바일 반응형 미디어쿼리(1024px 이하 스택)', /@media\s*\(max-width:1024px\)/.test(termCss) && termCss.includes('grid-template-columns:minmax(0,1fr)'));
@@ -284,16 +293,29 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   const server = require('./server.js');
   const base = 'http://127.0.0.1:' + process.env.PORT;
 
-  const calls = { chartApi: 0, htmlFallback: 0, index: 0, trend: 0 };
-  const mode = { chart: 'json', htmlFail: false, indexFail: {}, trend: 'ok' };
+  const calls = { chartApi: 0, fchart: 0, htmlFallback: 0, index: 0, trend: 0 };
+  const lastChartUrl = { json: '', fchart: '' };
+  const mode = { chart: 'json', fchart: 'fail', htmlFail: false, indexFail: {}, trend: 'ok' };
 
   globalThis.fetch = async (url, init) => {
     const u = String(url);
     if (u.includes('api.finance.naver.com/siseJson.naver')) {
       calls.chartApi++;
+      lastChartUrl.json = u;
       if (mode.chart === 'json') return textRes(200, chartApiText());
       if (mode.chart === 'garbage') return textRes(200, "[['날짜', '시가']]\n[\"20260901\", 1]");
       return textRes(500, 'upstream error');
+    }
+    if (u.includes('fchart.stock.naver.com')) {
+      calls.fchart++;
+      lastChartUrl.fchart = u;
+      if (mode.fchart === 'ok') {
+        const lines = ['<?xml version="1.0" encoding="utf-8"?><protocol>'];
+        CHART_ROWS.forEach(r => lines.push(`<item data="${r.date}|${r.open}|${r.high}|${r.low}|${r.close}|${r.volume}" />`));
+        lines.push('</protocol>');
+        return textRes(200, lines.join('\n'));
+      }
+      return textRes(500, 'fchart error');
     }
     if (u.includes('finance.naver.com/item/sise_day.naver')) {
       calls.htmlFallback++;
@@ -341,7 +363,7 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
       check('소유자 전용 유지 — 인증 없이 ' + p + ' → 401', pr.status === 401, pr.status);
     }
     const h = await http('GET', '/api/health');
-    check('health features에 terminal·chartApi·marketStrip·terminalFlow', h.status === 200 && h.json.features.terminal === true && h.json.features.chartApi === true && h.json.features.marketStrip === true && h.json.features.terminalFlow === true && /2026-12-19/.test(h.json.build), h.json && h.json.features);
+    check('health features에 terminal·chartApi(최대 1500봉)·marketStrip·terminalFlow', h.status === 200 && h.json.features.terminal === true && h.json.features.chartApi === true && h.json.features.chartDaysMax === 1500 && h.json.features.marketStrip === true && h.json.features.terminalFlow === true && /2026-12-19/.test(h.json.build), h.json && h.json.features);
     check('shallow: 관심종목·장중 신호 공개 API는 그대로', (await http('GET', '/api/watchlist')).status === 200 && (await http('GET', '/api/intraday/signals')).status === 200);
   }
 
@@ -366,8 +388,15 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
     const r2 = await http('GET', '/api/chart/005930?days=66');
     check('같은 요청은 캐시(업스트림 재호출 없음) · cached:true', r2.status === 200 && r2.json.cached === true && calls.chartApi === 1, { calls: calls.chartApi, cached: r2.json && r2.json.cached });
 
-    const big = await http('GET', '/api/chart/005930?days=999');
-    check('days 상한 260 클램프', big.status === 200 && big.json.days === 260 && big.json.bars.length === 120, { days: big.json && big.json.days, n: big.json && big.json.bars.length });
+    server.__clearCaches();
+    calls.chartApi = 0;
+    const long = await http('GET', '/api/chart/005930?days=1500');
+    check('days=1500 허용 (기존 260 상한 확대)', long.status === 200 && long.json.days === 1500 && long.json.bars.length === 120, { days: long.json && long.json.days, n: long.json && long.json.bars.length });
+    const st = Number((lastChartUrl.json.match(/startTime=(\d{8})/) || [])[1] || 0);
+    check('days=1500 요청은 약 6년 전(startTime ≤ 20200801)부터 조회', calls.chartApi === 1 && st > 0 && st <= 20200801, { startTime: st, url: lastChartUrl.json });
+    server.__clearCaches();
+    const big = await http('GET', '/api/chart/005930?days=9999');
+    check('days 상한 1500 클램프', big.status === 200 && big.json.days === 1500 && big.json.bars.length === 120, { days: big.json && big.json.days, n: big.json && big.json.bars.length });
     const small = await http('GET', '/api/chart/005930?days=1');
     check('days 하한 20 클램프', small.status === 200 && small.json.days === 20 && small.json.bars.length === 20, { days: small.json && small.json.days, n: small.json && small.json.bars.length });
     const def = await http('GET', '/api/chart/000660');
@@ -383,12 +412,22 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
     check('HTML 대체 경로 봉 파싱(종가·시가·고가·저가·거래량)', r.json.bars && r.json.bars.length > 0 && r.json.bars[r.json.bars.length - 1].date === '2026-12-18' && r.json.bars[r.json.bars.length - 1].close === CHART_ROWS[119].close, r.json.bars && r.json.bars[r.json.bars.length - 1]);
     check('HTML 대체 경로가 실제로 호출됨', calls.chartApi === 1 && calls.htmlFallback >= 1, calls);
 
+    // 차트 API 실패 → fchart XML 대체 경로 (장기 1500봉)
+    server.__clearCaches();
+    mode.chart = 'fail'; mode.fchart = 'ok'; mode.htmlFail = true;
+    calls.chartApi = 0; calls.fchart = 0; calls.htmlFallback = 0;
+    const fc = await http('GET', '/api/chart/005930?days=1500');
+    const fcount = Number((lastChartUrl.fchart.match(/count=(\d+)/) || [])[1] || 0);
+    check('차트 API 실패 → fchart XML 대체 경로(source=fchart) · 봉 파싱', fc.status === 200 && fc.json.source === 'fchart' && fc.json.days === 1500 && fc.json.bars.length === 120 && fc.json.bars[fc.json.bars.length - 1].date === '2026-12-18' && fc.json.bars[fc.json.bars.length - 1].close === CHART_ROWS[119].close, { status: fc.status, source: fc.json && fc.json.source, n: fc.json && fc.json.bars && fc.json.bars.length });
+    check('fchart 대체 경로 count ≥ 1400 · HTML 경로 미호출', calls.fchart === 1 && fcount >= 1400 && calls.htmlFallback === 0, { calls, fcount });
+    mode.chart = 'json'; mode.fchart = 'fail'; mode.htmlFail = false;
+
     // 둘 다 실패 → 502 (가짜 봉 만들지 않음)
     server.__clearCaches();
-    mode.chart = 'fail'; mode.htmlFail = true;
+    mode.chart = 'fail'; mode.fchart = 'fail'; mode.htmlFail = true;
     const f = await http('GET', '/api/chart/005930?days=30');
-    check('차트·HTML 모두 실패 → 502 오류', f.status === 502 && f.json.error, { status: f.status, json: f.json });
-    mode.chart = 'json'; mode.htmlFail = false;
+    check('차트·fchart·HTML 모두 실패 → 502 오류', f.status === 502 && f.json.error, { status: f.status, json: f.json });
+    mode.chart = 'json'; mode.fchart = 'fail'; mode.htmlFail = false;
   }
 
   /* ══════════════ 4. GET /api/market-strip ══════════════ */

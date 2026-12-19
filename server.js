@@ -3909,9 +3909,20 @@ function chartCacheSet(key, v) {
 }
 
 const CHART_DAYS_DEFAULT = 120;
-const CHART_DAYS_MAX = 260;
+const CHART_DAYS_MAX = 1500; // 약 6년치 일봉 — 차트 과거 스크롤용
 
-/** 캔들 차트용 일봉. 네이버 차트 API(실패 시 일별시세 HTML)를 10분만 캐시한다. */
+/** 2순위: fchart 주가 차트 XML. 최근 count봉(최대 3000)을 한 번에 준다. */
+async function fetchOhlcvFchart(code, count) {
+  const n = Math.max(30, Math.min(3000, Math.floor(count || 300)));
+  const url = `https://fchart.stock.naver.com/sise.nhn?symbol=${code}&timeframe=day&count=${n}&requestType=0`;
+  const res = await fetch(url, { headers: { 'User-Agent': UA, Referer: 'https://finance.naver.com/' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status} — fchart`);
+  const rows = parseFchartDaily(await res.text());
+  if (rows.length < 30) throw new Error('fchart 응답에서 일봉을 충분히 읽지 못함 (' + rows.length + '개)');
+  return rows;
+}
+
+/** 캔들 차트용 일봉. 네이버 차트 API → fchart XML → 일별시세 HTML 순으로 시도하고 10분만 캐시한다. */
 async function getTerminalChart(code, daysWanted) {
   const n = Number(daysWanted);
   const days = Math.max(20, Math.min(CHART_DAYS_MAX, Number.isFinite(n) && n > 0 ? Math.floor(n) : CHART_DAYS_DEFAULT));
@@ -3919,15 +3930,20 @@ async function getTerminalChart(code, daysWanted) {
   const hit = chartCacheGet(key);
   if (hit) return { ...hit, cached: true };
 
-  // 거래일 → 달력일: 주말·휴장일을 넉넉히 더한다. SMA60 계산에 쓸 앞 구간도
-  // 클라이언트가 더 요청할 수 있으므로(예: 1M 표시에 82봉 요청) 그대로 계산한다.
+  // 거래일 → 달력일: 주말·휴장일을 넉넉히 더한다. 1500거래일이면 약 6.4년.
   const calendarDays = Math.ceil(days * 1.55) + 20;
   let bars, source = 'chart-api';
   try {
     bars = await fetchOhlcvChartApi(code, calendarDays);
-  } catch (e) {
-    source = 'html-fallback';
-    bars = await fetchOhlcvHtml(code, Math.min(days + 5, 180));
+  } catch (e1) {
+    try {
+      // 차트 API가 실패하거나 응답이 모자라면 fchart XML(최대 3000봉)로 이어 받는다.
+      source = 'fchart';
+      bars = await fetchOhlcvFchart(code, Math.ceil(calendarDays * 0.72) + 30);
+    } catch (e2) {
+      source = 'html-fallback';
+      bars = await fetchOhlcvHtml(code, Math.min(days + 5, 180));
+    }
   }
   const out = {
     code, days, source,
@@ -4024,7 +4040,7 @@ app.get('/api/terminal/flow/:code', async (req, res) => {
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-19e 저평가 탭·차트 지표(일목균형표·볼린저밴드·매물대)';
+const BUILD = '2026-12-19f 차트 집중 뷰·과거 스크롤/줌·장기 일봉(1500봉)';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -4047,6 +4063,7 @@ app.get('/api/health', (_, res) => res.json({
     intradaySignals: true,          // /api/intraday/signals (토스 API 장중 전 종목 스캔 결과)
     terminal: true,                 // /terminal.html 고밀도 다크 터미널 (공개)
     chartApi: true,                 // /api/chart/:code 일봉 차트 (공개, 10분 캐시)
+    chartDaysMax: CHART_DAYS_MAX,   // /api/chart/:code?days= 최대 허용 봉 수 (1500)
     marketStrip: true,              // /api/market-strip KOSPI·KOSDAQ 지수 (공개, 5분 캐시)
     terminalFlow: true,             // /api/terminal/flow/:code 종목별 수급 (공개, 5분 캐시)
   },
