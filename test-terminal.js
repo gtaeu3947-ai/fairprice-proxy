@@ -30,7 +30,7 @@ delete process.env.UPSTASH_TOKEN;
 
 let fail = 0, pass = 0;
 function check(name, cond, detail) {
-  if (!cond) { fail++; console.log('  FAIL  ' + name + '  ' + JSON.stringify(detail).slice(0, 400)); }
+  if (!cond) { fail++; console.log('  FAIL  ' + name + '  ' + JSON.stringify(detail === undefined ? null : detail).slice(0, 400)); }
   else { pass++; console.log('  OK    ' + name); }
 }
 function near(a, b, eps) { return a != null && b != null && Math.abs(a - b) <= (eps == null ? 0.01 : eps); }
@@ -165,13 +165,17 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   check('피보나치 확장 칩 — 기본·집중 차트 양쪽 · 되돌림과 독립 토글 · localStorage 저장', (termSrc.match(/data-ind="fibExt"/g) || []).length === 2 && (termSrc.match(/>피보나치 확장<\/button>/g) || []).length === 2 && termSrc.includes('fibExt:IND_DEFAULT.fibExt') && termCss.includes('.ichip[data-ind="fibExt"].on .idot') && termCss.includes('html[data-theme="dark"] .ichip[data-ind="fibExt"].on .idot'));
   check('피보나치 확장 렌더 — 뷰포트(baseIdx..viewStop-1) 기준 재계산 · A→B→C 마커·연결선 · 5레벨선 · 161.8% 티얼 강조 · 우측 안쪽 라벨 · 범위 밖 배지·범례', termSrc.includes('IND.fibonacciExtension(all, baseIdx, viewStop - 1)') && termSrc.includes('fibExtOn = !!ind.fibExt') && termSrc.includes('fibExtOut') && termSrc.includes('Math.abs(xLv.ratio - 1.618) < 1e-9') && termSrc.includes('P.fibExtAccent') && termSrc.includes('P.fibExtLine') && termSrc.includes('P.fibExtDiag') && termSrc.includes('P.fibExtLabelBg') && termSrc.includes('P.fibExtText') && termSrc.includes("extPts = [[extAx, extAy, 'A', -8], [extBx, extBy, 'B', 0], [extCx, extCy, 'C', 8]]") && termSrc.includes('var fxRight = W - padR - 4') && termSrc.includes('data-fibext-dir') && termSrc.includes('data-fibext-off') && termSrc.includes('fibExtOffTxt') && termSrc.includes('extBadgeRow') && termSrc.includes('extCapHi'));
   check('피보나치 확장 팔레트 라이트/다크 분기 · 범례 방향 스크롤·줌 갱신 · 범위 밖 목록 차트 스케일 기준 · 집중 뷰 공용 drawChart', (termSrc.match(/fibExtAccent:'#/g) || []).length === 2 && (termSrc.match(/fibExtLine:'rgba/g) || []).length === 2 && (termSrc.match(/fibExtLabelBg:'rgba/g) || []).length === 2 && termSrc.includes('if (ind.fibExt){') && termSrc.includes("querySelectorAll('#chartLegend [data-fibext-dir], #focusChartLegend [data-fibext-dir]')") && termSrc.includes("querySelectorAll('#chartLegend [data-fibext-off], #focusChartLegend [data-fibext-off]')") && termSrc.includes("fibExtOut.map(function(l){ return l.label + ' ' + fmt(Math.round(l.price)); })"));
-  check('파동 위치 가이드 — indicators.js waveGuide 함수(UMD export) · 되돌림·확장 재사용', typeof IND.waveGuide === 'function' && indSrc.includes('function waveGuide(bars, startIdx, endIdx, currentPrice)') && indSrc.includes('return { sma: sma, bollinger: bollinger, ichimoku: ichimoku, volumeProfile: volumeProfile, fibonacciRetracement: fibonacciRetracement, fibonacciExtension: fibonacciExtension, waveGuide: waveGuide }') && indSrc.includes('waveGuide: waveGuide'));
+  check('파동 위치 가이드 — indicators.js waveGuide 함수(UMD export) · 되돌림·확장 재사용', typeof IND.waveGuide === 'function' && indSrc.includes('function waveGuide(bars, startIdx, endIdx, currentPrice)') && indSrc.includes('return { sma: sma, bollinger: bollinger, ichimoku: ichimoku, volumeProfile: volumeProfile, fibonacciRetracement: fibonacciRetracement, fibonacciExtension: fibonacciExtension, waveGuide: waveGuide, waveSignals: waveSignals }') && indSrc.includes('waveGuide: waveGuide'));
   check('파동 위치 가이드 DOM — 기본 차트·집중 차트 양쪽 범례 아래 #waveGuideBar·#focusWaveGuideBar (기본 숨김)', (termSrc.match(/id="waveGuideBar"/g) || []).length === 1 && (termSrc.match(/id="focusWaveGuideBar"/g) || []).length === 1 && /id="chartLegend"[^>]*><\/div>\s*<div class="waveguide" id="waveGuideBar" hidden>/.test(termSrc) && /id="focusChartLegend"[^>]*><\/div>\s*<div class="waveguide" id="focusWaveGuideBar" hidden>/.test(termSrc));
   check('파동 위치 가이드 렌더 — fib 또는 fibExt 하나라도 ON일 때만 표시 · 뷰포트(start..end) + 현재가로 갱신 · 둘 다 OFF면 숨김', termSrc.includes('var on = !!(ind.fib || ind.fibExt);') && termSrc.includes('g = IND.waveGuide(all, vStart, vEnd, cur);') && termSrc.includes("['waveGuideBar', 'focusWaveGuideBar'].forEach") && termSrc.includes('el.hidden = true; el.innerHTML = \'\'; el.className = \'waveguide\';') && termSrc.includes("el.className = 'waveguide wg-' + (g.tone || 'neutral');") && termSrc.includes('function updateWaveGuide()') && termSrc.includes('updateWaveGuide();'));
   check('파동 위치 가이드 갱신 시점 — 스크롤·줌(afterViewChange→refreshRangeLegend)·기간·종목·테마 전환(renderChartPanel→updateWaveGuide)', (() => { const n = (termSrc.match(/updateWaveGuide\(\);/g) || []).length; return n >= 2 && /function refreshRangeLegend\(\)[\s\S]*updateWaveGuide\(\);\s*\}/.test(termSrc) && /\$\('chartLegend'\)\.innerHTML = lgHtml;[\s\S]*updateWaveGuide\(\);/.test(termSrc) && termSrc.includes("addEventListener('fp-theme-change'") && termSrc.includes('renderChartPanel();'); })(), { calls: (termSrc.match(/updateWaveGuide\(\);/g) || []).length });
   check('파동 위치 가이드 "자동 파동 추정 · 참고용" 문구 · 투자 권유 아님 안내', termSrc.includes('자동 파동 추정 · ') && termSrc.includes('참고용</span>') && termSrc.includes("title', g.refLabel || g.badge") && indSrc.includes('초보자용 파동 위치 한 줄 가이드 (자동 파동 추정 · 참고용, 투자 권유 아님)'));
   check('파동 위치 가이드 톤 컬러 — Apple 시스템 컬러 라이트/다크 분기 (good 그린 · info 블루/티얼 · warn 앰버 · neutral 그레이)', termCss.includes('--wg-good-fg:#248A3D') && termCss.includes('--wg-info-fg:#0071A4') && termCss.includes('--wg-warn-fg:#C93400') && termCss.includes('--wg-neutral-fg:#6E6E73') && termCss.includes('--wg-good-fg:#30D158') && termCss.includes('--wg-info-fg:#64D2FF') && termCss.includes('--wg-warn-fg:#FF9F0A') && termCss.includes('--wg-neutral-fg:#98989D') && termCss.includes('.waveguide.wg-good{') && termCss.includes('.waveguide.wg-info{') && termCss.includes('.waveguide.wg-warn{') && termCss.includes('.waveguide.wg-neutral{') && termCss.includes('.waveguide[hidden]{display:none!important}'));
   check('파동 위치 가이드 모바일(390px) — flex-wrap·word-break + 560px 이하 압축(2줄 이내 감싸임·가로 넘침 없음)', termCss.includes('align-items:center;flex-wrap:wrap') && termCss.includes('min-width:0;max-width:100%;word-break:keep-all;overflow-wrap:anywhere') && termCss.includes('.waveguide .wg-note-long{display:none}') && termCss.includes('.waveguide .wg-ref{display:none}') && termCss.includes('.focus-chart .waveguide{'));
+  check('파동 매수·매도 화살표 — indicators.js waveSignals 함수(UMD export) · 되돌림·확장 재사용', typeof IND.waveSignals === 'function' && indSrc.includes('function waveSignals(bars, startIdx, endIdx)') && indSrc.includes('waveSignals: waveSignals') && /function waveSignals\(bars, startIdx, endIdx\)[\s\S]*?var fib = fibonacciRetracement\(bars, startIdx, endIdx\);[\s\S]*?var ext = fibonacciExtension\(bars, startIdx, endIdx\);/.test(indSrc), {});
+  check('파동 화살표 색상 — 한국 증시 관례 매수 빨강(#FF3B30 라이트·#FF453A 다크) · 매도 파랑(#007AFF 라이트·#0A84FF 다크) · CSS 토큰', (termSrc.match(/waveBuy:'#FF3B30'/g) || []).length === 1 && (termSrc.match(/waveBuy:'#FF453A'/g) || []).length === 1 && (termSrc.match(/waveSell:'#007AFF'/g) || []).length === 1 && (termSrc.match(/waveSell:'#0A84FF'/g) || []).length === 1 && termCss.includes('--wave-buy:#FF3B30') && termCss.includes('--wave-sell:#007AFF') && termCss.includes('--wave-buy:#FF453A') && termCss.includes('--wave-sell:#0A84FF') && termCss.includes('.wa-buy{color:var(--wave-buy)') && termCss.includes('.wa-sell{color:var(--wave-sell)'), {});
+  check('파동 화살표 렌더 — fib/fibExt 중 하나라도 ON일 때만 · 뷰포트(baseIdx..viewStop-1) 기준 drawChart 공용(기본·집중 뷰) · 매수 저가 아래 ▲ / 매도 고가 위 ▼ · 26px 겹침 오프셋 · 상하단 클램프', termSrc.includes('var waveOn = !!(ind.fib || ind.fibExt);') && termSrc.includes('IND.waveSignals(all, baseIdx, viewStop - 1)') && termSrc.includes("var wsBuy = wsig.kind === 'buy';") && termSrc.includes('var wAnchorP = lineMode ? wb.close : (wsBuy ? wb.low : wb.high);') && termSrc.includes('var wTop = wsBuy ? (wAnchorY + wGap) : (wAnchorY - wGap - wGroupH);') && termSrc.includes('Math.abs(wpl.x - wsx) < 34 && Math.abs(wpl.top - wTop) < 26') && termSrc.includes('wTop += wsBuy ? 26 : -26;') && termSrc.includes('var wMinTop = 4, wMaxTop = H - padB - wGroupH - 2;') && termSrc.includes('function drawChart(target)') && termSrc.includes("if (S.focusOpen) drawChart('focus');"), {});
+  check('파동 화살표 범례·가이드 표기 — 차트 범례 + 파동 가이드 바 양쪽에 "▲ 매수(2·3파) · ▼ 매도(5파·반등) (참고용)"', termSrc.includes('<span class="lg wavearrows"><b class="wa-buy">▲</b> 매수(2·3파) · <b class="wa-sell">▼</b> 매도(5파·반등) <span class="mut">(참고용)</span></span>') && termSrc.includes('<span class="wg-sig"><b class="wa-buy">▲</b> 매수(2·3파) · <b class="wa-sell">▼</b> 매도(5파·반등) <span class="wg-sig-note">(참고용)</span></span>') && termCss.includes('.waveguide .wg-sig{') && termCss.includes('.waveguide .wg-sig-note{display:none}'), {});
   check('x축 날짜 라벨 겹침 방지 — 글자 폭 측정 + 최소 간격(MIN_GAP) 검사 후 건너뛰기', termSrc.includes('var MIN_GAP = 8') && termSrc.includes('function fits(x0, x1)') && termSrc.includes('if (!fits(x0, x1)) return false') && termSrc.includes('ctx.measureText(text).width'));
   check('HTML5 Canvas 직접 렌더링', termSrc.includes('<canvas id="chartCanvas"') && termSrc.includes("getContext('2d')"));
   check('외부 차트 라이브러리 미사용', !/lightweight-charts|chart\.js|Chart\.js|d3\.min|highcharts|echarts|plotly/i.test(termSrc));
@@ -429,6 +433,69 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
     check('파동 가이드 — 빈 배열·역전 인덱스·범위 밖 인덱스·평탄 구간·현재가 없음/비숫자 → null', IND.waveGuide([], 0, 0, 100) === null && IND.waveGuide(extUpBars, 3, 1, 100) === null && IND.waveGuide(extUpBars, 10, 20, 100) === null && IND.waveGuide([{ high: 100, low: 100, open: 100, close: 100 }], 0, 0) === null && IND.waveGuide(extUpBars, 0, 3, 'abc') === null && IND.waveGuide([{ high: 120, low: 100, open: 110, close: null }], 0, 0) === null);
     const wgTones = [wgUp2, wgUp3, wgUp5, wgUpCaution, wgUpShallow, wgDownRebound, wgDownExt, wgDownWait];
     check('파동 가이드 — 반환 필드(trend·phase·tone·badge·message·refLabel·retracePct) · tone은 good/info/warn/neutral만 · 모든 문구에 참고/주의/관심 표현(투자 권유 아님)', wgTones.every(g => g && ['up', 'down'].includes(g.trend) && typeof g.phase === 'string' && ['good', 'info', 'warn', 'neutral'].includes(g.tone) && typeof g.badge === 'string' && typeof g.message === 'string' && typeof g.refLabel === 'string' && typeof g.retracePct === 'number' && /참고|주의|관심|확인/.test(g.message)), wgTones.map(g => g && g.phase));
+
+    // 피보나치 파동 매수(빨간 ▲)·매도(파란 ▼) 참고 화살표 (waveSignals)
+    check('파동 화살표 — 모듈 export', typeof IND.waveSignals === 'function');
+    const ws2 = IND.waveSignals(extUpBars, 0, extUpBars.length - 1);
+    check('파동 화살표(상승) — 2파 매수: 고점 B(160) 이후 저가 130이 38.2~61.8% 되돌림 구간 진입 · kind:buy · 빨간 ▲(봉 저가) · tag/label 2파 · 반환 필드 완비',
+      ws2.length === 1 && ws2[0].idx === 2 && ws2[0].kind === 'buy' && ws2[0].tag === '2파' && ws2[0].label === '2파' && ws2[0].price === 130 && ws2[0].time === null && /38\.2~61\.8%/.test(ws2[0].reason) && /참고/.test(ws2[0].reason) && Object.keys(ws2[0]).sort().join(',') === 'idx,kind,label,price,reason,tag,time', ws2);
+
+    const wsUpBars = [
+      { date: '2026-12-01', open: 102, high: 104, low: 100, close: 103 },   // A 저점 100
+      { date: '2026-12-02', open: 103, high: 162, low: 102, close: 160 },   // B 고점 162
+      { date: '2026-12-03', open: 160, high: 161, low: 140, close: 142 },   // 2파 (되돌림 35.5%)
+      { date: '2026-12-04', open: 142, high: 150, low: 138, close: 148 },
+      { date: '2026-12-05', open: 148, high: 155, low: 145, close: 150 },
+      { date: '2026-12-06', open: 150, high: 156, low: 148, close: 152 },
+      { date: '2026-12-07', open: 152, high: 170, low: 147, close: 166 },   // 종가 166 > 162 → 3파 돌파
+    ];
+    const wsUp = IND.waveSignals(wsUpBars, 0, wsUpBars.length - 1);
+    check('파동 화살표(상승) — 2파 매수(idx2) + 3파 매수(idx6, 종가 166 > 직전 고점 162) · 둘 다 kind:buy · 봉 저가 · 같은 kind 간격 4봉 이상',
+      wsUp.length === 2 && wsUp[0].idx === 2 && wsUp[0].tag === '2파' && wsUp[0].kind === 'buy' && wsUp[0].price === 140 && wsUp[0].time === '2026-12-03' && wsUp[1].idx === 6 && wsUp[1].tag === '3파' && wsUp[1].kind === 'buy' && wsUp[1].price === 147 && wsUp[1].time === '2026-12-07' && /상향 돌파/.test(wsUp[1].reason) && wsUp[1].idx - wsUp[0].idx >= 4, wsUp);
+
+    const ws5Bars = wsUpBars.map(b => Object.assign({}, b));
+    ws5Bars[6] = { date: '2026-12-07', open: 152, high: 245, low: 150, close: 242 };   // 확장 161.8% = 138 + 62×1.618 = 238.316 도달
+    const ws5 = IND.waveSignals(ws5Bars, 0, ws5Bars.length - 1);
+    const ws5Sells = ws5.filter(s => s.kind === 'sell');
+    check('파동 화살표(상승) — 5파 매도: 확장 161.8% 이상 도달 첫 봉(idx6) · kind:sell · 파란 ▼(봉 고가 245) · tag 5파 · label 매도 · 사유에 161.8%',
+      ws5Sells.length === 1 && ws5Sells[0].idx === 6 && ws5Sells[0].tag === '5파' && ws5Sells[0].label === '매도' && ws5Sells[0].price === 245 && /161\.8%/.test(ws5Sells[0].reason) && /참고/.test(ws5Sells[0].reason), ws5);
+    check('파동 화살표(상승) — 161.8% 도달 봉이 마지막 봉이면 매도 화살표 1개만(현재 wave5 중복 방지) · 돌파 봉이면 3파 매수도 같은 봉에',
+      ws5.filter(s => s.idx === 6 && s.kind === 'sell').length === 1 && ws5.some(s => s.idx === 6 && s.tag === '3파' && s.kind === 'buy'), ws5);
+
+    const wsDown = IND.waveSignals(extDownBars, 0, extDownBars.length - 1);
+    check('파동 화살표(하락) — 반등 매도: 저점 B(120) 이후 고가 160이 38.2~61.8% 반등 밴드(150~180) 도달 · kind:sell · tag/label 반등 · 봉 고가 · 추격 주의',
+      wsDown.length === 1 && wsDown[0].idx === 2 && wsDown[0].kind === 'sell' && wsDown[0].tag === '반등' && wsDown[0].label === '반등' && wsDown[0].price === 160 && /38\.2~61\.8%/.test(wsDown[0].reason) && /주의/.test(wsDown[0].reason), wsDown);
+    const wsBreakBars = extDownBars.concat([{ open: 130, high: 134, low: 110, close: 112 }]);   // 반등 뒤 저점 120 하향 이탈
+    const wsBreak = IND.waveSignals(wsBreakBars, 0, wsBreakBars.length - 1);
+    check('파동 화살표(하락) — 저점 이탈이 진행돼도 매도는 대표 1개만(과밀 없음, 이탈 봉에 추가 매도 없음)',
+      wsBreak.filter(s => s.kind === 'sell').length === 1 && wsBreak.filter(s => s.kind === 'sell')[0].idx === 2 && wsBreak.length <= 2, wsBreak);
+
+    check('파동 화살표 — 빈 배열·평탄(고가=저가)·역전/범위 밖 인덱스·한 봉 구간은 []', Array.isArray(IND.waveSignals([], 0, 0)) && IND.waveSignals([], 0, 0).length === 0 && IND.waveSignals([{ high: 100, low: 100, open: 100, close: 100 }, { high: 100, low: 100, open: 100, close: 100 }], 0, 1).length === 0 && IND.waveSignals(extUpBars, 3, 1).length === 0 && IND.waveSignals(extUpBars, 10, 20).length === 0 && IND.waveSignals([{ open: 100, close: 110, high: 120, low: 90 }], 0, 0).length === 0);
+
+    const wsThrottle = IND.waveSignals([
+      { date: 'd0', open: 102, high: 104, low: 100, close: 103 },
+      { date: 'd1', open: 103, high: 162, low: 102, close: 160 },
+      { date: 'd2', open: 160, high: 161, low: 140, close: 142 },   // 2파
+      { date: 'd3', open: 142, high: 155, low: 145, close: 150 },
+      { date: 'd4', open: 152, high: 170, low: 150, close: 166 },   // 3파 돌파 — 2파와 2봉 간격
+    ], 0, 4);
+    check('파동 화살표 — 같은 kind 최소 간격 4봉 스로틀: 2파와 2봉 뒤 3파 돌파가 겹치면 우선순위 높은 3파만 남김 · 과밀 방지 최대 5개',
+      wsThrottle.length === 1 && wsThrottle[0].idx === 4 && wsThrottle[0].tag === '3파', wsThrottle);
+    check('파동 화살표 — 실제 120봉(전체·구간)에서 인덱스 범위·최대 5개·같은 kind 간격 4봉 이상·시고저 범위 가격',
+      [ [0, CHART_ROWS.length - 1], [0, 60], [40, 119] ].every(([a, b]) => {
+        const sig = IND.waveSignals(CHART_ROWS, a, b);
+        if (sig.length > 5) return false;
+        for (let i = 0; i < sig.length; i++) {
+          const s = sig[i], bar = CHART_ROWS[s.idx];
+          if (s.idx < a || s.idx > b || !['buy', 'sell'].includes(s.kind) || !bar || s.time !== bar.date) return false;
+          if (s.kind === 'buy' && s.price !== bar.low) return false;
+          if (s.kind === 'sell' && (s.tag === '반등' || s.tag === '5파') && s.price !== bar.high) return false;
+          for (let j = i + 1; j < sig.length; j++) {
+            if (sig[j].kind === s.kind && Math.abs(sig[j].idx - s.idx) < 4) return false;
+          }
+        }
+        return true;
+      }), [[0, 119], [0, 60], [40, 119]].map(([a, b]) => IND.waveSignals(CHART_ROWS, a, b).length));
   }
 
   /* ══════════════ 2. 서버 기동 + 업스트림 mock ══════════════ */

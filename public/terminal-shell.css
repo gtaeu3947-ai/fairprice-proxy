@@ -58,6 +58,8 @@
   --wg-info-fg:#0071A4; --wg-info-bg:rgba(50,173,230,0.12); --wg-info-bd:rgba(50,173,230,0.30);
   --wg-warn-fg:#C93400; --wg-warn-bg:rgba(255,149,0,0.13); --wg-warn-bd:rgba(255,149,0,0.32);
   --wg-neutral-fg:#6E6E73; --wg-neutral-bg:rgba(142,142,147,0.12); --wg-neutral-bd:rgba(142,142,147,0.26);
+  /* 파동 매수(빨간 ▲)·매도(파란 ▼) 참고 화살표 토큰 (라이트 · 한국 증시 관례) */
+  --wave-buy:#FF3B30; --wave-sell:#007AFF;
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Apple SD Gothic Neo","Pretendard",sans-serif;
   --mono:var(--font);
 }
@@ -114,6 +116,8 @@ html[data-theme="dark"]{
   --wg-info-fg:#64D2FF; --wg-info-bg:rgba(100,210,255,0.13); --wg-info-bd:rgba(100,210,255,0.30);
   --wg-warn-fg:#FF9F0A; --wg-warn-bg:rgba(255,159,10,0.15); --wg-warn-bd:rgba(255,159,10,0.34);
   --wg-neutral-fg:#98989D; --wg-neutral-bg:rgba(142,142,147,0.18); --wg-neutral-bd:rgba(142,142,147,0.30);
+  /* 파동 매수(빨간 ▲)·매도(파란 ▼) 참고 화살표 토큰 (다크 · 한국 증시 관례) */
+  --wave-buy:#FF453A; --wave-sell:#0A84FF;
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -443,6 +447,11 @@ a{color:inherit}
 }
 .waveguide .wg-msg{flex:1 1 auto;min-width:0;color:var(--ink)}
 .waveguide .wg-ref{flex:0 1 auto;min-width:0;color:var(--ink2);font-variant-numeric:tabular-nums}
+.waveguide .wg-sig{flex:0 0 auto;white-space:nowrap;color:var(--ink2);font:600 10px/1.5 var(--font)}
+.waveguide .wg-sig-note{font-weight:500}
+.wavearrows{white-space:nowrap}
+.wa-buy{color:var(--wave-buy);font-weight:800}
+.wa-sell{color:var(--wave-sell);font-weight:800}
 .focus-chart .waveguide{flex:0 0 auto;margin:6px 16px 0}
 /* 지표 선택 칩 (멀티 토글 · Apple HIG 캡슐형) */
 .indchips{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 16px 0}
@@ -667,6 +676,8 @@ body.focus-open #chartCanvas{touch-action:none}
   .waveguide .wg-note-long{display:none}
   .waveguide .wg-title{font-size:10.5px;padding:0 7px}
   .waveguide .wg-ref{display:none}
+  .waveguide .wg-sig{font-size:9.5px}
+  .waveguide .wg-sig-note{display:none}
   .focus-chart .waveguide{margin:5px 12px 0}
 }
 

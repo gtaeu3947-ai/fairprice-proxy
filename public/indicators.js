@@ -8,6 +8,7 @@
  *  - fibonacciRetracement(bars, startIdx, endIdx) 자동 피보나치 되돌림 (트레이딩뷰 스타일)
  *  - fibonacciExtension(bars, startIdx, endIdx)   자동 피보나치 확장 (트레이딩뷰 추세 기반 A→B→C 파동)
  *  - waveGuide(bars, startIdx, endIdx, currentPrice) 초보자용 파동 위치 한 줄 가이드 (자동 추정 · 참고용)
+ *  - waveSignals(bars, startIdx, endIdx)  파동 매수(빨간 ▲)·매도(파란 ▼) 참고 화살표 마커 (참고용)
  *
  * 모든 값은 실제 일봉(OHLCV) 배열에서만 계산한다. 데이터가 모자라면 null을 남기고
  * 임의 값으로 채우지 않는다. UMD로 감싸 브라우저(terminal.html)와 테스트(Node)가
@@ -462,5 +463,148 @@
     };
   }
 
-  return { sma: sma, bollinger: bollinger, ichimoku: ichimoku, volumeProfile: volumeProfile, fibonacciRetracement: fibonacciRetracement, fibonacciExtension: fibonacciExtension, waveGuide: waveGuide };
+  /**
+   * 피보나치 파동 매수(빨간 ▲)·매도(파란 ▼) 참고 화살표 마커 (자동 파동 추정 · 참고용, 투자 권유 아님)
+   *   같은 구간(startIdx..endIdx)의 fibonacciRetracement·fibonacciExtension 결과를 재사용해
+   *   현재 보이는 구간 안의 대표 시점에 매수/매도 참고 마커를 뽑는다.
+   *   색상 매핑(한국 증시 관례): 매수 kind:'buy' = 빨간 화살표 · 매도 kind:'sell' = 파란 화살표.
+   *
+   *   파동 프레임 — 확장(A→B→C)이 잡히면 그 B·C를 쓰고(구간 끝 봉이 신고가/신저가면 확장이
+   *   직전 스윙을 B로 다시 잡아 C를 찾는다), 확장이 없으면 되돌림의 고점/저점을 B로 쓴다.
+   *   상승 추세(trend:'up'):
+   *     · 2파 매수(tag:'2파'): B 고점 이후 저가가 되돌림 38.2~61.8%(±5%p) 밴드에 눌리고
+   *       종가가 밴드 아래로 이탈하지 않은 첫 봉 (봉 저가에 빨간 ▲)
+   *     · 3파 매수(tag:'3파'): 2파 눌림 이후 종가가 직전 고점 B를 상향 돌파한 첫 봉 (빨간 ▲)
+   *     · 5파 매도(tag:'5파'): 확장이 있을 때 고가/종가가 161.8% 이상 도달한 첫 봉 (파란 ▼)
+   *     · 현재가 확장 161.8% 이상(wave5)이면 마지막 봉에도 매도(tag:'매도') — 같은 봉 중복 방지
+   *   하락 추세(trend:'down'):
+   *     · 반등 매도(tag:'반등'): 저점 B 이후 고가가 되돌림 38.2~61.8%(±5%p) 밴드에 닿은 첫 봉 (파란 ▼)
+   *     · 하락 추세에서는 대표 반등 매도 1개만 둔다 — 저점 이탈이 크게 진행돼도 추가 매도로 과밀하게 하지 않음
+   *   과밀 방지: 최대 5개, 같은 kind(매수/매도)는 최소 4봉 간격(WAVE_SIG_MIN_GAP). 간격 안에 겹치면
+   *   우선순위가 높은 쪽(3파 돌파 > 2파, 5파 도달 > 현재/반등)을 남긴다.
+   *   각 항목: { idx, time, price, kind:'buy'|'sell', tag, label, reason }
+   *   빈 배열·잘못된 인덱스·평탄 구간(고가=저가)처럼 유효하지 않은 구간은 [].
+   */
+  var WAVE_SIG_MIN_GAP = 4;   // 같은 kind 화살표 최소 간격(봉)
+  var WAVE_SIG_ZONE_NEAR = 5; // 되돌림 38.2~61.8% 경계 ±5%p
+  var WAVE_SIG_MAX = 5;
+  function waveSignals(bars, startIdx, endIdx) {
+    var len = Array.isArray(bars) ? bars.length : 0;
+    if (!len) return [];
+    var fib = fibonacciRetracement(bars, startIdx, endIdx);
+    if (!fib) return [];
+    var s = fib.startIdx, e = fib.endIdx;
+    if (e <= s) return [];
+    var ext = fibonacciExtension(bars, startIdx, endIdx);
+    var extOk = !!(ext && ext.trend === fib.trend && Array.isArray(ext.levels) && ext.a && ext.b && ext.c);
+    var up = fib.trend === 'up';
+    var bIdx, bPrice, wave;
+    if (extOk) { bIdx = ext.b.idx; bPrice = ext.b.price; wave = ext.wave; }
+    else if (up) { bIdx = fib.highIdx; bPrice = fib.high; wave = fib.range; }
+    else { bIdx = fib.lowIdx; bPrice = fib.low; wave = fib.range; }
+    if (!(wave > 0) || !isFinite(bIdx) || bIdx < s || bIdx > e) return [];
+    var eps = wave * 1e-9;
+    var cands = [];
+    function pushCand(i, kind, tag, label, price, reason, priority) {
+      if (i < s || i > e || price === null || price === undefined || !isFinite(price)) return;
+      var b = bars[i] || {};
+      cands.push({ idx: i, time: (b.date === undefined ? null : b.date), price: price, kind: kind, tag: tag, label: label, reason: reason, priority: priority });
+    }
+
+    if (up) {
+      // 2파 매수 — B 고점 이후 저가가 38.2~61.8%(±5%p) 되돌림 밴드에 눌리고 종가가 밴드 아래로 이탈하지 않은 첫 봉
+      var zHi = bPrice - wave * (0.382 - WAVE_SIG_ZONE_NEAR / 100); // 밴드 위(얕은 쪽) 가격
+      var zLo = bPrice - wave * (0.618 + WAVE_SIG_ZONE_NEAR / 100); // 밴드 아래(깊은 쪽) 가격
+      var twoIdx = -1;
+      for (var i2 = bIdx + 1; i2 <= e; i2++) {
+        var b2 = bars[i2] || {};
+        var l2 = num(b2.low), c2 = num(b2.close);
+        if (l2 === null) continue;
+        if (l2 <= zHi + eps && (c2 === null || c2 >= zLo - eps)) {
+          twoIdx = i2;
+          pushCand(i2, 'buy', '2파', '2파', l2,
+            '고점 ' + waveFmt(bPrice) + ' 이후 38.2~61.8% 되돌림 구간(' + waveFmt(zLo) + '~' + waveFmt(zHi) + ') 저가 진입 · 지지 참고', 1);
+          break;
+        }
+      }
+      // 3파 매수 — 2파 눌림 이후 종가가 직전 고점 B를 상향 돌파한 첫 봉
+      var bStart = (twoIdx >= 0 ? twoIdx + 1 : bIdx + 1);
+      for (var i3 = bStart; i3 <= e; i3++) {
+        var b3 = bars[i3] || {};
+        var c3 = num(b3.close), l3 = num(b3.low);
+        if (c3 === null) continue;
+        if (c3 > bPrice + eps) {
+          pushCand(i3, 'buy', '3파', '3파', l3 === null ? c3 : l3,
+            '종가 ' + waveFmt(c3) + ' · 직전 고점 ' + waveFmt(bPrice) + ' 상향 돌파(3파 참고)', 2);
+          break;
+        }
+      }
+      // 5파 매도 — 확장 161.8% 이상 도달(고가/종가) 첫 봉 + 현재가 wave5면 마지막 봉
+      var ext1618 = null;
+      if (extOk) {
+        for (var li = 0; li < ext.levels.length; li++) {
+          if (Math.abs(ext.levels[li].ratio - 1.618) < 1e-9) { ext1618 = ext.levels[li].price; break; }
+        }
+      }
+      if (ext1618 !== null) {
+        var fStart = Math.max(bIdx, ext.c.idx) + 1;
+        var firstHitIdx = -1;
+        for (var i5 = fStart; i5 <= e; i5++) {
+          var b5 = bars[i5] || {};
+          var h5 = num(b5.high), c5 = num(b5.close);
+          if (h5 === null && c5 === null) continue;
+          if ((h5 !== null && h5 >= ext1618 - eps) || (c5 !== null && c5 >= ext1618 - eps)) {
+            firstHitIdx = i5;
+            pushCand(i5, 'sell', '5파', '매도', h5 === null ? c5 : h5,
+              '확장 161.8% ' + waveFmt(ext1618) + ' 도달 · 5파 과열/익절 참고', 2);
+            break;
+          }
+        }
+        var lastB = bars[e] || {};
+        var lastC = num(lastB.close), lastH = num(lastB.high);
+        if (lastC !== null && lastC >= ext1618 - eps && firstHitIdx !== e) {
+          pushCand(e, 'sell', '매도', '매도', lastH === null ? lastC : lastH,
+            '현재가 확장 161.8% ' + waveFmt(ext1618) + ' 이상 · 5파 구간(분할 익절 참고)', 1);
+        }
+      }
+    } else {
+      // 반등 매도 — 저점 B 이후 고가가 38.2~61.8%(±5%p) 반등 저항 밴드에 닿은 첫 봉 (대표 1개만)
+      var dzLo = bPrice + wave * (0.382 - WAVE_SIG_ZONE_NEAR / 100); // 밴드 아래(저점 쪽) 가격
+      var dzHi = bPrice + wave * (0.618 + WAVE_SIG_ZONE_NEAR / 100); // 밴드 위(고점 쪽) 가격
+      for (var d1 = bIdx + 1; d1 <= e; d1++) {
+        var bd = bars[d1] || {};
+        var hd = num(bd.high), cd = num(bd.close);
+        if (hd === null) continue;
+        if (hd >= dzLo - eps && (cd === null || cd <= dzHi + eps)) {
+          pushCand(d1, 'sell', '반등', '반등', hd,
+            '저점 ' + waveFmt(bPrice) + ' 이후 38.2~61.8% 반등 저항 구간(' + waveFmt(dzLo) + '~' + waveFmt(dzHi) + ') 고가 도달 · 추격 매수 주의', 1);
+          break;   // 하락 추세는 대표 반등 매도 1개만 — 저점 이탈이 크게 진행돼도 추가 매도 없음
+        }
+      }
+    }
+
+    // 과밀 방지 — 시간순 정렬 후 같은 kind는 최소 4봉 간격. 겹치면 우선순위 높은 쪽을 남긴다.
+    cands.sort(function (a, b) { return a.idx - b.idx; });
+    var kept = [];
+    for (var ci = 0; ci < cands.length; ci++) {
+      var c = cands[ci];
+      var clash = false;
+      for (var ki = 0; ki < kept.length; ki++) {
+        if (kept[ki].kind !== c.kind) continue;
+        if (Math.abs(c.idx - kept[ki].idx) < WAVE_SIG_MIN_GAP) {
+          clash = true;
+          if (c.priority > kept[ki].priority) kept[ki] = c;
+          break;
+        }
+      }
+      if (!clash) kept.push(c);
+    }
+    kept.sort(function (a, b) { return a.idx - b.idx; });
+    if (kept.length > WAVE_SIG_MAX) kept = kept.slice(0, WAVE_SIG_MAX);
+    return kept.map(function (c) {
+      return { idx: c.idx, time: c.time, price: c.price, kind: c.kind, tag: c.tag, label: c.label, reason: c.reason };
+    });
+  }
+
+  return { sma: sma, bollinger: bollinger, ichimoku: ichimoku, volumeProfile: volumeProfile, fibonacciRetracement: fibonacciRetracement, fibonacciExtension: fibonacciExtension, waveGuide: waveGuide, waveSignals: waveSignals };
 });

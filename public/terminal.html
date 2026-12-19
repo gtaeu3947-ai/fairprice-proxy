@@ -814,7 +814,8 @@
     return '<span class="wg-note"><span class="wg-note-long">자동 파동 추정 · </span>참고용</span>' +
       '<b class="wg-title">' + esc(g.badge) + '</b>' +
       '<span class="wg-msg">' + esc(g.message) + '</span>' +
-      (g.refLabel ? '<span class="wg-ref">' + esc(g.refLabel) + '</span>' : '');
+      (g.refLabel ? '<span class="wg-ref">' + esc(g.refLabel) + '</span>' : '') +
+      '<span class="wg-sig"><b class="wa-buy">▲</b> 매수(2·3파) · <b class="wa-sell">▼</b> 매도(5파·반등) <span class="wg-sig-note">(참고용)</span></span>';
   }
   function updateWaveGuide(){
     var ind = S.ind || IND_DEFAULT;
@@ -905,6 +906,9 @@
       var fxDir = fxLg ? (fxLg.trend === 'up' ? '상승 확장' : '하락 확장') : '구간 없음';
       lg.push('<span class="lg"><span class="ln dash" style="border-color:' + P.fibExtAccent + '"></span>피보나치 확장 <span data-fibext-dir>' + fxDir + '</span></span>');
       lg.push('<span class="lg mut lgwrap" data-fibext-off hidden></span>');   // 범위 밖 레벨 목록은 drawChart가 실제 스케일 기준으로 채운다
+    }
+    if (ind.fib || ind.fibExt){
+      lg.push('<span class="lg wavearrows"><b class="wa-buy">▲</b> 매수(2·3파) · <b class="wa-sell">▼</b> 매도(5파·반등) <span class="mut">(참고용)</span></span>');
     }
     currentFairLines().forEach(function(f){
       lg.push('<span class="lg" style="color:' + f.color + '"><span class="ln dash" style="border-color:' + f.color + '"></span>' + esc(f.label) + ' 적정가 ' + fmt(f.value) + '</span>');
@@ -1015,7 +1019,9 @@
       fibDiag:'rgba(235,235,245,0.30)', fibText:'rgba(235,235,245,0.86)', fibLabelBg:'rgba(28,28,30,0.72)',
       /* 피보나치 확장 (다크) — 161.8% 황금 확장만 티얼 강조, 나머지는 옅은 티얼 라인 */
       fibExtLine:'rgba(100,210,255,0.30)', fibExtAccent:'#64D2FF', fibExtDiag:'rgba(100,210,255,0.45)',
-      fibExtText:'rgba(214,240,255,0.90)', fibExtLabelBg:'rgba(12,34,52,0.78)'
+      fibExtText:'rgba(214,240,255,0.90)', fibExtLabelBg:'rgba(12,34,52,0.78)',
+      /* 피보나치 파동 매수(빨간 ▲)·매도(파란 ▼) 참고 화살표 (다크 · 한국 증시 관례) */
+      waveBuy:'#FF453A', waveSell:'#0A84FF', waveBuyBg:'rgba(255,69,58,0.20)', waveSellBg:'rgba(10,132,255,0.22)'
     };
     return {
       font:'-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif',
@@ -1039,7 +1045,9 @@
       fibDiag:'rgba(60,60,67,0.28)', fibText:'rgba(29,29,31,0.84)', fibLabelBg:'rgba(255,255,255,0.78)',
       /* 피보나치 확장 (라이트) — 161.8% 황금 확장만 딥 티얼 강조, 나머지는 옅은 티얼 라인 */
       fibExtLine:'rgba(0,113,164,0.28)', fibExtAccent:'#0071A4', fibExtDiag:'rgba(0,113,164,0.42)',
-      fibExtText:'rgba(8,52,78,0.88)', fibExtLabelBg:'rgba(232,246,255,0.82)'
+      fibExtText:'rgba(8,52,78,0.88)', fibExtLabelBg:'rgba(232,246,255,0.82)',
+      /* 피보나치 파동 매수(빨간 ▲)·매도(파란 ▼) 참고 화살표 (라이트 · 한국 증시 관례) */
+      waveBuy:'#FF3B30', waveSell:'#007AFF', waveBuyBg:'rgba(255,59,48,0.12)', waveSellBg:'rgba(0,122,255,0.12)'
     };
   }
   function fairColor(key, pal){
@@ -1697,6 +1705,79 @@
         ctx.fillStyle = xpl.key ? P.fibExtAccent : P.fibExtText;
         ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
         ctx.fillText(xpl.txt, xpx + 5, xpl.y + 0.5);
+      }
+    }
+
+    /* ── 피보나치 파동 매수(빨간 ▲)·매도(파란 ▼) 참고 화살표 — fib 또는 fibExt 하나라도 ON일 때만 ── */
+    var waveOn = !!(ind.fib || ind.fibExt);
+    var waveSigs = (waveOn && IND && IND.waveSignals) ? IND.waveSignals(all, baseIdx, viewStop - 1) : [];
+    if (waveSigs.length){
+      var wFontPx = isFocus ? 10 : 9;
+      var wLabelH = isFocus ? 16 : 14;
+      var wTriH = isFocus ? 10 : 9, wTriW = isFocus ? 11 : 10;
+      var wGap = isFocus ? 6 : 5, wLblGap = 3;
+      var wGroupH = wTriH + wLblGap + wLabelH;
+      var wPlaced = [];
+      for (var ws = 0; ws < waveSigs.length; ws++){
+        var wsig = waveSigs[ws];
+        var wsi = wsig.idx - baseIdx;
+        if (wsi < 0 || wsi >= n) continue;
+        var wb = disp[wsi];
+        var wsx = xC(wsi);
+        var wsBuy = wsig.kind === 'buy';
+        var wAnchorP = lineMode ? wb.close : (wsBuy ? wb.low : wb.high);
+        if (wAnchorP === null || wAnchorP === undefined) wAnchorP = wb.close;
+        var wAnchorY = yP(wAnchorP);
+        var wCol = wsBuy ? P.waveBuy : P.waveSell;
+        var wBg = wsBuy ? P.waveBuyBg : P.waveSellBg;
+        ctx.font = '700 ' + wFontPx + 'px ' + P.font;
+        var wTxt = String(wsig.label || wsig.tag || '');
+        var wLblW = Math.max(24, Math.ceil(ctx.measureText(wTxt).width) + 12);
+        /* 그룹(삼각형 + 라벨)의 맨 위 좌표: 매수는 봉 저가(라인은 종가) 아래로, 매도는 봉 고가 위로 */
+        var wTop = wsBuy ? (wAnchorY + wGap) : (wAnchorY - wGap - wGroupH);
+        /* 겹침 방지 — 가로 34px·세로 26px 안에서 겹치면 바깥쪽(매수 아래·매도 위)으로 26px씩 밀어낸다 */
+        for (var wt = 0; wt < 3; wt++){
+          var wClash = false;
+          for (var wp = 0; wp < wPlaced.length; wp++){
+            var wpl = wPlaced[wp];
+            if (Math.abs(wpl.x - wsx) < 34 && Math.abs(wpl.top - wTop) < 26){ wClash = true; break; }
+          }
+          if (!wClash) break;
+          wTop += wsBuy ? 26 : -26;
+        }
+        /* 차트 상하단 밖으로 잘리지 않게 여백 클램프 */
+        var wMinTop = 4, wMaxTop = H - padB - wGroupH - 2;
+        if (wMaxTop < wMinTop) wMaxTop = wMinTop;
+        if (wTop < wMinTop) wTop = wMinTop;
+        if (wTop > wMaxTop) wTop = wMaxTop;
+        wPlaced.push({ x: wsx, top: wTop });
+        var wLblCx = Math.max(padL + wLblW / 2, Math.min(W - padR - wLblW / 2, wsx));
+        var wLblY, wTriTip, wTriBase;
+        if (wsBuy){
+          wTriTip = wTop; wTriBase = wTop + wTriH;
+          wLblY = wTriBase + wLblGap;
+        } else {
+          wLblY = wTop;
+          wTriBase = wTop + wLabelH + wLblGap;
+          wTriTip = wTriBase + wTriH;
+        }
+        ctx.save();
+        /* 삼각형 화살표 — 매수 ▲ 빨강(waveBuy) · 매도 ▼ 파랑(waveSell) */
+        ctx.beginPath();
+        ctx.moveTo(wsx, wTriTip);
+        ctx.lineTo(wsx - wTriW / 2, wTriBase);
+        ctx.lineTo(wsx + wTriW / 2, wTriBase);
+        ctx.closePath();
+        ctx.fillStyle = wCol; ctx.fill();
+        ctx.strokeStyle = P.pillBg; ctx.lineWidth = 1.2; ctx.stroke();
+        /* 작은 둥근 라벨 (2파·3파·매도·반등) */
+        roundRect(ctx, wLblCx - wLblW / 2, wLblY, wLblW, wLabelH, wLabelH / 2);
+        ctx.fillStyle = wBg; ctx.fill();
+        ctx.strokeStyle = wCol; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = wCol; ctx.font = '700 ' + wFontPx + 'px ' + P.font;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(wTxt, wLblCx, wLblY + wLabelH / 2 + 0.5);
+        ctx.restore();
       }
     }
 
