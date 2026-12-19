@@ -811,7 +811,7 @@
      피보나치 되돌림(fib) 또는 확장(fibExt) 중 하나라도 켜져 있으면, 현재 뷰포트 구간의
      고점·저점과 현재가로 파동 위치를 추정해 범례 아래 한 줄 배지로 보여준다. 둘 다 OFF면 숨김. */
   function waveGuideHtml(g){
-    return '<span class="wg-note"><span class="wg-note-long">파동 위치 자동 추정 · </span>참고용</span>' +
+    return '<span class="wg-note"><span class="wg-note-long">자동 파동 추정 · </span>참고용</span>' +
       '<b class="wg-title">' + esc(g.badge) + '</b>' +
       '<span class="wg-msg">' + esc(g.message) + '</span>' +
       (g.refLabel ? '<span class="wg-ref">' + esc(g.refLabel) + '</span>' : '');

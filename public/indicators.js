@@ -412,28 +412,28 @@
         phase = 'wave5'; tone = 'warn';
         badge = '과열·익절 참고(5파 후보)';
         message = '확장 161.8% 이상 도달 · 신규 추격보다 분할 익절 참고';
-        refLabel = '확장 161.8% ' + waveFmt(ext1618) + ' · 현재 ' + waveFmt(price) + ' (' + retracePct + '%)';
+        refLabel = '확장 161.8% ' + waveFmt(ext1618) + ' 도달 · 현재 ' + waveFmt(price);
       } else if (price > high) {
         phase = 'wave3'; tone = 'info';
         badge = '본 상승(3파 후보)';
         message = '직전 고점 돌파 흐름 · 확장 161.8% 목표가 참고';
-        refLabel = '직전 고점 ' + waveFmt(high) + ' 돌파' + (ext1618 !== null ? ' · 확장 161.8% 목표 ' + waveFmt(ext1618) : ' · 확장 목표 없음');
+        refLabel = '직전 고점 ' + waveFmt(high) + ' 돌파' + (ext1618 !== null ? ' · 목표 ' + waveFmt(ext1618) + '(161.8%)' : ' · 확장 목표 없음');
       } else if (retracePct < 38.2 - WAVE_NEAR_PCT) {
         phase = 'shallow'; tone = 'info';
         badge = '얕은 조정(1~2파 초입)';
         message = '38.2% 눌림목 전 구간 · 추격보다 눌림 대기 참고';
-        refLabel = '38.2% 눌림목 ' + waveFmt(ret382) + ' · 고점 ' + waveFmt(high);
+        refLabel = '38.2% ' + waveFmt(ret382) + ' · 고점 ' + waveFmt(high);
       } else if (retracePct <= 61.8 + WAVE_NEAR_PCT) {
         phase = 'wave2'; tone = 'good';
         badge = '눌림목(2파 후보)';
         message = '1파 상승의 38.2~61.8% 되돌림 구간 · 지지 확인 후 분할 관심';
-        refLabel = '지지 ' + waveFmt(ret618) + '(61.8%) · 손절 ' + waveFmt(low) + '(1파 저점 A) · 목표 ' +
-          (ext1618 !== null ? waveFmt(ext1618) + '(확장 161.8%)' : '확장 없음');
+        refLabel = '지지 ' + waveFmt(ret618) + '(61.8%) · 손절 ' + waveFmt(low) + '(A 저점) · 목표 ' +
+          (ext1618 !== null ? waveFmt(ext1618) + '(161.8% 확장)' : '확장 없음');
       } else {
         phase = 'caution'; tone = 'warn';
         badge = '지지 이탈 주의';
         message = '되돌림 61.8% 하회 · 1파 저점 지지 여부 확인 필요';
-        refLabel = '61.8% ' + waveFmt(ret618) + ' 이탈 · 1파 저점 A ' + waveFmt(low) + ' 지지 확인';
+        refLabel = '61.8% 이탈 · 1파 저점 A ' + waveFmt(low) + ' 지지 확인';
       }
     } else {
       retracePct = wavePct((price - low) / range * 100);
@@ -446,12 +446,12 @@
         phase = 'rebound'; tone = 'neutral';
         badge = '하락 중 반등(조정 B파 후보)';
         message = '되돌림 38.2~61.8% 저항 구간 · 추격 매수 주의';
-        refLabel = '저항 ' + waveFmt(ret382) + '(38.2%) ~ ' + waveFmt(ret618) + '(61.8%) · 저점 B ' + waveFmt(low);
+        refLabel = '저항 ' + waveFmt(ret382) + '(38.2%) ~ ' + waveFmt(ret618) + '(61.8%) · 저점 ' + waveFmt(low);
       } else {
         phase = 'down_wait'; tone = 'neutral';
         badge = '하락 조정 관찰';
         message = '되돌림 저항·저점 지지 확인 전 관망 참고';
-        refLabel = '저항 ' + waveFmt(ret382) + '~' + waveFmt(ret618) + ' · 저점 B ' + waveFmt(low);
+        refLabel = '저항 ' + waveFmt(ret382) + '~' + waveFmt(ret618) + ' · 저점 ' + waveFmt(low);
       }
     }
 
