@@ -76,6 +76,7 @@
         <button type="button" class="ichip" data-ind="boll" aria-pressed="false" title="볼린저밴드 20일 ±2σ"><i class="idot" aria-hidden="true"></i>볼린저밴드</button>
         <button type="button" class="ichip" data-ind="vp" aria-pressed="false" title="가격대별 거래량 프로파일 12구간"><i class="idot" aria-hidden="true"></i>매물대</button>
         <button type="button" class="ichip" data-ind="fib" aria-pressed="false" title="자동 피보나치 되돌림 0 · 23.6 · 38.2 · 50 · 61.8 · 78.6 · 100% (보이는 구간의 고점·저점 기준)"><i class="idot" aria-hidden="true"></i>피보나치</button>
+        <button type="button" class="ichip" data-ind="fibExt" aria-pressed="false" title="자동 피보나치 확장 100 · 127.2 · 161.8 · 200 · 261.8% (보이는 구간의 A→B→C 파동 기준)"><i class="idot" aria-hidden="true"></i>피보나치 확장</button>
       </div>
       <div class="chartlegend" id="chartLegend"></div>
       <div class="chartwrap" id="chartWrap">
@@ -158,6 +159,7 @@
       <button type="button" class="ichip" data-ind="boll" aria-pressed="false" title="볼린저밴드 20일 ±2σ"><i class="idot" aria-hidden="true"></i>볼린저밴드</button>
       <button type="button" class="ichip" data-ind="vp" aria-pressed="false" title="가격대별 거래량 프로파일 12구간"><i class="idot" aria-hidden="true"></i>매물대</button>
       <button type="button" class="ichip" data-ind="fib" aria-pressed="false" title="자동 피보나치 되돌림 0 · 23.6 · 38.2 · 50 · 61.8 · 78.6 · 100% (보이는 구간의 고점·저점 기준)"><i class="idot" aria-hidden="true"></i>피보나치</button>
+      <button type="button" class="ichip" data-ind="fibExt" aria-pressed="false" title="자동 피보나치 확장 100 · 127.2 · 161.8 · 200 · 261.8% (보이는 구간의 A→B→C 파동 기준)"><i class="idot" aria-hidden="true"></i>피보나치 확장</button>
     </div>
   </div>
   <div class="chartlegend" id="focusChartLegend"></div>
@@ -181,9 +183,9 @@
 
   /* ─────────── 차트 지표 토글 상태 (localStorage fp_chart_indicators) ─────────── */
   var IND_KEY = 'fp_chart_indicators';
-  var IND_DEFAULT = { sma:true, ichimoku:false, boll:false, vp:false, fib:false };
+  var IND_DEFAULT = { sma:true, ichimoku:false, boll:false, vp:false, fib:false, fibExt:false };
   function readIndicators(){
-    var out = { sma:IND_DEFAULT.sma, ichimoku:IND_DEFAULT.ichimoku, boll:IND_DEFAULT.boll, vp:IND_DEFAULT.vp, fib:IND_DEFAULT.fib };
+    var out = { sma:IND_DEFAULT.sma, ichimoku:IND_DEFAULT.ichimoku, boll:IND_DEFAULT.boll, vp:IND_DEFAULT.vp, fib:IND_DEFAULT.fib, fibExt:IND_DEFAULT.fibExt };
     try {
       var raw = window.localStorage.getItem(IND_KEY);
       if (raw){
@@ -789,12 +791,16 @@
   function refreshRangeLegend(){
     var txt = rangeLabelText();
     Array.prototype.forEach.call(document.querySelectorAll('#chartLegend [data-range-label], #focusChartLegend [data-range-label]'), function(el){ el.textContent = txt; });
-    // 스크롤·줌으로 뷰포트가 바뀌면 피보나치 추세 방향 범례도 현재 구간 기준으로 갱신
+    // 스크롤·줌으로 뷰포트가 바뀌면 피보나치 되돌림·확장 범례도 현재 구간 기준으로 갱신
     var all = chartAll(), bars = displayBars();
     if (all.length && bars.length && IND){
-      var fb = IND.fibonacciRetracement(all, viewStart(), viewStart() + bars.length - 1);
+      var vStart = viewStart(), vEnd = vStart + bars.length - 1;
+      var fb = IND.fibonacciRetracement(all, vStart, vEnd);
       var ftxt = fb ? (fb.trend === 'up' ? '상승 되돌림' : '하락 되돌림') : '구간 없음';
       Array.prototype.forEach.call(document.querySelectorAll('#chartLegend [data-fib-dir], #focusChartLegend [data-fib-dir]'), function(el){ el.textContent = ftxt; });
+      var fx = IND.fibonacciExtension ? IND.fibonacciExtension(all, vStart, vEnd) : null;
+      var fxtxt = fx ? (fx.trend === 'up' ? '상승 확장' : '하락 확장') : '구간 없음';
+      Array.prototype.forEach.call(document.querySelectorAll('#chartLegend [data-fibext-dir], #focusChartLegend [data-fibext-dir]'), function(el){ el.textContent = fxtxt; });
     }
   }
   function afterViewChange(){
@@ -853,6 +859,12 @@
       var fibLg = (IND && all.length && bars.length) ? IND.fibonacciRetracement(all, viewStart(), viewStart() + bars.length - 1) : null;
       var fibDir = fibLg ? (fibLg.trend === 'up' ? '상승 되돌림' : '하락 되돌림') : '구간 없음';
       lg.push('<span class="lg"><span class="ln dash" style="border-color:' + P.fibGold + '"></span>피보나치 <span data-fib-dir>' + fibDir + '</span></span>');
+    }
+    if (ind.fibExt){
+      var fxLg = (IND && all.length && bars.length && IND.fibonacciExtension) ? IND.fibonacciExtension(all, viewStart(), viewStart() + bars.length - 1) : null;
+      var fxDir = fxLg ? (fxLg.trend === 'up' ? '상승 확장' : '하락 확장') : '구간 없음';
+      lg.push('<span class="lg"><span class="ln dash" style="border-color:' + P.fibExtAccent + '"></span>피보나치 확장 <span data-fibext-dir>' + fxDir + '</span></span>');
+      lg.push('<span class="lg mut lgwrap" data-fibext-off hidden></span>');   // 범위 밖 레벨 목록은 drawChart가 실제 스케일 기준으로 채운다
     }
     currentFairLines().forEach(function(f){
       lg.push('<span class="lg" style="color:' + f.color + '"><span class="ln dash" style="border-color:' + f.color + '"></span>' + esc(f.label) + ' 적정가 ' + fmt(f.value) + '</span>');
@@ -959,7 +971,10 @@
       vpBar:'rgba(10,132,255,0.22)', vpBarHi:'rgba(10,132,255,0.40)',
       /* 피보나치 되돌림 (다크) — 0.618 황금비만 골드 강조, 나머지는 은은한 회색 */
       fibLine:'rgba(235,235,245,0.34)', fibGold:'#FFD60A', fibFill:'rgba(142,142,147,0.07)', fibGoldFill:'rgba(255,214,10,0.075)',
-      fibDiag:'rgba(235,235,245,0.30)', fibText:'rgba(235,235,245,0.86)', fibLabelBg:'rgba(28,28,30,0.72)'
+      fibDiag:'rgba(235,235,245,0.30)', fibText:'rgba(235,235,245,0.86)', fibLabelBg:'rgba(28,28,30,0.72)',
+      /* 피보나치 확장 (다크) — 161.8% 황금 확장만 티얼 강조, 나머지는 옅은 티얼 라인 */
+      fibExtLine:'rgba(100,210,255,0.30)', fibExtAccent:'#64D2FF', fibExtDiag:'rgba(100,210,255,0.45)',
+      fibExtText:'rgba(214,240,255,0.90)', fibExtLabelBg:'rgba(12,34,52,0.78)'
     };
     return {
       font:'-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif',
@@ -980,7 +995,10 @@
       vpBar:'rgba(0,122,255,0.12)', vpBarHi:'rgba(0,122,255,0.24)',
       /* 피보나치 되돌림 (라이트) — 0.618 황금비만 골드 강조, 나머지는 은은한 회색 */
       fibLine:'rgba(60,60,67,0.32)', fibGold:'#B25000', fibFill:'rgba(60,60,67,0.045)', fibGoldFill:'rgba(178,80,0,0.055)',
-      fibDiag:'rgba(60,60,67,0.28)', fibText:'rgba(29,29,31,0.84)', fibLabelBg:'rgba(255,255,255,0.78)'
+      fibDiag:'rgba(60,60,67,0.28)', fibText:'rgba(29,29,31,0.84)', fibLabelBg:'rgba(255,255,255,0.78)',
+      /* 피보나치 확장 (라이트) — 161.8% 황금 확장만 딥 티얼 강조, 나머지는 옅은 티얼 라인 */
+      fibExtLine:'rgba(0,113,164,0.28)', fibExtAccent:'#0071A4', fibExtDiag:'rgba(0,113,164,0.42)',
+      fibExtText:'rgba(8,52,78,0.88)', fibExtLabelBg:'rgba(232,246,255,0.82)'
     };
   }
   function fairColor(key, pal){
@@ -1040,17 +1058,21 @@
     var closes = all.map(function(b){ return b.close; });
     var s20 = sma(closes, 20), s60 = sma(closes, 60);
     var ind = S.ind || IND_DEFAULT;
-    var smaOn = !!ind.sma, ichiOn = !!ind.ichimoku, bollOn = !!ind.boll, vpOn = !!ind.vp, fibOn = !!ind.fib;
+    var smaOn = !!ind.sma, ichiOn = !!ind.ichimoku, bollOn = !!ind.boll, vpOn = !!ind.vp, fibOn = !!ind.fib, fibExtOn = !!ind.fibExt;
     var ichi = (ichiOn && IND) ? IND.ichimoku(all) : null;
     var boll = (bollOn && IND) ? IND.bollinger(closes, 20, 2) : null;
     /* 피보나치: 지금 보이는 뷰포트(스크롤·줌 구간)의 고점~저점으로 매번 다시 계산한다 */
     var fib = (fibOn && IND) ? IND.fibonacciRetracement(all, baseIdx, viewStop - 1) : null;
     if (!fib) fibOn = false;
+    /* 피보나치 확장: 같은 뷰포트 구간의 A→B→C 3점 파동으로 매번 다시 계산한다 (되돌림과 독립 ON/OFF) */
+    var fibExt = (fibExtOn && IND && IND.fibonacciExtension) ? IND.fibonacciExtension(all, baseIdx, viewStop - 1) : null;
+    if (!fibExt) fibExtOn = false;
 
     var lo = Infinity, hi = -Infinity;
     for (var i = 0; i < n; i++){
       lo = Math.min(lo, disp[i].low); hi = Math.max(hi, disp[i].high);
     }
+    var barLo = lo, barHi = hi;   // 봉 가격만의 범위 — 피보나치 확장 스케일 확장 폭의 기준
     function extendLoHi(v){ if (v === null || v === undefined || !isFinite(v)) return; if (v < lo) lo = v; if (v > hi) hi = v; }
     if (smaOn){
       for (var k = baseIdx; k < viewStop; k++){
@@ -1079,6 +1101,33 @@
       else offRange.push(f);
     });
     var hiClass = hi; // 패딩 전 뷰포트 상단 — 범위 밖 적정가의 위/아래 분류 기준
+    /* 피보나치 확장 레벨은 A→B 파동의 연장이라 현재 봉 가격 범위 밖에 놓인다.
+       y축을 무리하게 찌그러뜨리지 않도록, 161.8% 황금 확장이 봉 가격 범위의 0.9배 안에 들어오면 그만큼(최대 1.9배)만
+       넓춰 황금 확장과 그 안쪽 레벨을 수평선으로 그리고, 황금 확장이 그보다 멀면 0.35배까지만 넓힌다.
+       스케일에 들어오지 못한 레벨(fibExtOut)은 상단 전용 여백 배지와 범례로 안내한다. */
+    var fibExtOut = [];
+    if (fibExt && fibExt.levels){
+      var barSpan = Math.max(barHi - barLo, 1e-9);
+      var extKeyLv = null;
+      fibExt.levels.forEach(function(lv){ if (!extKeyLv && Math.abs(lv.ratio - 1.618) < 1e-9) extKeyLv = lv; });
+      var extStretch = 0.35;
+      if (extKeyLv){
+        var extKeyDist = extKeyLv.price > barHi ? extKeyLv.price - barHi : (extKeyLv.price < barLo ? barLo - extKeyLv.price : 0);
+        if (extKeyDist <= barSpan * 0.9) extStretch = 0.9;
+      }
+      var extCapHi = Math.max(hi, barHi + barSpan * extStretch), extCapLo = Math.min(lo, barLo - barSpan * extStretch);
+      fibExt.levels.forEach(function(lv){
+        if (lv.price >= lo && lv.price <= hi) return; // 이미 스케일 안에 들어옴
+        if (lv.price > hi){
+          if (lv.price <= extCapHi) hi = Math.max(hi, lv.price); else fibExtOut.push(lv);
+        } else if (lv.price < lo){
+          if (lv.price >= extCapLo) lo = Math.min(lo, lv.price); else fibExtOut.push(lv);
+        }
+      });
+    }
+    /* 범례의 '범위 밖' 목록도 차트에서 실제로 잘린 레벨(fibExtOut)과 같은 기준으로 갱신 */
+    var fibExtOffTxt = fibExtOut.length ? '범위 밖 ' + fibExtOut.map(function(l){ return l.label + ' ' + fmt(Math.round(l.price)); }).join(' · ') : '';
+    Array.prototype.forEach.call(document.querySelectorAll('#chartLegend [data-fibext-off], #focusChartLegend [data-fibext-off]'), function(el){ el.textContent = fibExtOffTxt; el.hidden = !fibExtOffTxt; });
     var pad = (hi - lo) * 0.05;
     lo -= pad; hi += pad;
     var range = hi - lo;
@@ -1089,7 +1138,8 @@
     var badgeGap = isFocus ? 22 : 20;
     var basePadT = isFocus ? 20 : 16, baseGap = isFocus ? 12 : 10;
     var padL = isFocus ? 10 : 8, padR = isFocus ? 112 : 100, padB = isFocus ? 28 : 24;
-    var padT = basePadT + aboveN * badgeGap;
+    var extBadgeRow = fibExtOut.length ? 1 : 0;   // 범위 밖 확장 레벨 배지가 차지하는 상단 여백 한 줄
+    var padT = basePadT + (aboveN + extBadgeRow) * badgeGap;
     var plotW = W - padL - padR;
     var totalH = H - padT - padB;
     var volH = Math.max(isFocus ? 30 : 24, Math.floor(totalH * 0.14));
@@ -1197,6 +1247,50 @@
       ctx.restore();
     }
 
+    /* ── 자동 피보나치 확장 배경 — A→B→C 연결선·마커와 5개 확장 레벨 수평선을 캔들·라인 뒤에 깐다 ── */
+    var fibExtLevels = (fibExt && fibExt.levels) ? fibExt.levels : null;
+    if (fibExtLevels){
+      var extX0 = padL, extX1 = W - padR;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(extX0, priceTop, extX1 - extX0, priceH); ctx.clip();
+      /* 확장 레벨 수평선 — 161.8% 황금 확장만 티얼 실선 강조, 나머지는 얇은 점선 */
+      for (var xl = 0; xl < fibExtLevels.length; xl++){
+        var xLv = fibExtLevels[xl];
+        if (fibExtOut.indexOf(xLv) >= 0) continue;   // 범위 밖 레벨은 상단 배지·범례로 안내
+        var xIsKey = Math.abs(xLv.ratio - 1.618) < 1e-9;
+        var xLy = Math.round(yP(xLv.price)) + 0.5;
+        ctx.strokeStyle = xIsKey ? P.fibExtAccent : P.fibExtLine;
+        ctx.lineWidth = xIsKey ? 1.6 : 1;
+        ctx.globalAlpha = xIsKey ? 0.95 : 0.85;
+        ctx.setLineDash(xIsKey ? [] : [2, 3]);
+        ctx.beginPath(); ctx.moveTo(extX0, xLy); ctx.lineTo(extX1, xLy); ctx.stroke();
+      }
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      /* A → B → C 3점 파동 연결선 (얇은 점선) */
+      var extAx = xC(fibExt.a.idx - baseIdx), extAy = yP(fibExt.a.price);
+      var extBx = xC(fibExt.b.idx - baseIdx), extBy = yP(fibExt.b.price);
+      var extCx = xC(fibExt.c.idx - baseIdx), extCy = yP(fibExt.c.price);
+      ctx.strokeStyle = P.fibExtDiag; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]); ctx.globalAlpha = 0.9;
+      ctx.beginPath(); ctx.moveTo(extAx, extAy); ctx.lineTo(extBx, extBy); ctx.lineTo(extCx, extCy); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      /* A·B·C 작은 원 마커 + 글자 (상승: A·C 아래 / B 위, 하락: A·C 위 / B 아래) */
+      var extPts = [[extAx, extAy, 'A', -8], [extBx, extBy, 'B', 0], [extCx, extCy, 'C', 8]];
+      ctx.font = '700 ' + (isFocus ? 10 : 9) + 'px ' + P.font;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (var xp2 = 0; xp2 < extPts.length; xp2++){
+        var epx = extPts[xp2][0], epy = extPts[xp2][1], epn = extPts[xp2][2];
+        var epPeak = (epn === 'B') ? (fibExt.trend === 'up') : (fibExt.trend === 'down');
+        ctx.beginPath(); ctx.arc(epx, epy, isFocus ? 3.4 : 3, 0, Math.PI * 2);
+        ctx.fillStyle = P.fibExtAccent; ctx.fill();
+        ctx.strokeStyle = P.fibExtLabelBg; ctx.lineWidth = 1.5; ctx.stroke();
+        var epLx = Math.max(extX0 + 6, Math.min(extX1 - 6, epx + extPts[xp2][3]));
+        var epLy = Math.max(priceTop + 6, Math.min(priceBot - 6, epy + (epPeak ? -10 : 10)));
+        ctx.fillStyle = P.fibExtAccent;
+        ctx.fillText(epn, epLx, epLy);
+      }
+      ctx.restore();
+    }
+
     /* ── pill 라벨 헬퍼 ── */
     function drawPill(text, x, y, o){
       o = o || {};
@@ -1256,6 +1350,30 @@
       var txt = (above ? '▲ ' : '▼ ') + f.label + ' 적정가 ' + fmt(Math.round(f.value)) + (pct === null ? '' : ' (' + fmtSigned(pct, 0, '%') + ')') + (above ? ' · 위로 벗어남' : ' · 아래로 벗어남');
       drawPill(txt, padL + 2, ty, { bg: P.pillBg2, stroke: fairColor(f.key, P), fg: fairColor(f.key, P), maxW: plotW - 6, h: isFocus ? 20 : 18 });
     });
+
+    /* 범위 밖 피보나치 확장 레벨 — 플롯 위 전용 여백 줄에 ▲/▼ 방향과 161.8% 황금 확장 우선으로 요약 배지 표시 */
+    if (fibExtOut.length){
+      var extAbove = fibExt.trend === 'up';
+      var extKey = null;
+      fibExtOut.forEach(function(lv){ if (!extKey && Math.abs(lv.ratio - 1.618) < 1e-9) extKey = lv; });
+      var extParts = [];
+      if (extKey) extParts.push(extKey.label + ' ' + fmt(Math.round(extKey.price)));
+      fibExtOut.forEach(function(lv){ if (lv !== extKey && extParts.length < 2) extParts.push(lv.label + ' ' + fmt(Math.round(lv.price))); });
+      var extRemain = fibExtOut.length - extParts.length;
+      var extArrow = extAbove ? '▲ ' : '▼ ';
+      var extCands = [
+        extArrow + '피보나치 확장 ' + extParts.join(' · ') + (extRemain > 0 ? ' 외 ' + extRemain + '개' : '') + (extAbove ? ' · 범위 위' : ' · 범위 아래'),
+        extArrow + '확장 ' + extParts.join(' · ') + (extRemain > 0 ? ' 외 ' + extRemain + '개' : ''),
+        extArrow + '확장 ' + (extKey ? extKey.label + ' ' + fmt(Math.round(extKey.price)) : fibExtOut.length + '개')
+      ];
+      var extFont = (isFocus ? '600 10.5px ' : '600 10px ') + P.font;
+      var extTxt = extCands[extCands.length - 1];
+      for (var ec = 0; ec < extCands.length; ec++){
+        ctx.font = extFont;
+        if (ctx.measureText(extCands[ec]).width + 14 <= plotW - 6){ extTxt = extCands[ec]; break; }
+      }
+      drawPill(extTxt, padL + 2, basePadT + badgeGap / 2 + aboveN * badgeGap, { bg: P.fibExtLabelBg, stroke: P.fibExtAccent, fg: P.fibExtAccent, maxW: plotW - 6, h: isFocus ? 20 : 18 });
+    }
 
     /* ── 일목균형표 구름대 — 가격 라인·캔들 뒤에 깔고, 선행스팬을 26봉 뒤로 민 값으로 채운다 ── */
     if (ichi){
@@ -1498,6 +1616,46 @@
         ctx.fillStyle = fpl.gold ? P.fibGold : P.fibText;
         ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
         ctx.fillText(fpl.txt, fibLabelX + 5, fpl.y + 0.5);
+      }
+    }
+
+    /* ── 피보나치 확장 레벨 라벨 — 우측 현재가·적정가 필 왼쪽(플롯 안쪽 우측)에 작고 깔끔하게 배치 ── */
+    if (fibExtLevels){
+      var fxFontPx = isFocus ? 10.5 : 9.5;
+      var fxLabelH = isFocus ? 16 : 14;
+      var fxPlaced = [];
+      for (var xn = 0; xn < fibExtLevels.length; xn++){
+        var xnLv = fibExtLevels[xn];
+        if (fibExtOut.indexOf(xnLv) >= 0) continue;   // 범위 밖 레벨은 상단 배지·범례로 안내
+        var xnKey = Math.abs(xnLv.ratio - 1.618) < 1e-9;
+        var xnTxt = xnLv.label + ' ' + fmt(Math.round(xnLv.price));
+        ctx.font = (xnKey ? '700 ' : '600 ') + fxFontPx + 'px ' + P.font;
+        var xnTw = ctx.measureText(xnTxt).width;
+        var xnY = Math.max(priceTop + fxLabelH / 2, Math.min(priceBot - fxLabelH / 2, yP(xnLv.price)));
+        fxPlaced.push({ txt: xnTxt, y: xnY, w: xnTw, key: xnKey });
+      }
+      fxPlaced.sort(function(a, b){ return a.y - b.y; });
+      for (var xf = 1; xf < fxPlaced.length; xf++){
+        if (fxPlaced[xf].y < fxPlaced[xf - 1].y + fxLabelH + 1) fxPlaced[xf].y = fxPlaced[xf - 1].y + fxLabelH + 1;
+      }
+      if (fxPlaced.length && fxPlaced[fxPlaced.length - 1].y > priceBot - fxLabelH / 2){
+        var fxOver = fxPlaced[fxPlaced.length - 1].y - (priceBot - fxLabelH / 2);
+        for (var xq = fxPlaced.length - 1; xq >= 0; xq--){
+          fxPlaced[xq].y -= fxOver;
+          if (xq < fxPlaced.length - 1 && fxPlaced[xq].y > fxPlaced[xq + 1].y - fxLabelH - 1) fxPlaced[xq].y = fxPlaced[xq + 1].y - fxLabelH - 1;
+        }
+      }
+      var fxRight = W - padR - 4;
+      for (var xr = 0; xr < fxPlaced.length; xr++){
+        var xpl = fxPlaced[xr];
+        var xpw = Math.ceil(xpl.w) + 10;
+        var xpx = fxRight - xpw;
+        roundRect(ctx, xpx, xpl.y - fxLabelH / 2, xpw, fxLabelH, fxLabelH / 2);
+        ctx.fillStyle = P.fibExtLabelBg; ctx.fill();
+        ctx.font = (xpl.key ? '700 ' : '600 ') + fxFontPx + 'px ' + P.font;
+        ctx.fillStyle = xpl.key ? P.fibExtAccent : P.fibExtText;
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(xpl.txt, xpx + 5, xpl.y + 0.5);
       }
     }
 

@@ -154,13 +154,16 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   // 차트: 직접 렌더링, 외부 차트 라이브러리 없음
   check('차트 지표 칩 UI(이평선·일목균형표·볼린저밴드·매물대·피보나치) + localStorage fp_chart_indicators', termSrc.includes('id="chartIndicatorChips"') && ['sma', 'ichimoku', 'boll', 'vp', 'fib'].every(k => termSrc.includes('data-ind="' + k + '"')) && ['이평선', '일목균형표', '볼린저밴드', '매물대', '피보나치'].every(t => termSrc.includes('>' + t + '<')) && termSrc.includes("IND_KEY = 'fp_chart_indicators'") && termSrc.includes('localStorage.setItem(IND_KEY') && termSrc.includes('localStorage.getItem(IND_KEY'));
   check('피보나치 칩 — 기본 차트·집중 차트 뷰 양쪽에 추가', (termSrc.match(/data-ind="fib"/g) || []).length === 2 && (termSrc.match(/>피보나치<\/button>/g) || []).length === 2 && termSrc.includes('id="focusIndicatorChips"'));
-  check('지표 기본값 — 이평선 ON · 일목균형표/볼린저밴드/매물대/피보나치 OFF', /IND_DEFAULT = \{ sma:true, ichimoku:false, boll:false, vp:false, fib:false \}/.test(termSrc) && /var out = \{ sma:IND_DEFAULT\.sma, ichimoku:IND_DEFAULT\.ichimoku, boll:IND_DEFAULT\.boll, vp:IND_DEFAULT\.vp, fib:IND_DEFAULT\.fib \}/.test(termSrc));
+  check('지표 기본값 — 이평선 ON · 일목균형표/볼린저밴드/매물대/피보나치/피보나치 확장 OFF', /IND_DEFAULT = \{ sma:true, ichimoku:false, boll:false, vp:false, fib:false, fibExt:false \}/.test(termSrc) && /var out = \{ sma:IND_DEFAULT\.sma, ichimoku:IND_DEFAULT\.ichimoku, boll:IND_DEFAULT\.boll, vp:IND_DEFAULT\.vp, fib:IND_DEFAULT\.fib, fibExt:IND_DEFAULT\.fibExt \}/.test(termSrc));
   check('지표 계산 모듈 indicators.js 로드 · FairPriceIndicators 사용', termSrc.includes('<script src="indicators.js"></script>') && termSrc.includes('window.FairPriceIndicators') && fs.existsSync(path.join(__dirname, 'public', 'indicators.js')));
   check('지표 계산/렌더 코드(일목 전환·기준·선행스팬·후행·구름, 볼린저 20 ±2σ, 매물대 12구간)', termSrc.includes('IND.ichimoku(all)') && termSrc.includes('IND.bollinger(closes, 20, 2)') && termSrc.includes('IND.volumeProfile(vpBars, lo, hi, VP_N)') && termSrc.includes('VP_N = 12') && termSrc.includes('ichi.tenkan') && termSrc.includes('ichi.kijun') && termSrc.includes('ichi.chikou') && termSrc.includes('ichi.cloudA') && termSrc.includes('cloudUpFill') && termSrc.includes('cloudDownFill'));
   check('지표 토글 클릭 → 상태 저장·칩 동기화·차트 재렌더', termSrc.includes("closest('#chartIndicatorChips button[data-ind]')") && termSrc.includes('saveIndicators(); syncIndicatorChips(); renderChartPanel();'));
   check('지표 색상 라이트/다크 팔레트 분기(일목·볼린저·매물대·피보나치)', (termSrc.match(/tenkan:'#/g) || []).length === 2 && (termSrc.match(/cloudUpFill:'/g) || []).length === 2 && (termSrc.match(/cloudDownFill:'/g) || []).length === 2 && (termSrc.match(/bollLine:'#/g) || []).length === 2 && (termSrc.match(/vpBar:'/g) || []).length === 2 && (termSrc.match(/fibGold:'#/g) || []).length === 2 && (termSrc.match(/fibLine:'rgba/g) || []).length === 2 && (termSrc.match(/fibFill:'rgba/g) || []).length === 2 && (termSrc.match(/fibGoldFill:'rgba/g) || []).length === 2 && (termSrc.match(/fibLabelBg:'rgba/g) || []).length === 2);
   check('피보나치 렌더 — 뷰포트(baseIdx..viewStop-1) 기준 재계산 · 배경 채움·레벨선·0.618 골드 강조·추세 대각선·좌측 라벨', termSrc.includes('IND.fibonacciRetracement(all, baseIdx, viewStop - 1)') && termSrc.includes('fibOn = !!ind.fib') && termSrc.includes('fibLevels[fg].ratio') && termSrc.includes('P.fibGoldFill') && termSrc.includes('P.fibFill') && termSrc.includes('P.fibGold') && termSrc.includes('P.fibLine') && termSrc.includes('P.fibDiag') && termSrc.includes('fib.lowIdx - baseIdx') && termSrc.includes('fib.highIdx - baseIdx') && termSrc.includes("fnLv.label + ' (' + fmt(Math.round(fnLv.price)) + ')'") && termSrc.includes('P.fibLabelBg') && termSrc.includes("Math.abs(fLv.ratio - 0.618) < 1e-9") && termSrc.includes('data-fib-dir') && termSrc.includes("querySelectorAll('#chartLegend [data-fib-dir], #focusChartLegend [data-fib-dir]')"));
   check('피보나치 — 집중 차트 뷰·라인/캔들 모드 공용 drawChart + 범례 + 테마 전환 재렌더', termSrc.includes('function drawChart(target)') && termSrc.includes('if (ind.fib){') && termSrc.includes('피보나치 ') && termSrc.includes("addEventListener('fp-theme-change'") && termCss.includes('.ichip[data-ind="fib"].on .idot') && termCss.includes('html[data-theme="dark"] .ichip[data-ind="fib"].on .idot'));
+  check('피보나치 확장 칩 — 기본·집중 차트 양쪽 · 되돌림과 독립 토글 · localStorage 저장', (termSrc.match(/data-ind="fibExt"/g) || []).length === 2 && (termSrc.match(/>피보나치 확장<\/button>/g) || []).length === 2 && termSrc.includes('fibExt:IND_DEFAULT.fibExt') && termCss.includes('.ichip[data-ind="fibExt"].on .idot') && termCss.includes('html[data-theme="dark"] .ichip[data-ind="fibExt"].on .idot'));
+  check('피보나치 확장 렌더 — 뷰포트(baseIdx..viewStop-1) 기준 재계산 · A→B→C 마커·연결선 · 5레벨선 · 161.8% 티얼 강조 · 우측 안쪽 라벨 · 범위 밖 배지·범례', termSrc.includes('IND.fibonacciExtension(all, baseIdx, viewStop - 1)') && termSrc.includes('fibExtOn = !!ind.fibExt') && termSrc.includes('fibExtOut') && termSrc.includes('Math.abs(xLv.ratio - 1.618) < 1e-9') && termSrc.includes('P.fibExtAccent') && termSrc.includes('P.fibExtLine') && termSrc.includes('P.fibExtDiag') && termSrc.includes('P.fibExtLabelBg') && termSrc.includes('P.fibExtText') && termSrc.includes("extPts = [[extAx, extAy, 'A', -8], [extBx, extBy, 'B', 0], [extCx, extCy, 'C', 8]]") && termSrc.includes('var fxRight = W - padR - 4') && termSrc.includes('data-fibext-dir') && termSrc.includes('data-fibext-off') && termSrc.includes('fibExtOffTxt') && termSrc.includes('extBadgeRow') && termSrc.includes('extCapHi'));
+  check('피보나치 확장 팔레트 라이트/다크 분기 · 범례 방향 스크롤·줌 갱신 · 범위 밖 목록 차트 스케일 기준 · 집중 뷰 공용 drawChart', (termSrc.match(/fibExtAccent:'#/g) || []).length === 2 && (termSrc.match(/fibExtLine:'rgba/g) || []).length === 2 && (termSrc.match(/fibExtLabelBg:'rgba/g) || []).length === 2 && termSrc.includes('if (ind.fibExt){') && termSrc.includes("querySelectorAll('#chartLegend [data-fibext-dir], #focusChartLegend [data-fibext-dir]')") && termSrc.includes("querySelectorAll('#chartLegend [data-fibext-off], #focusChartLegend [data-fibext-off]')") && termSrc.includes("fibExtOut.map(function(l){ return l.label + ' ' + fmt(Math.round(l.price)); })"));
   check('x축 날짜 라벨 겹침 방지 — 글자 폭 측정 + 최소 간격(MIN_GAP) 검사 후 건너뛰기', termSrc.includes('var MIN_GAP = 8') && termSrc.includes('function fits(x0, x1)') && termSrc.includes('if (!fits(x0, x1)) return false') && termSrc.includes('ctx.measureText(text).width'));
   check('HTML5 Canvas 직접 렌더링', termSrc.includes('<canvas id="chartCanvas"') && termSrc.includes("getContext('2d')"));
   check('외부 차트 라이브러리 미사용', !/lightweight-charts|chart\.js|Chart\.js|d3\.min|highcharts|echarts|plotly/i.test(termSrc));
@@ -336,6 +339,57 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
       const mono = fibAll.trend === 'down' ? prices.every((p, i) => i === 0 || p >= prices[i - 1] - 1e-9) : prices.every((p, i) => i === 0 || p <= prices[i - 1] + 1e-9);
       return fibAll.high === allHi && fibAll.low === allLo && prices.every(p => p >= allLo && p <= allHi) && mono;
     })(), fibAll && fibAll.levels.map(l => l.price));
+
+    // 자동 피보나치 확장 (트레이딩뷰 추세 기반 A→B→C 파동)
+    check('피보나치 확장 — 모듈 export', typeof IND.fibonacciExtension === 'function');
+    const extRatios = [1.0, 1.272, 1.618, 2.0, 2.618];
+    const extLabels = ['100%', '127.2%', '161.8%', '200%', '261.8%'];
+    const extUpBars = [
+      { open: 105, high: 110, low: 100, close: 108 },   // A: 저점 100 (idx 0)
+      { open: 108, high: 160, low: 105, close: 150 },   // B: 고점 160 (idx 1)
+      { open: 150, high: 148, low: 130, close: 132 },   // C: 되돌림 저점 130 (idx 2)
+      { open: 140, high: 146, low: 136, close: 144 },
+    ];
+    const extUp = IND.fibonacciExtension(extUpBars, 0, extUpBars.length - 1);
+    check('피보나치 확장 — 상승 파동(저점 A → 고점 B → 이후 최저 저점 C) · trend:up · a/b/c · wave', extUp && extUp.trend === 'up' && extUp.a.idx === 0 && extUp.a.price === 100 && extUp.b.idx === 1 && extUp.b.price === 160 && extUp.c.idx === 2 && extUp.c.price === 130 && extUp.wave === 60, extUp);
+    check('피보나치 확장 — 5개 표준 레벨(1.0/1.272/1.618/2.0/2.618) ratio·label', extUp && extUp.levels.length === 5 && extUp.levels.every((l, i) => near(l.ratio, extRatios[i], 1e-9) && l.label === extLabels[i]), extUp && extUp.levels.map(l => l.label));
+    check('피보나치 확장 — 상승 목표가 = C + wave×r', extUp && extUp.levels.every(l => near(l.price, 130 + 60 * l.ratio, 1e-9)) && near(extUp.levels[2].price, 227.08) && near(extUp.levels[4].price, 287.08), extUp && extUp.levels.map(l => l.price));
+    const extDownBars = [
+      { open: 190, high: 210, low: 180, close: 185 },   // A: 고점 210 (idx 0)
+      { open: 130, high: 135, low: 120, close: 125 },   // B: 저점 120 (idx 1)
+      { open: 125, high: 160, low: 125, close: 155 },   // C: 반등 고점 160 (idx 2)
+      { open: 155, high: 150, low: 128, close: 130 },
+    ];
+    const extDown = IND.fibonacciExtension(extDownBars, 0, extDownBars.length - 1);
+    check('피보나치 확장 — 하락 파동(고점 A → 저점 B → 이후 최고 고점 C) · trend:down · a/b/c · wave', extDown && extDown.trend === 'down' && extDown.a.idx === 0 && extDown.a.price === 210 && extDown.b.idx === 1 && extDown.b.price === 120 && extDown.c.idx === 2 && extDown.c.price === 160 && extDown.wave === 90, extDown);
+    check('피보나치 확장 — 하락 목표가 = C − wave×r (5레벨)', extDown && extDown.levels.length === 5 && extDown.levels.every(l => near(l.price, 160 - 90 * l.ratio, 1e-9)) && near(extDown.levels[0].price, 70) && near(extDown.levels[2].price, 160 - 90 * 1.618), extDown && extDown.levels.map(l => l.price));
+    // B가 구간 끝(마지막 봉)이라 이후 C가 없으면 → 끝 봉 이전의 최근 스윙을 B로 다시 잡고 C를 찾는다
+    const extEndBars = [
+      { open: 105, high: 112, low: 100, close: 108 },   // A: 저점 100 (idx 0)
+      { open: 110, high: 140, low: 108, close: 138 },   // 최근 스윙 고점 140 (idx 1) → B
+      { open: 138, high: 165, low: 130, close: 160 },   // 마지막 봉이 구간 최고 165 → 이후 봉 없음, 저가 130이 C
+    ];
+    const extEnd = IND.fibonacciExtension(extEndBars, 0, extEndBars.length - 1);
+    check('피보나치 확장 — B가 구간 끝이면 B 이전 최근 스윙을 B로 재선정해 C 탐색', extEnd && extEnd.trend === 'up' && extEnd.a.idx === 0 && extEnd.a.price === 100 && extEnd.b.idx === 1 && extEnd.b.price === 140 && extEnd.c.idx === 2 && extEnd.c.price === 130 && extEnd.wave === 40, extEnd);
+    check('피보나치 확장 — C가 될 이후 봉도 이전 스윙도 없으면 null (2봉 상승·한 봉)', IND.fibonacciExtension([{ high: 110, low: 100 }, { high: 120, low: 105 }], 0, 1) === null && IND.fibonacciExtension([{ open: 100, close: 110, high: 120, low: 90 }], 0, 0) === null);
+    check('피보나치 확장 — 빈 배열·역전 인덱스·범위 밖 인덱스·고가/저가 누락은 null', IND.fibonacciExtension([], 0, 0) === null && IND.fibonacciExtension(extUpBars, 3, 1) === null && IND.fibonacciExtension(extUpBars, 10, 20) === null && IND.fibonacciExtension([{ open: 1, close: 1 }], 0, 0) === null);
+    check('피보나치 확장 — 평탄 구간(고가=저가)은 null', IND.fibonacciExtension([{ high: 100, low: 100, open: 100, close: 100 }, { high: 100, low: 100, open: 100, close: 100 }], 0, 1) === null && IND.fibonacciExtension([{ high: 100, low: 100 }], 0, 0) === null);
+    const extRange = IND.fibonacciExtension([
+      { open: 1, high: 999, low: 1, close: 1 },
+      { open: 110, high: 120, low: 100, close: 115 },
+      { open: 115, high: 140, low: 110, close: 130 },
+      { open: 130, high: 132, low: 125, close: 128 },
+      { open: 1, high: 2, low: -999, close: 1 },
+    ], 1, 3);
+    check('피보나치 확장 — 표시 구간(startIdx..endIdx) 안의 봉만 사용', extRange && extRange.trend === 'up' && extRange.a.idx === 1 && extRange.a.price === 100 && extRange.b.idx === 2 && extRange.b.price === 140 && extRange.c.idx === 3 && extRange.c.price === 125 && extRange.wave === 40, extRange);
+    const extAll = IND.fibonacciExtension(CHART_ROWS, 0, CHART_ROWS.length - 1);
+    check('피보나치 확장 — 실제 120봉에서 A→B→C 순서·wave 일치·5레벨 단조 배치', (() => {
+      if (!extAll) return false;
+      const prices = extAll.levels.map(l => l.price);
+      const mono = extAll.trend === 'down' ? prices.every((p, i) => i === 0 || p <= prices[i - 1] + 1e-9) : prices.every((p, i) => i === 0 || p >= prices[i - 1] - 1e-9);
+      const order = extAll.a.idx < extAll.b.idx && extAll.b.idx < extAll.c.idx;
+      return order && near(extAll.wave, Math.abs(extAll.b.price - extAll.a.price), 1e-9) && mono && extAll.levels.length === 5;
+    })(), extAll && extAll.levels.map(l => l.price));
   }
 
   /* ══════════════ 2. 서버 기동 + 업스트림 mock ══════════════ */

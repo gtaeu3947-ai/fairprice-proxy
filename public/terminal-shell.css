@@ -405,6 +405,8 @@ a{color:inherit}
 .chartlegend .ln.dash{border-top-style:dashed}
 .chartlegend .ln.dashes{border-top-style:dotted}
 .chartlegend .sw{display:inline-block;width:8px;height:8px;border-radius:2px}
+.chartlegend .lg[hidden]{display:none}
+.chartlegend .lg.lgwrap{white-space:normal}
 /* 지표 선택 칩 (멀티 토글 · Apple HIG 캡슐형) */
 .indchips{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 16px 0}
 .ichip{
@@ -420,6 +422,9 @@ a{color:inherit}
 /* 피보나치 칩 — 켜지면 황금비 골드 도트 (라이트/다크) */
 .ichip[data-ind="fib"].on .idot{background:#B25000}
 html[data-theme="dark"] .ichip[data-ind="fib"].on .idot{background:#FFD60A}
+/* 피보나치 확장 칩 — 켜지면 티얼 도트 (라이트/다크) */
+.ichip[data-ind="fibExt"].on .idot{background:#0071A4}
+html[data-theme="dark"] .ichip[data-ind="fibExt"].on .idot{background:#64D2FF}
 .ichip:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
 .zoomctl{display:inline-flex;align-items:center;gap:4px}
 .zoomctl .mini{min-width:29px;padding:0 8px;font-weight:600}

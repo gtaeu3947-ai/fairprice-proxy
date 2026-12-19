@@ -6,6 +6,7 @@
  *  - ichimoku(bars)                     일목균형표 (전환 9 · 기준 26 · 선행스팬1/2 52 · 후행 26)
  *  - volumeProfile(bars, lo, hi, count) 가격대별 거래량 프로파일(매물대)
  *  - fibonacciRetracement(bars, startIdx, endIdx) 자동 피보나치 되돌림 (트레이딩뷰 스타일)
+ *  - fibonacciExtension(bars, startIdx, endIdx)   자동 피보나치 확장 (트레이딩뷰 추세 기반 A→B→C 파동)
  *
  * 모든 값은 실제 일봉(OHLCV) 배열에서만 계산한다. 데이터가 모자라면 null을 남기고
  * 임의 값으로 채우지 않는다. UMD로 감싸 브라우저(terminal.html)와 테스트(Node)가
@@ -232,5 +233,116 @@
     return { trend: trend, high: hi, low: lo, highIdx: hiIdx, lowIdx: loIdx, startIdx: s, endIdx: e, range: range, levels: levels };
   }
 
-  return { sma: sma, bollinger: bollinger, ichimoku: ichimoku, volumeProfile: volumeProfile, fibonacciRetracement: fibonacciRetracement };
+  /**
+   * 자동 피보나치 확장 (Auto Fib Extension — 트레이딩뷰 추세 기반)
+   *   bars[startIdx..endIdx] 구간에서 A → B → C 3점 파동을 찾는다.
+   *     · 주 추세(A→B): 구간의 절대 최고가(high)와 절대 최저가(low).
+   *       - 상승(trend:'up'): 저점 A(lowIdx)가 고점 B(highIdx)보다 먼저 → B 이후
+   *         구간(highIdx+1..end)에서 가장 낮은 지점을 되돌림 저점 C로 잡는다.
+   *       - 하락(trend:'down'): 고점 A(highIdx)가 저점 B(lowIdx)보다 먼저 → B 이후
+   *         구간(lowIdx+1..end)에서 가장 높은 지점을 반등 고점 C로 잡는다.
+   *     · B가 구간 끝에 있어 이후 C가 없으면, 구간 끝 봉을 제외한 최근 스윙을 B로
+   *       다시 잡아 C를 찾는다. 그래도 유효한 3점 파동이 없으면 null(억지선 금지).
+   *   파동 크기 wave = |B − A|. 확장 목표가(트레이딩뷰 표준):
+   *     · 상승: C + wave × r      · 하락: C − wave × r
+   *   표준 레벨 1.0 · 1.272 · 1.618 · 2.0 · 2.618 → { ratio, label, price }
+   *   반환: { trend, a:{idx,price}, b:{idx,price}, c:{idx,price}, wave, levels:[...], startIdx, endIdx }
+   *   빈 구간·잘못된 인덱스·평탄 구간(고가 = 저가)·유효한 3점 파동이 없는 경우는 null.
+   */
+  var FIB_EXT_RATIOS = [1.0, 1.272, 1.618, 2.0, 2.618];
+  function fibonacciExtension(bars, startIdx, endIdx) {
+    var len = Array.isArray(bars) ? bars.length : 0;
+    if (!len) return null;
+    var s = (startIdx === null || startIdx === undefined) ? 0 : Math.round(Number(startIdx));
+    var e = (endIdx === null || endIdx === undefined) ? len - 1 : Math.round(Number(endIdx));
+    if (!isFinite(s) || !isFinite(e)) return null;
+    if (s < 0) s = 0;
+    if (e > len - 1) e = len - 1;
+    if (s > e) return null;
+
+    // 구간의 최고가·최저가와 그 위치 (같은 값이면 먼저 나온 봉 우선)
+    function extreme(from, to) {
+      if (from > to) return null;
+      var hi = -Infinity, lo = Infinity, hiIdx = -1, loIdx = -1;
+      for (var i = from; i <= to; i++) {
+        var b = bars[i] || {};
+        var h = num(b.high), l = num(b.low);
+        if (h === null || l === null) continue;
+        if (h > hi) { hi = h; hiIdx = i; }
+        if (l < lo) { lo = l; loIdx = i; }
+      }
+      return (hiIdx < 0 || loIdx < 0) ? null : { hi: hi, lo: lo, hiIdx: hiIdx, loIdx: loIdx };
+    }
+
+    var ex = extreme(s, e);
+    if (!ex) return null;
+    if (!(ex.hi - ex.lo > 0)) return null; // 평탄 구간 — 확장 없음
+
+    var trend;
+    if (ex.loIdx < ex.hiIdx) trend = 'up';        // 저점 먼저 → 고점으로 상승
+    else if (ex.hiIdx < ex.loIdx) trend = 'down'; // 고점 먼저 → 저점으로 하락
+    else {
+      // 한 봉이 구간 전체를 감싼 경우 — 되돌림과 같은 종가/시가 방향으로 추세를 정하고, C가 없으면 아래에서 null
+      var cb = bars[ex.hiIdx] || {};
+      var cc = num(cb.close), oo = num(cb.open);
+      trend = (cc !== null && oo !== null) ? (cc >= oo ? 'up' : 'down') : 'up';
+    }
+
+    // B 이후 되돌림 극점: 상승이면 최저가, 하락이면 최고가
+    function retracePoint(bI) {
+      if (bI < s || bI >= e) return null;
+      var p = trend === 'up' ? Infinity : -Infinity, idx = -1;
+      for (var i = bI + 1; i <= e; i++) {
+        var b = bars[i] || {};
+        var v = num(trend === 'up' ? b.low : b.high);
+        if (v === null) continue;
+        if (trend === 'up' ? v < p : v > p) { p = v; idx = i; }
+      }
+      return idx < 0 ? null : { idx: idx, price: p };
+    }
+
+    var aIdx, bIdx, aPrice, bPrice, c = null;
+    if (ex.loIdx !== ex.hiIdx) {
+      aIdx = trend === 'up' ? ex.loIdx : ex.hiIdx;
+      bIdx = trend === 'up' ? ex.hiIdx : ex.loIdx;
+      aPrice = trend === 'up' ? ex.lo : ex.hi;
+      bPrice = trend === 'up' ? ex.hi : ex.lo;
+      c = retracePoint(bIdx);
+    }
+    if (!c) {
+      // B가 구간 끝이거나 한 봉에 극점이 몰린 경우 — 구간 끝 봉을 제외한 최근 스윙을 B로 다시 잡는다
+      var ex2 = extreme(s, e - 1);
+      if (!ex2) return null;
+      var b2 = trend === 'up' ? ex2.hiIdx : ex2.loIdx;
+      var b2Price = trend === 'up' ? ex2.hi : ex2.lo;
+      if (b2 >= e) return null;
+      var before = extreme(s, b2 - 1);
+      if (!before) return null;
+      var a2Idx = trend === 'up' ? before.loIdx : before.hiIdx;
+      var a2Price = trend === 'up' ? before.lo : before.hi;
+      if (!(trend === 'up' ? a2Price < b2Price : a2Price > b2Price)) return null; // 방향이 맞는 파동이 아님
+      c = retracePoint(b2);
+      if (!c) return null;
+      aIdx = a2Idx; bIdx = b2; aPrice = a2Price; bPrice = b2Price;
+    }
+
+    var wave = Math.abs(bPrice - aPrice);
+    if (!(wave > 0)) return null;
+    var dir = trend === 'up' ? 1 : -1;
+    var levels = FIB_EXT_RATIOS.map(function (r) {
+      return { ratio: r, label: fibLabel(r), price: c.price + dir * wave * r };
+    });
+    return {
+      trend: trend,
+      a: { idx: aIdx, price: aPrice },
+      b: { idx: bIdx, price: bPrice },
+      c: { idx: c.idx, price: c.price },
+      wave: wave,
+      levels: levels,
+      startIdx: s,
+      endIdx: e
+    };
+  }
+
+  return { sma: sma, bollinger: bollinger, ichimoku: ichimoku, volumeProfile: volumeProfile, fibonacciRetracement: fibonacciRetracement, fibonacciExtension: fibonacciExtension };
 });
