@@ -13,6 +13,11 @@
  *  - obv(bars, signalPeriod)            OBV 누적 거래량 + 신호선 SMA(20)
  *  - rsi(bars, period)                  Wilder RSI(14) — 70 과매수 / 30 과매도
  *  - supertrend(bars, period, multiplier) ATR(Wilder) 기반 Supertrend(10, 3) + 추세 전환 매수/매도 신호
+ *  - parabolicSar(bars, step, maxStep)    Wilder Parabolic SAR(0.02, 0.2) — 추세 전환 점
+ *  - adx(bars, period)                  Wilder DMI/ADX(14) — 추세 세기(+DI · -DI)
+ *  - macd(bars, fast, slow, signal)     EMA 기반 MACD(12, 26, 9) — MACD선 · 신호선 · 히스토그램
+ *  - cmf(bars, period)                  Chaikin Money Flow(20) — 자금 유입(+)·유출(-)
+ *  - williamsR(bars, period)            Williams %R(14) — -20 과매수 / -80 과매도
  *
  * 모든 값은 실제 일봉(OHLCV) 배열에서만 계산한다. 데이터가 모자라면 null을 남기고
  * 임의 값으로 채우지 않는다. UMD로 감싸 브라우저(terminal.html)와 테스트(Node)가
@@ -818,5 +823,235 @@
     return { line: line, dir: dir, signals: signals };
   }
 
-  return { sma: sma, bollinger: bollinger, ichimoku: ichimoku, volumeProfile: volumeProfile, fibonacciRetracement: fibonacciRetracement, fibonacciExtension: fibonacciExtension, waveGuide: waveGuide, waveSignals: waveSignals, cci: cci, obv: obv, rsi: rsi, supertrend: supertrend };
+  /**
+   * Parabolic SAR (Wilder, 0.02 / 0.2) — 추세 추종 손절·전환 점
+   *   첫 두 유효 봉의 종가 방향으로 초기 추세를 정한다(종가가 없으면 두 봉의 중간값 비교).
+   *   · 상승(dir=1): SAR은 직전 1~2봉 저가 아래로 제한, 고가가 EP를 넘으면 EP·AF 갱신
+   *     저가가 SAR 아래로 내려가면 하락 전환(dir=-1, 새 SAR = 직전 EP, EP = 이 봉 저가, AF 초기화)
+   *   · 하락(dir=-1): SAR은 직전 1~2봉 고가 위로 제한, 저가가 EP를 넘으면 EP·AF 갱신
+   *     고가가 SAR 위로 올라가면 상승 전환(dir=1, 새 SAR = 직전 EP, EP = 이 봉 고가, AF 초기화)
+   *   AF = min(maxStep, AF + step). 고가·저가가 없는 봉은 null을 남기고 그 지점에서 추세 상태를 끊는다.
+   *   반환: { sar: (number|null)[], dir: (1|-1|null)[] } (길이 bars.length)
+   */
+  function parabolicSar(bars, step, maxStep) {
+    var st = (step === undefined || step === null) ? 0.02 : Number(step);
+    var mx = (maxStep === undefined || maxStep === null) ? 0.2 : Number(maxStep);
+    if (!(st > 0) || !isFinite(st)) st = 0.02;
+    if (!(mx > 0) || !isFinite(mx)) mx = 0.2;
+    if (mx < st) mx = st;
+    var len = Array.isArray(bars) ? bars.length : 0;
+    var sar = new Array(len).fill(null);
+    var dir = new Array(len).fill(null);
+    if (len < 2) return { sar: sar, dir: dir };
+    function hl(b) {
+      var b0 = b || {};
+      var h = num(b0.high), l = num(b0.low);
+      if (h === null || l === null) return null;
+      return { h: h, l: l, c: num(b0.close) };
+    }
+    // 유효한 고가·저가 봉의 연속 구간으로 나눠 계산한다 (결측 봉은 null)
+    var segs = [], curSeg = [];
+    for (var i = 0; i < len; i++) {
+      var v = hl(bars[i]);
+      if (v) curSeg.push({ i: i, h: v.h, l: v.l, c: v.c });
+      else { if (curSeg.length) segs.push(curSeg); curSeg = []; }
+    }
+    if (curSeg.length) segs.push(curSeg);
+    segs.forEach(function (seg) {
+      if (seg.length < 2) return;
+      var s0 = seg[0], s1 = seg[1];
+      var up = (s0.c !== null && s1.c !== null) ? (s1.c >= s0.c) : ((s1.h + s1.l) >= (s0.h + s0.l));
+      var trend = up ? 1 : -1;
+      var af = st;
+      var ep = trend === 1 ? s0.h : s0.l;
+      var cur = trend === 1 ? s0.l : s0.h;
+      sar[s0.i] = cur; dir[s0.i] = trend;
+      for (var k = 1; k < seg.length; k++) {
+        var b = seg[k];
+        cur = cur + af * (ep - cur);
+        var pb = seg[k - 1];
+        if (trend === 1) {
+          cur = Math.min(cur, pb.l);
+          if (k >= 2) cur = Math.min(cur, seg[k - 2].l);
+          if (b.l < cur) { trend = -1; cur = ep; ep = b.l; af = st; }
+          else if (b.h > ep) { ep = b.h; af = Math.min(mx, af + st); }
+        } else {
+          cur = Math.max(cur, pb.h);
+          if (k >= 2) cur = Math.max(cur, seg[k - 2].h);
+          if (b.h > cur) { trend = 1; cur = ep; ep = b.h; af = st; }
+          else if (b.l < ep) { ep = b.l; af = Math.min(mx, af + st); }
+        }
+        sar[b.i] = cur; dir[b.i] = trend;
+      }
+    });
+    return { sar: sar, dir: dir };
+  }
+
+  /**
+   * ADX / DMI (Wilder, period 기본 14) — 추세의 세기와 방향
+   *   +DM = 고가 상승분(하락분보다 크고 0 초과일 때) · -DM = 저가 하락분(상승분보다 크고 0 초과일 때)
+   *   TR = max(고−저, |고−전일종|, |저−전일종|)
+   *   Wilder 평활: 첫 period개는 합계 시드, 이후 sm = sm − sm/period + 당일값
+   *   +DI = 100 × sm(+DM) / sm(TR), -DI = 100 × sm(-DM) / sm(TR)
+   *   DX = 100 × |+DI − -DI| / (+DI + -DI) (합이 0이면 0)
+   *   ADX = 첫 period개 DX의 단순평균 → 이후 Wilder 평활 (ADX = (이전 ADX×(p−1) + DX) / p)
+   *   반환: { adx, plusDI, minusDI } (각 길이 bars.length, 워밍업 null — ADX 첫 값은 index 2·period−1)
+   */
+  function adx(bars, period) {
+    var p = (period === undefined || period === null) ? 14 : Math.round(Number(period));
+    var len = Array.isArray(bars) ? bars.length : 0;
+    var adxArr = new Array(len).fill(null);
+    var plusDI = new Array(len).fill(null);
+    var minusDI = new Array(len).fill(null);
+    if (!(p > 0) || len < 2 * p) return { adx: adxArr, plusDI: plusDI, minusDI: minusDI };
+    var tr = new Array(len).fill(null), pdm = new Array(len).fill(null), mdm = new Array(len).fill(null);
+    var prevH = null, prevL = null, prevC = null;
+    for (var i = 0; i < len; i++) {
+      var b = bars[i] || {};
+      var h = num(b.high), l = num(b.low), c = num(b.close);
+      if (h === null || l === null) { prevH = null; prevL = null; prevC = null; continue; }
+      if (prevH !== null) {
+        var upMove = h - prevH, downMove = prevL - l;
+        pdm[i] = (upMove > downMove && upMove > 0) ? upMove : 0;
+        mdm[i] = (downMove > upMove && downMove > 0) ? downMove : 0;
+        tr[i] = (prevC === null) ? (h - l) : Math.max(h - l, Math.abs(h - prevC), Math.abs(l - prevC));
+      }
+      prevH = h; prevL = l; prevC = c;
+    }
+    var cnt = 0, sumTr = 0, sumP = 0, sumM = 0;
+    var smTr = null, smP = 0, smM = 0;
+    var dxCount = 0, dxSum = 0, adxPrev = null;
+    for (var k = 0; k < len; k++) {
+      if (tr[k] === null) { cnt = 0; sumTr = 0; sumP = 0; sumM = 0; smTr = null; smP = 0; smM = 0; dxCount = 0; dxSum = 0; adxPrev = null; continue; }
+      if (smTr === null) {
+        sumTr += tr[k]; sumP += pdm[k]; sumM += mdm[k]; cnt++;
+        if (cnt < p) continue;
+        smTr = sumTr; smP = sumP; smM = sumM;
+      } else {
+        smTr = smTr - smTr / p + tr[k];
+        smP = smP - smP / p + pdm[k];
+        smM = smM - smM / p + mdm[k];
+      }
+      var pDi = smTr > 0 ? 100 * smP / smTr : 0;
+      var mDi = smTr > 0 ? 100 * smM / smTr : 0;
+      plusDI[k] = pDi; minusDI[k] = mDi;
+      var dSum = pDi + mDi;
+      var dx = dSum > 0 ? 100 * Math.abs(pDi - mDi) / dSum : 0;
+      if (adxPrev === null) {
+        dxCount++; dxSum += dx;
+        if (dxCount === p) { adxPrev = dxSum / p; adxArr[k] = adxPrev; }
+      } else {
+        adxPrev = (adxPrev * (p - 1) + dx) / p;
+        adxArr[k] = adxPrev;
+      }
+    }
+    return { adx: adxArr, plusDI: plusDI, minusDI: minusDI };
+  }
+
+  /** EMA(지수이동평균) — 첫 n개 단순평균 시드, 이후 EMA = 이전 + (값 − 이전) × 2/(n+1). 결측은 워밍업 재시작 */
+  function emaSeries(vals, n) {
+    var len = Array.isArray(vals) ? vals.length : 0;
+    var out = new Array(len).fill(null);
+    if (!(n > 0) || len < n) return out;
+    var sum = 0, cnt = 0, prev = null;
+    for (var i = 0; i < len; i++) {
+      var v = vals[i];
+      if (v === null || v === undefined || !isFinite(v)) { sum = 0; cnt = 0; prev = null; continue; }
+      if (prev === null) {
+        sum += v; cnt++;
+        if (cnt === n) { prev = sum / n; out[i] = prev; }
+      } else {
+        prev = prev + (v - prev) * (2 / (n + 1));
+        out[i] = prev;
+      }
+    }
+    return out;
+  }
+
+  /**
+   * MACD (fast 12 · slow 26 · signal 9) — 표준 EMA 기반
+   *   MACD = EMA(종가, fast) − EMA(종가, slow), Signal = EMA(MACD, signal), Hist = MACD − Signal
+   *   EMA는 첫 n개 단순평균으로 시드한다. bars는 봉 객체 배열({ close }) 또는 종가 숫자 배열 모두 허용.
+   *   반환: { macd, signal, hist } (각 길이 bars.length, 워밍업 null)
+   */
+  function macd(bars, fast, slow, signal) {
+    var f = (fast === undefined || fast === null) ? 12 : Math.round(Number(fast));
+    var s = (slow === undefined || slow === null) ? 26 : Math.round(Number(slow));
+    var g = (signal === undefined || signal === null) ? 9 : Math.round(Number(signal));
+    var len = Array.isArray(bars) ? bars.length : 0;
+    var m = new Array(len).fill(null);
+    var sig = new Array(len).fill(null);
+    var hist = new Array(len).fill(null);
+    if (!(f > 0) || !(s > 0) || !(g > 0) || len < Math.max(f, s) + g - 1) return { macd: m, signal: sig, hist: hist };
+    var closes = new Array(len);
+    for (var i = 0; i < len; i++) closes[i] = closeNum(bars[i]);
+    var ef = emaSeries(closes, f), es = emaSeries(closes, s);
+    for (var k = 0; k < len; k++) {
+      if (ef[k] !== null && es[k] !== null) m[k] = ef[k] - es[k];
+    }
+    sig = emaSeries(m, g);
+    for (var j = 0; j < len; j++) {
+      if (m[j] !== null && sig[j] !== null) hist[j] = m[j] - sig[j];
+    }
+    return { macd: m, signal: sig, hist: hist };
+  }
+
+  /**
+   * Chaikin Money Flow (period 기본 20)
+   *   MFM = ((종가−저가) − (고가−종가)) / (고가−저가)   (고가 === 저가이면 0)
+   *   MFV = MFM × 거래량
+   *   CMF = 기간 합계(MFV) / 기간 합계(거래량)   (거래량 합이 0이면 0)
+   *   반환: 배열(길이 bars.length, 워밍업 null) — 값 범위 −1 ~ +1 (양수 매집 / 음수 분산)
+   */
+  function cmf(bars, period) {
+    var p = (period === undefined || period === null) ? 20 : Math.round(Number(period));
+    var len = Array.isArray(bars) ? bars.length : 0;
+    var out = new Array(len).fill(null);
+    if (!(p > 0) || len < p) return out;
+    var mfv = new Array(len).fill(null), vol = new Array(len).fill(null);
+    for (var i = 0; i < len; i++) {
+      var b = bars[i] || {};
+      var h = num(b.high), l = num(b.low), c = num(b.close), v = num(b.volume);
+      if (h === null || l === null || c === null || v === null) continue;
+      var mfm = (h === l) ? 0 : ((c - l) - (h - c)) / (h - l);
+      mfv[i] = mfm * v; vol[i] = v;
+    }
+    var sumM = 0, sumV = 0, cnt = 0;
+    for (var k = 0; k < len; k++) {
+      if (mfv[k] === null) { sumM = 0; sumV = 0; cnt = 0; continue; }
+      sumM += mfv[k]; sumV += vol[k]; cnt++;
+      if (cnt > p) { sumM -= mfv[k - p]; sumV -= vol[k - p]; cnt = p; }
+      if (cnt === p) out[k] = sumV > 0 ? sumM / sumV : 0;
+    }
+    return out;
+  }
+
+  /**
+   * Williams %R (period 기본 14)
+   *   %R = (HH − 종가) / (HH − LL) × −100, HH = 최근 period봉 최고가, LL = 최근 period봉 최저가
+   *   -20 과매수 / -50 중간 / -80 과매도. 고가 === 저가(평탄 구간)이면 -50(중립).
+   *   반환: 배열(길이 bars.length, 워밍업 null) — 값 범위 −100 ~ 0
+   */
+  function williamsR(bars, period) {
+    var p = (period === undefined || period === null) ? 14 : Math.round(Number(period));
+    var len = Array.isArray(bars) ? bars.length : 0;
+    var out = new Array(len).fill(null);
+    if (!(p > 0) || len < p) return out;
+    for (var k = p - 1; k < len; k++) {
+      var hh = -Infinity, ll = Infinity, ok = true, close = null;
+      for (var j = k - p + 1; j <= k; j++) {
+        var b = bars[j] || {};
+        var h = num(b.high), l = num(b.low), c = num(b.close);
+        if (h === null || l === null || c === null) { ok = false; break; }
+        if (h > hh) hh = h;
+        if (l < ll) ll = l;
+        close = c;
+      }
+      if (!ok) continue;
+      out[k] = (hh === ll) ? -50 : ((hh - close) / (hh - ll)) * -100;
+    }
+    return out;
+  }
+
+  return { sma: sma, bollinger: bollinger, ichimoku: ichimoku, volumeProfile: volumeProfile, fibonacciRetracement: fibonacciRetracement, fibonacciExtension: fibonacciExtension, waveGuide: waveGuide, waveSignals: waveSignals, cci: cci, obv: obv, rsi: rsi, supertrend: supertrend, parabolicSar: parabolicSar, adx: adx, macd: macd, cmf: cmf, williamsR: williamsR };
 });

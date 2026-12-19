@@ -70,17 +70,8 @@
           <button class="mini focusbtn" id="btnChartFocus" type="button" title="집중 차트 뷰 (전체화면)">전체화면 ⤢</button>
         </div>
       </div>
-      <div class="indchips" id="chartIndicatorChips" role="group" aria-label="차트 지표 선택">
-        <button type="button" class="ichip on" data-ind="sma" aria-pressed="true" title="단순이동평균 20일·60일"><i class="idot" aria-hidden="true"></i>이평선</button>
-        <button type="button" class="ichip" data-ind="ichimoku" aria-pressed="false" title="일목균형표 전환 9 · 기준 26 · 선행스팬 52 · 후행 26"><i class="idot" aria-hidden="true"></i>일목균형표</button>
-        <button type="button" class="ichip" data-ind="boll" aria-pressed="false" title="볼린저밴드 20일 ±2σ"><i class="idot" aria-hidden="true"></i>볼린저밴드</button>
-        <button type="button" class="ichip" data-ind="vp" aria-pressed="false" title="가격대별 거래량 프로파일 12구간"><i class="idot" aria-hidden="true"></i>매물대</button>
-        <button type="button" class="ichip" data-ind="fib" aria-pressed="false" title="자동 피보나치 되돌림 0 · 23.6 · 38.2 · 50 · 61.8 · 78.6 · 100% (보이는 구간의 고점·저점 기준)"><i class="idot" aria-hidden="true"></i>피보나치</button>
-        <button type="button" class="ichip" data-ind="fibExt" aria-pressed="false" title="자동 피보나치 확장 100 · 127.2 · 161.8 · 200 · 261.8% (보이는 구간의 A→B→C 파동 기준)"><i class="idot" aria-hidden="true"></i>피보나치 확장</button>
-        <button type="button" class="ichip" data-ind="cci" aria-pressed="false" title="CCI(20) · +100 과매수 / -100 과매도"><i class="idot" aria-hidden="true"></i>CCI</button>
-        <button type="button" class="ichip" data-ind="obv" aria-pressed="false" title="OBV 누적 거래량 + 신호선 SMA(20)"><i class="idot" aria-hidden="true"></i>OBV</button>
-        <button type="button" class="ichip" data-ind="rsi" aria-pressed="false" title="RSI(14) · 70 과매수 / 30 과매도"><i class="idot" aria-hidden="true"></i>RSI</button>
-        <button type="button" class="ichip" data-ind="st" aria-pressed="false" title="슈퍼트렌드(10, 3) · 상승 전환 BUY(빨강) / 하락 전환 SELL(파랑)"><i class="idot" aria-hidden="true"></i>슈퍼트렌드</button>
+      <div class="indchips" id="chartIndicatorChips" role="group" aria-label="차트 지표">
+        <button type="button" class="indsetbtn" aria-haspopup="dialog" aria-controls="indSettingsModal" aria-expanded="false" title="지표 설정 열기 (검색 · 카테고리별 켜기/끄기)"><span class="indset-name">지표 설정</span><span class="indset-sep" aria-hidden="true">·</span><span class="indset-count" data-ind-count>1</span><span class="indset-caret" aria-hidden="true">▾</span></button>
       </div>
       <div class="chartlegend" id="chartLegend"></div>
       <div class="waveguide" id="waveGuideBar" hidden></div>
@@ -158,17 +149,8 @@
       <button class="mini" type="button" data-zoom="in" aria-label="차트 확대" title="확대">+</button>
       <button class="mini zwide" type="button" data-zoom="latest" title="최신 봉으로 이동">최신</button>
     </div>
-    <div class="indchips" id="focusIndicatorChips" role="group" aria-label="차트 지표 선택">
-      <button type="button" class="ichip on" data-ind="sma" aria-pressed="true" title="단순이동평균 20일·60일"><i class="idot" aria-hidden="true"></i>이평선</button>
-      <button type="button" class="ichip" data-ind="ichimoku" aria-pressed="false" title="일목균형표 전환 9 · 기준 26 · 선행스팬 52 · 후행 26"><i class="idot" aria-hidden="true"></i>일목균형표</button>
-      <button type="button" class="ichip" data-ind="boll" aria-pressed="false" title="볼린저밴드 20일 ±2σ"><i class="idot" aria-hidden="true"></i>볼린저밴드</button>
-      <button type="button" class="ichip" data-ind="vp" aria-pressed="false" title="가격대별 거래량 프로파일 12구간"><i class="idot" aria-hidden="true"></i>매물대</button>
-      <button type="button" class="ichip" data-ind="fib" aria-pressed="false" title="자동 피보나치 되돌림 0 · 23.6 · 38.2 · 50 · 61.8 · 78.6 · 100% (보이는 구간의 고점·저점 기준)"><i class="idot" aria-hidden="true"></i>피보나치</button>
-      <button type="button" class="ichip" data-ind="fibExt" aria-pressed="false" title="자동 피보나치 확장 100 · 127.2 · 161.8 · 200 · 261.8% (보이는 구간의 A→B→C 파동 기준)"><i class="idot" aria-hidden="true"></i>피보나치 확장</button>
-      <button type="button" class="ichip" data-ind="cci" aria-pressed="false" title="CCI(20) · +100 과매수 / -100 과매도"><i class="idot" aria-hidden="true"></i>CCI</button>
-      <button type="button" class="ichip" data-ind="obv" aria-pressed="false" title="OBV 누적 거래량 + 신호선 SMA(20)"><i class="idot" aria-hidden="true"></i>OBV</button>
-      <button type="button" class="ichip" data-ind="rsi" aria-pressed="false" title="RSI(14) · 70 과매수 / 30 과매도"><i class="idot" aria-hidden="true"></i>RSI</button>
-      <button type="button" class="ichip" data-ind="st" aria-pressed="false" title="슈퍼트렌드(10, 3) · 상승 전환 BUY(빨강) / 하락 전환 SELL(파랑)"><i class="idot" aria-hidden="true"></i>슈퍼트렌드</button>
+    <div class="indchips" id="focusIndicatorChips" role="group" aria-label="차트 지표">
+      <button type="button" class="indsetbtn" aria-haspopup="dialog" aria-controls="indSettingsModal" aria-expanded="false" title="지표 설정 열기 (검색 · 카테고리별 켜기/끄기)"><span class="indset-name">지표 설정</span><span class="indset-sep" aria-hidden="true">·</span><span class="indset-count" data-ind-count>1</span><span class="indset-caret" aria-hidden="true">▾</span></button>
     </div>
   </div>
   <div class="chartlegend" id="focusChartLegend"></div>
@@ -178,6 +160,52 @@
     <div class="chartmsg" id="focusChartMsg">차트 불러오는 중…</div>
   </div>
   <div class="chartreadout" id="focusChartReadout">—</div>
+</div>
+
+<!-- ══════════ 지표 설정 모달 / 바텀시트 (카테고리 · 검색 · 토글) ══════════ -->
+<div id="indSettingsModal" class="indmodal" hidden role="dialog" aria-modal="true" aria-labelledby="indModalTitle">
+  <div class="indmodal-backdrop" data-ind-close></div>
+  <div class="indmodal-card" role="document">
+    <div class="indmodal-head">
+      <h3 id="indModalTitle">지표 설정</h3>
+      <button type="button" class="indmodal-close" data-ind-close aria-label="지표 설정 닫기" title="닫기 (ESC)">✕</button>
+    </div>
+    <div class="indmodal-search">
+      <input type="search" id="indSearchInput" class="indsearch" placeholder="지표 검색 (한글 · 영문 · 약어)" aria-label="지표 검색" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="indmodal-body" id="indModalBody">
+      <section class="indgroup" data-cat="main">
+        <div class="indgroup-h"><h4>메인 지표</h4><span>차트 위</span></div>
+        <label class="indrow" data-ind="sma" data-search="sma 이동평균선 이평선 moving average ma"><span class="indrow-txt"><b class="indrow-name">이동평균선</b><small class="indrow-desc">SMA20·60 · 추세 평균선</small></span><input type="checkbox" class="indcheck" data-ind="sma" aria-label="이동평균선"></label>
+        <label class="indrow" data-ind="ichi" data-search="ichi ichimoku 일목균형표 일목 구름"><span class="indrow-txt"><b class="indrow-name">일목균형표</b><small class="indrow-desc">전환 9 · 기준 26 · 구름 · 추세와 지지·저항</small></span><input type="checkbox" class="indcheck" data-ind="ichi" aria-label="일목균형표"></label>
+        <label class="indrow" data-ind="bb" data-search="bb boll bollinger 볼린저 밴드"><span class="indrow-txt"><b class="indrow-name">볼린저밴드</b><small class="indrow-desc">20일 ±2σ · 변동성 밴드</small></span><input type="checkbox" class="indcheck" data-ind="bb" aria-label="볼린저밴드"></label>
+        <label class="indrow" data-ind="vp" data-search="vp volume profile 매물대 거래량"><span class="indrow-txt"><b class="indrow-name">매물대</b><small class="indrow-desc">가격대별 거래량 12구간</small></span><input type="checkbox" class="indcheck" data-ind="vp" aria-label="매물대"></label>
+        <label class="indrow" data-ind="st" data-search="st supertrend 슈퍼트렌드 추세"><span class="indrow-txt"><b class="indrow-name">슈퍼트렌드</b><small class="indrow-desc">ATR 추세선(10, 3) · ▲ BUY / ▼ SELL</small></span><input type="checkbox" class="indcheck" data-ind="st" aria-label="슈퍼트렌드"></label>
+        <label class="indrow" data-ind="psar" data-search="psar sar parabolic 포물선 파라볼릭"><span class="indrow-txt"><b class="indrow-name">Parabolic SAR</b><small class="indrow-desc">추세 전환 점 · 캔들 위(파랑)/아래(빨강)</small></span><input type="checkbox" class="indcheck" data-ind="psar" aria-label="Parabolic SAR"></label>
+      </section>
+      <section class="indgroup" data-cat="sub">
+        <div class="indgroup-h"><h4>보조 지표</h4><span>하단 패널</span></div>
+        <label class="indrow" data-ind="cci" data-search="cci commodity channel 상품채널"><span class="indrow-txt"><b class="indrow-name">CCI</b><small class="indrow-desc">CCI(20) · +100/-100 과매수·과매도</small></span><input type="checkbox" class="indcheck" data-ind="cci" aria-label="CCI"></label>
+        <label class="indrow" data-ind="obv" data-search="obv on balance volume 누적 거래량"><span class="indrow-txt"><b class="indrow-name">OBV</b><small class="indrow-desc">누적 거래량 + 신호선 SMA20</small></span><input type="checkbox" class="indcheck" data-ind="obv" aria-label="OBV"></label>
+        <label class="indrow" data-ind="rsi" data-search="rsi relative strength 상대강도"><span class="indrow-txt"><b class="indrow-name">RSI</b><small class="indrow-desc">RSI(14) · 70 과매수 / 30 과매도</small></span><input type="checkbox" class="indcheck" data-ind="rsi" aria-label="RSI"></label>
+        <label class="indrow" data-ind="adx" data-search="adx dmi di directional 추세 세기 방향성"><span class="indrow-txt"><b class="indrow-name">ADX/DMI</b><small class="indrow-desc">ADX(14) · 추세 세기 (25↑ 추세장)</small></span><input type="checkbox" class="indcheck" data-ind="adx" aria-label="ADX/DMI"></label>
+        <label class="indrow" data-ind="macd" data-search="macd ema 수렴 발산 모멘텀"><span class="indrow-txt"><b class="indrow-name">MACD</b><small class="indrow-desc">MACD(12,26,9) · 추세 모멘텀 수렴·발산</small></span><input type="checkbox" class="indcheck" data-ind="macd" aria-label="MACD"></label>
+        <label class="indrow" data-ind="cmf" data-search="cmf chaikin money flow 채킨 자금 흐름 매집 분산"><span class="indrow-txt"><b class="indrow-name">CMF</b><small class="indrow-desc">Chaikin MF(20) · 자금 유입(+)/유출(−)</small></span><input type="checkbox" class="indcheck" data-ind="cmf" aria-label="CMF"></label>
+        <label class="indrow" data-ind="wr" data-search="wr williams %r 윌리엄스"><span class="indrow-txt"><b class="indrow-name">Williams %R</b><small class="indrow-desc">W%R(14) · -20 과매수 / -80 과매도</small></span><input type="checkbox" class="indcheck" data-ind="wr" aria-label="Williams %R"></label>
+      </section>
+      <section class="indgroup" data-cat="wave">
+        <div class="indgroup-h"><h4>파동 · 매매신호</h4><span>참고용</span></div>
+        <p class="indgroup-note">ON 시 파동 가이드 + <b class="wa-buy">▲ 2·3파</b> / <b class="wa-sell">▼ 5파</b> / <b class="wa-resist">◆ 반등 저항</b> 자동 표시</p>
+        <label class="indrow" data-ind="fib" data-search="fib fibonacci 피보나치 되돌림 retracement"><span class="indrow-txt"><b class="indrow-name">피보나치 되돌림</b><small class="indrow-desc">자동 되돌림 · 0.618 황금비 강조</small></span><input type="checkbox" class="indcheck" data-ind="fib" aria-label="피보나치 되돌림"></label>
+        <label class="indrow" data-ind="fibExt" data-search="fibext fibonacci extension 피보나치 확장"><span class="indrow-txt"><b class="indrow-name">피보나치 확장</b><small class="indrow-desc">A→B→C 확장 · 161.8% 목표</small></span><input type="checkbox" class="indcheck" data-ind="fibExt" aria-label="피보나치 확장"></label>
+      </section>
+      <div class="indempty" id="indNoResult" hidden>검색 결과가 없습니다.</div>
+    </div>
+    <div class="indmodal-foot">
+      <button type="button" class="indbtn ghost" id="indResetBtn">초기화</button>
+      <button type="button" class="indbtn primary" id="indApplyBtn">적용</button>
+    </div>
+  </div>
 </div>
 
 <script src="terminal-shell.js"></script>
@@ -193,15 +221,38 @@
 
   /* ─────────── 차트 지표 토글 상태 (localStorage fp_chart_indicators) ─────────── */
   var IND_KEY = 'fp_chart_indicators';
-  var IND_DEFAULT = { sma:true, ichimoku:false, boll:false, vp:false, fib:false, fibExt:false, cci:false, obv:false, rsi:false, st:false };
+  var IND_DEFAULT = { sma:true, ichi:false, bb:false, vp:false, st:false, psar:false, cci:false, obv:false, rsi:false, adx:false, macd:false, cmf:false, wr:false, fib:false, fibExt:false };
+  /* 지표 정의 — 카테고리 순서(메인 → 보조 → 파동)가 칩 노출 순서이자 모달 섹션 순서다 */
+  var IND_ITEMS = [
+    { key:'sma',  name:'이동평균선',     cat:'main' },
+    { key:'ichi', name:'일목균형표',     cat:'main' },
+    { key:'bb',   name:'볼린저밴드',     cat:'main' },
+    { key:'vp',   name:'매물대',         cat:'main' },
+    { key:'st',   name:'슈퍼트렌드',     cat:'main' },
+    { key:'psar', name:'Parabolic SAR', cat:'main' },
+    { key:'cci',  name:'CCI',            cat:'sub'  },
+    { key:'obv',  name:'OBV',            cat:'sub'  },
+    { key:'rsi',  name:'RSI',            cat:'sub'  },
+    { key:'adx',  name:'ADX/DMI',        cat:'sub'  },
+    { key:'macd', name:'MACD',           cat:'sub'  },
+    { key:'cmf',  name:'CMF',            cat:'sub'  },
+    { key:'wr',   name:'Williams %R',    cat:'sub'  },
+    { key:'fib',    name:'피보나치 되돌림', cat:'wave' },
+    { key:'fibExt', name:'피보나치 확장',   cat:'wave' }
+  ];
   function readIndicators(){
-    var out = { sma:IND_DEFAULT.sma, ichimoku:IND_DEFAULT.ichimoku, boll:IND_DEFAULT.boll, vp:IND_DEFAULT.vp, fib:IND_DEFAULT.fib, fibExt:IND_DEFAULT.fibExt, cci:IND_DEFAULT.cci, obv:IND_DEFAULT.obv, rsi:IND_DEFAULT.rsi, st:IND_DEFAULT.st };
+    var out = {};
+    IND_ITEMS.forEach(function(it){ out[it.key] = !!IND_DEFAULT[it.key]; });
     try {
       var raw = window.localStorage.getItem(IND_KEY);
       if (raw){
         var j = JSON.parse(raw);
         if (j && typeof j === 'object'){
-          Object.keys(out).forEach(function(k){ if (typeof j[k] === 'boolean') out[k] = j[k]; });
+          IND_ITEMS.forEach(function(it){
+            if (typeof j[it.key] === 'boolean') out[it.key] = j[it.key];
+            else if (it.key === 'ichi' && typeof j.ichimoku === 'boolean') out.ichi = j.ichimoku;   // 예전 키 마이그레이션
+            else if (it.key === 'bb' && typeof j.boll === 'boolean') out.bb = j.boll;
+          });
         }
       }
     } catch (e) { /* 저장값이 깨졌거나 저장 불가 환경이면 기본값 */ }
@@ -210,13 +261,90 @@
   function saveIndicators(){
     try { window.localStorage.setItem(IND_KEY, JSON.stringify(S.ind)); } catch (e) {}
   }
+  /* 상단 칩 바 — `지표 설정 · N ▾` 버튼 + 현재 ON인 지표 칩만 간결하게 노출(칩 클릭 시 바로 해제) */
   function syncIndicatorChips(){
-    Array.prototype.forEach.call(document.querySelectorAll('#chartIndicatorChips button[data-ind], #focusIndicatorChips button[data-ind]'), function(b){
-      var key = b.getAttribute('data-ind');
-      var on = !!(S.ind && S.ind[key]);
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    var onItems = IND_ITEMS.filter(function(it){ return !!(S.ind && S.ind[it.key]); });
+    ['chartIndicatorChips', 'focusIndicatorChips'].forEach(function(id){
+      var host = $(id); if (!host) return;
+      Array.prototype.forEach.call(host.querySelectorAll('.ichip[data-ind]'), function(b){ b.parentNode.removeChild(b); });
+      var btn = host.querySelector('.indsetbtn');
+      if (btn){
+        var cnt = btn.querySelector('[data-ind-count]');
+        if (cnt) cnt.textContent = String(onItems.length);
+        btn.setAttribute('aria-expanded', S.indModalOpen ? 'true' : 'false');
+        btn.setAttribute('aria-label', '지표 설정, ' + onItems.length + '개 켜짐');
+      }
+      onItems.forEach(function(it){
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'ichip on'; b.setAttribute('data-ind', it.key);
+        b.setAttribute('aria-pressed', 'true'); b.title = it.name + ' 끄기';
+        var dot = document.createElement('i'); dot.className = 'idot'; dot.setAttribute('aria-hidden', 'true');
+        b.appendChild(dot); b.appendChild(document.createTextNode(it.name));
+        host.appendChild(b);
+      });
     });
+  }
+  /* 지표 설정 모달 — 체크 상태를 S.ind와 동기화 */
+  function syncIndModal(){
+    var modal = $('indSettingsModal'); if (!modal) return;
+    Array.prototype.forEach.call(modal.querySelectorAll('input[type="checkbox"][data-ind]'), function(cb){
+      var k = cb.getAttribute('data-ind');
+      var on = !!(S.ind && S.ind[k]);
+      cb.checked = on;
+      var row = cb.closest ? cb.closest('.indrow') : null;
+      if (row) row.classList.toggle('on', on);
+    });
+  }
+  /* 모달 검색 필터 — 한글·영문·약어(data-search) 실시간 필터, 매칭 없는 카테고리 섹션은 숨김 */
+  function filterIndModal(q){
+    var modal = $('indSettingsModal'); if (!modal) return;
+    var needle = String(q || '').trim().toLowerCase();
+    var rows = modal.querySelectorAll('.indrow');
+    var any = 0;
+    Array.prototype.forEach.call(rows, function(row){
+      var hay = ((row.getAttribute('data-search') || '') + ' ' + (row.textContent || '')).toLowerCase();
+      var hit = !needle || hay.indexOf(needle) >= 0;
+      row.hidden = !hit;
+      if (hit) any++;
+    });
+    Array.prototype.forEach.call(modal.querySelectorAll('.indgroup'), function(g){
+      g.hidden = g.querySelectorAll('.indrow:not([hidden])').length === 0;
+    });
+    var empty = $('indNoResult');
+    if (empty) empty.hidden = any > 0;
+  }
+  function openIndSettings(){
+    var modal = $('indSettingsModal'); if (!modal || S.indModalOpen) return;
+    S.indModalOpen = true;
+    S.indModalPrevOverflow = document.body.style.overflow || '';
+    syncIndModal();
+    var si = $('indSearchInput'); if (si) si.value = '';
+    filterIndModal('');
+    modal.hidden = false;
+    document.body.classList.add('ind-modal-open');
+    document.body.style.overflow = 'hidden';
+    syncIndicatorChips();
+    if (si){ try { si.focus(); } catch (e) {} }
+  }
+  function closeIndSettings(){
+    var modal = $('indSettingsModal'); if (!modal || !S.indModalOpen) return;
+    S.indModalOpen = false;
+    modal.hidden = true;
+    document.body.classList.remove('ind-modal-open');
+    if (!S.focusOpen) document.body.style.overflow = S.indModalPrevOverflow || '';
+    S.indModalPrevOverflow = '';
+    syncIndicatorChips();
+  }
+  function setIndicator(key, on){
+    if (!S.ind || !Object.prototype.hasOwnProperty.call(S.ind, key)) return;
+    S.ind[key] = !!on;
+    saveIndicators(); syncIndicatorChips(); syncIndModal(); renderChartPanel();
+  }
+  function resetIndicators(){
+    var out = {};
+    IND_ITEMS.forEach(function(it){ out[it.key] = !!IND_DEFAULT[it.key]; });
+    S.ind = out;
+    saveIndicators(); syncIndicatorChips(); syncIndModal(); renderChartPanel();
   }
 
   /* ─────────── 상수 ─────────── */
@@ -251,7 +379,7 @@
     fund:null, fundErr:null, fundLoading:false,
     chart:null, chartErr:null, chartLoading:false, chartMode:'line', hoverIdx:null, chartMeta:null,
     viewEnd:null, viewCount:65, rangeKey:'3M', focusOpen:false, focusHoverIdx:null, focusChartMeta:null, focusPrevOverflow:'',
-    ind:null,
+    ind:null, indModalOpen:false, indModalPrevOverflow:'',
     flow:null, flowErr:null, flowLoading:false, flowDays:10,
     lab:{ regime:'up', kbasePct:4.64, kAdj:Number(FVREG.up.kAdj), w:Number(FVREG.up.w) },
     labInit:false,
@@ -903,15 +1031,18 @@
       if (has20) lg.push('<span class="lg"><span class="ln" style="border-color:var(--amber)"></span>SMA20</span>');
       if (has60) lg.push('<span class="lg"><span class="ln" style="border-color:var(--violet)"></span>SMA60</span>');
     }
-    if (ind.ichimoku){
+    if (ind.ichi){
       lg.push('<span class="lg"><span class="ln" style="border-color:' + P.tenkan + '"></span>전환 9</span>');
       lg.push('<span class="lg"><span class="ln" style="border-color:' + P.kijun + '"></span>기준 26</span>');
       lg.push('<span class="lg"><span class="ln dashes" style="border-color:' + P.chikou + '"></span>후행 26</span>');
       lg.push('<span class="lg"><span class="sw" style="background:' + P.cloudUpFill + ';box-shadow:inset 0 0 0 1px ' + P.cloudUpLine + '"></span>양운</span>');
       lg.push('<span class="lg"><span class="sw" style="background:' + P.cloudDownFill + ';box-shadow:inset 0 0 0 1px ' + P.cloudDownLine + '"></span>음운</span>');
     }
-    if (ind.boll){
+    if (ind.bb){
       lg.push('<span class="lg"><span class="ln" style="border-color:' + P.bollLine + '"></span>볼린저 20 ±2σ</span>');
+    }
+    if (ind.psar){
+      lg.push('<span class="lg"><span class="sw" style="background:' + P.psarUp + '"></span>PSAR 상승(아래 점) <span class="sw" style="background:' + P.psarDown + '"></span>하락(위 점)</span>');
     }
     if (ind.vp){
       lg.push('<span class="lg"><span class="sw" style="background:' + P.vpBarHi + '"></span>매물대 12구간</span>');
@@ -953,6 +1084,18 @@
     }
     if (ind.rsi){
       lg.push('<span class="lg"><span class="ln" style="border-color:' + P.rsiLine + '"></span>RSI(14) <span class="mut">70 / 30</span></span>');
+    }
+    if (ind.adx){
+      lg.push('<span class="lg"><span class="ln" style="border-color:' + P.adxLine + '"></span>ADX(14) <span class="ln" style="border-color:' + P.adxPlus + '"></span>+DI <span class="ln" style="border-color:' + P.adxMinus + '"></span>-DI <span class="mut">25↑ 추세 / 20↓ 횡보</span></span>');
+    }
+    if (ind.macd){
+      lg.push('<span class="lg"><span class="ln" style="border-color:' + P.macdLine + '"></span>MACD <span class="ln dashes" style="border-color:' + P.macdSignal + '"></span>Signal <span class="sw" style="background:' + P.macdHistUp + '"></span>+ <span class="sw" style="background:' + P.macdHistDown + '"></span>−</span>');
+    }
+    if (ind.cmf){
+      lg.push('<span class="lg"><span class="ln" style="border-color:' + P.cmfLine + '"></span>CMF(20) <span class="sw" style="background:' + P.cmfPosFill + '"></span>매집(+) <span class="sw" style="background:' + P.cmfNegFill + '"></span>분산(−)</span>');
+    }
+    if (ind.wr){
+      lg.push('<span class="lg"><span class="ln" style="border-color:' + P.wrLine + '"></span>Williams %R(14) <span class="mut">-20 / -50 / -80</span></span>');
     }
     currentFairLines().forEach(function(f){
       lg.push('<span class="lg" style="color:' + f.color + '"><span class="ln dash" style="border-color:' + f.color + '"></span>' + esc(f.label) + ' 적정가 ' + fmt(f.value) + '</span>');
@@ -1037,6 +1180,14 @@
         var stdv = md.sub.st.dir[gI];
         bits.push('ST ' + (stdv === 1 ? '매수' : (stdv === -1 ? '매도' : '—')));
       }
+      if (indR.psar && md.sub.psar && md.sub.psar.dir){
+        var psdv = md.sub.psar.dir[gI];
+        bits.push('PSAR ' + (psdv === 1 ? '상승' : (psdv === -1 ? '하락' : '—')));
+      }
+      if (indR.adx && md.sub.adx) bits.push('ADX ' + fmtSubVal(md.sub.adx.adx[gI], 1));
+      if (indR.macd && md.sub.macd) bits.push('MACD ' + fmtSubVal(md.sub.macd.macd[gI], 1));
+      if (indR.cmf && md.sub.cmf) bits.push('CMF ' + fmtSubVal(md.sub.cmf[gI], 2));
+      if (indR.wr && md.sub.wr) bits.push('W%R ' + fmtSubVal(md.sub.wr[gI], 1));
       if (bits.length) el.innerHTML += ' · <span class="mut">' + bits.join(' · ') + '</span>';
     }
   }
@@ -1085,6 +1236,13 @@
       stUp:'#FF453A', stDown:'#0A84FF', stUpBg:'rgba(255,69,58,0.18)', stDownBg:'rgba(10,132,255,0.20)',
       /* 보조 지표 서브차트 CCI·OBV·RSI (다크) */
       cciLine:'#40C8E0', obvLine:'#FF9F0A', obvSignal:'#98989D', rsiLine:'#BF5AF2',
+      /* 신규 5종 지표 (다크) — PSAR · ADX/DMI · MACD · CMF · Williams %R */
+      psarUp:'#FF453A', psarDown:'#0A84FF',
+      adxLine:'#FFD60A', adxPlus:'#FF453A', adxMinus:'#0A84FF',
+      adxTrendFill:'rgba(48,209,88,0.10)', adxSideFill:'rgba(142,142,147,0.14)',
+      macdLine:'#64D2FF', macdSignal:'#FF9F0A', macdHistUp:'rgba(255,69,58,0.62)', macdHistDown:'rgba(10,132,255,0.62)',
+      cmfLine:'#5E5CE6', cmfPosFill:'rgba(255,69,58,0.22)', cmfNegFill:'rgba(10,132,255,0.24)',
+      wrLine:'#FF375F',
       subPanelBg:'rgba(255,255,255,0.028)', subTitle:'rgba(235,235,245,0.86)',
       obZoneFill:'rgba(255,69,58,0.10)', osZoneFill:'rgba(10,132,255,0.10)',
       axisBg:'rgba(28,28,30,0.78)'
@@ -1120,6 +1278,13 @@
       stUp:'#FF3B30', stDown:'#007AFF', stUpBg:'rgba(255,59,48,0.12)', stDownBg:'rgba(0,122,255,0.12)',
       /* 보조 지표 서브차트 CCI·OBV·RSI (라이트) */
       cciLine:'#30B0C7', obvLine:'#FF9500', obvSignal:'#8E8E93', rsiLine:'#AF52DE',
+      /* 신규 5종 지표 (라이트) — PSAR · ADX/DMI · MACD · CMF · Williams %R */
+      psarUp:'#FF3B30', psarDown:'#007AFF',
+      adxLine:'#B25000', adxPlus:'#FF3B30', adxMinus:'#007AFF',
+      adxTrendFill:'rgba(52,199,89,0.09)', adxSideFill:'rgba(142,142,147,0.11)',
+      macdLine:'#0071A4', macdSignal:'#FF9500', macdHistUp:'rgba(255,59,48,0.55)', macdHistDown:'rgba(0,122,255,0.55)',
+      cmfLine:'#5856D6', cmfPosFill:'rgba(255,59,48,0.18)', cmfNegFill:'rgba(0,122,255,0.18)',
+      wrLine:'#D70036',
       subPanelBg:'rgba(0,0,0,0.022)', subTitle:'rgba(29,29,31,0.84)',
       obZoneFill:'rgba(255,59,48,0.08)', osZoneFill:'rgba(0,122,255,0.08)',
       axisBg:'rgba(255,255,255,0.80)'
@@ -1166,11 +1331,21 @@
     if (ind.cci && IND && IND.cci) subKeys.push('cci');
     if (ind.obv && IND && IND.obv) subKeys.push('obv');
     if (ind.rsi && IND && IND.rsi) subKeys.push('rsi');
+    if (ind.adx && IND && IND.adx) subKeys.push('adx');
+    if (ind.macd && IND && IND.macd) subKeys.push('macd');
+    if (ind.cmf && IND && IND.cmf) subKeys.push('cmf');
+    if (ind.wr && IND && IND.williamsR) subKeys.push('wr');
     var W0 = Math.max(260, Math.floor(rect.width));
     var subNarrow0 = W0 < 560;
     var subH = isFocus ? (subNarrow0 ? 88 : 100) : (subNarrow0 ? 68 : 78);
     var subGap = 8;
     var subCount = subKeys.length;
+    if (isFocus && subCount){
+      /* 집중 뷰는 주어진 높이 안에서 서브차트를 나눠 쓴다 — 7개까지 켜도 메인 차트가 1/3 이상 남도록 압축 */
+      var focusAvailH = Math.max(200, Math.floor(rect.height));
+      var focusSubMax = Math.floor((focusAvailH * 0.64) / subCount) - subGap;
+      if (subH > focusSubMax) subH = Math.max(40, focusSubMax);
+    }
     var subBlock = subCount ? subCount * (subH + subGap) : 0;
     if (!isFocus){
       var subVar = subBlock ? (subBlock + 'px') : '0px';
@@ -1201,7 +1376,7 @@
     /* 지표는 전체 로드 데이터로 계산한 뒤, 현재 뷰포트 구간만 잘라 그린다 → 과거로 스크롤해도 끊기지 않는다 */
     var closes = all.map(function(b){ return b.close; });
     var s20 = sma(closes, 20), s60 = sma(closes, 60);
-    var smaOn = !!ind.sma, ichiOn = !!ind.ichimoku, bollOn = !!ind.boll, vpOn = !!ind.vp, fibOn = !!ind.fib, fibExtOn = !!ind.fibExt;
+    var smaOn = !!ind.sma, ichiOn = !!ind.ichi, bollOn = !!ind.bb, vpOn = !!ind.vp, fibOn = !!ind.fib, fibExtOn = !!ind.fibExt;
     var ichi = (ichiOn && IND) ? IND.ichimoku(all) : null;
     var boll = (bollOn && IND) ? IND.bollinger(closes, 20, 2) : null;
     /* 피보나치: 지금 보이는 뷰포트(스크롤·줌 구간)의 고점~저점으로 매번 다시 계산한다 */
@@ -1216,10 +1391,22 @@
     var obvRes = (obvOn && IND && IND.obv) ? IND.obv(all, 20) : null;
     var rsiArr = (rsiOn && IND && IND.rsi) ? IND.rsi(all, 14) : null;
     var stRes = (stOn && IND && IND.supertrend) ? IND.supertrend(all, 10, 3) : null;
+    /* 신규 5종 — Parabolic SAR(메인) · ADX/DMI · MACD · CMF · Williams %R(하단 서브차트) */
+    var psarOn = !!ind.psar, adxOn = !!ind.adx, macdOn = !!ind.macd, cmfOn = !!ind.cmf, wrOn = !!ind.wr;
+    var psarRes = (psarOn && IND && IND.parabolicSar) ? IND.parabolicSar(all) : null;
+    var adxRes = (adxOn && IND && IND.adx) ? IND.adx(all, 14) : null;
+    var macdRes = (macdOn && IND && IND.macd) ? IND.macd(all, 12, 26, 9) : null;
+    var cmfArr = (cmfOn && IND && IND.cmf) ? IND.cmf(all, 20) : null;
+    var wrArr = (wrOn && IND && IND.williamsR) ? IND.williamsR(all, 14) : null;
     if (!cciArr) cciOn = false;
     if (!obvRes) obvOn = false;
     if (!rsiArr) rsiOn = false;
     if (!stRes) stOn = false;
+    if (!psarRes) psarOn = false;
+    if (!adxRes) adxOn = false;
+    if (!macdRes) macdOn = false;
+    if (!cmfArr) cmfOn = false;
+    if (!wrArr) wrOn = false;
 
     var lo = Infinity, hi = -Infinity;
     for (var i = 0; i < n; i++){
@@ -1245,6 +1432,9 @@
     }
     if (stRes){
       for (var ks = baseIdx; ks < viewStop; ks++) extendLoHi(stRes.line[ks]);
+    }
+    if (psarRes && psarRes.sar){
+      for (var kps = baseIdx; kps < viewStop; kps++) extendLoHi(psarRes.sar[kps]);
     }
     if (!isFinite(lo) || !isFinite(hi)) return;
     if (hi === lo){ hi = lo * 1.01 + 1; lo = lo * 0.99; }
@@ -1762,6 +1952,23 @@
       ctx.restore();
     }
 
+    /* ── Parabolic SAR — 캔들 위(하락=파랑) / 아래(상승=빨강) 작은 점(•) 오버레이 ── */
+    if (psarRes && psarRes.sar){
+      ctx.save();
+      ctx.beginPath(); ctx.rect(padL, priceTop, plotW, priceH); ctx.clip();
+      var psarR = isFocus ? 2.6 : (narrow ? 1.6 : 2.1);
+      for (var psi = 0; psi < n; psi++){
+        var psv = psarRes.sar[baseIdx + psi];
+        if (psv === null || psv === undefined || !isFinite(psv)) continue;
+        var psd = psarRes.dir[baseIdx + psi];
+        ctx.beginPath();
+        ctx.arc(xC(psi), yP(psv), psarR, 0, Math.PI * 2);
+        ctx.fillStyle = psd === -1 ? P.psarDown : P.psarUp;   // 캔들 위(하락 추세)=파랑 · 아래(상승 추세)=빨강
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     /* ── 피보나치 레벨 라벨 — 우측 현재가·적정가 필과 겹치지 않게 플롯 좌측 안쪽에 정돈 ── */
     if (fibLevels){
       var fibFontPx = isFocus ? 10.5 : 9.5;
@@ -2111,11 +2318,129 @@
           }
           sbSeries(rsiArr, sbTop, subH, sbRlo, sbRhi, P.rsiLine, [], isFocus ? 1.9 : 1.6);
           sbTitle('RSI(14) ' + fmtSubVal(sbRsiLast, 1), P.rsiLine, sbTop);
+        } else if (sbKey === 'adx' && adxRes){
+          /* ADX(14) — 굵은 ADX선 · +DI 빨강 · -DI 파랑 · 25 추세 기준선 · 25↑ 추세장 / 20↓ 횡보장 음영 */
+          var sbAdxMax = 30, sbAdxLast = null, sbPdiLast = null, sbMdiLast = null;
+          for (var sbAi = 0; sbAi < n; sbAi++){
+            var sbAv = adxRes.adx[baseIdx + sbAi];
+            var sbAp = adxRes.plusDI[baseIdx + sbAi];
+            var sbAm = adxRes.minusDI[baseIdx + sbAi];
+            if (sbAv !== null && sbAv !== undefined && isFinite(sbAv)){ if (sbAv > sbAdxMax) sbAdxMax = sbAv; sbAdxLast = sbAv; }
+            if (sbAp !== null && sbAp !== undefined && isFinite(sbAp)){ if (sbAp > sbAdxMax) sbAdxMax = sbAp; sbPdiLast = sbAp; }
+            if (sbAm !== null && sbAm !== undefined && isFinite(sbAm)){ if (sbAm > sbAdxMax) sbAdxMax = sbAm; sbMdiLast = sbAm; }
+          }
+          var sbAdxHi = sbAdxMax * 1.08;
+          if (!(sbAdxHi > 0)) sbAdxHi = 40;
+          var sbYadx = function(v){ return (sbTop + subH - 5) - ((v / sbAdxHi)) * (subH - 10); };
+          ctx.save(); roundRect(ctx, padL, sbTop, plotW, subH, 8); ctx.clip();
+          ctx.fillStyle = P.adxTrendFill; ctx.fillRect(padL, sbTop + 5, plotW, Math.max(0, sbYadx(25) - (sbTop + 5)));
+          ctx.fillStyle = P.adxSideFill; ctx.fillRect(padL, sbYadx(20), plotW, Math.max(0, (sbBot - 5) - sbYadx(20)));
+          ctx.restore();
+          var sbAdxLines = [[25, '25', [4, 3], 0.9], [20, '20', [2, 4], 0.55]];
+          for (var sbAl = 0; sbAl < sbAdxLines.length; sbAl++){
+            var sbAln = sbAdxLines[sbAl];
+            var sbAly = Math.round(sbYadx(sbAln[0])) + 0.5;
+            if (sbAly < sbTop + 4 || sbAly > sbBot - 4) continue;
+            ctx.strokeStyle = P.axis; ctx.globalAlpha = sbAln[3]; ctx.lineWidth = 1; ctx.setLineDash(sbAln[2]);
+            ctx.beginPath(); ctx.moveTo(padL, sbAly); ctx.lineTo(W - padR, sbAly); ctx.stroke();
+            ctx.setLineDash([]); ctx.globalAlpha = 1;
+            sbYLabel(sbAln[1], sbAly);
+          }
+          sbSeries(adxRes.plusDI, sbTop, subH, 0, sbAdxHi, P.adxPlus, [], isFocus ? 1.5 : 1.2);
+          sbSeries(adxRes.minusDI, sbTop, subH, 0, sbAdxHi, P.adxMinus, [], isFocus ? 1.5 : 1.2);
+          sbSeries(adxRes.adx, sbTop, subH, 0, sbAdxHi, P.adxLine, [], isFocus ? 2.6 : 2.2);
+          sbTitle('ADX(14) ' + fmtSubVal(sbAdxLast, 1) + (narrow ? '' : ' · +DI ' + fmtSubVal(sbPdiLast, 1) + ' / -DI ' + fmtSubVal(sbMdiLast, 1)), P.adxLine, sbTop);
+        } else if (sbKey === 'macd' && macdRes){
+          /* MACD(12, 26, 9) — 0선 기준 히스토그램(양수 빨강 / 음수 파랑) · MACD선 · Signal선 */
+          var sbMlo = 0, sbMhi = 0, sbMacdLast = null;
+          for (var sbMi = 0; sbMi < n; sbMi++){
+            var sbMvMacd = macdRes.macd[baseIdx + sbMi];
+            var sbMvSig = macdRes.signal[baseIdx + sbMi];
+            var sbMvHist = macdRes.hist[baseIdx + sbMi];
+            if (sbMvMacd !== null && sbMvMacd !== undefined && isFinite(sbMvMacd)){ if (sbMvMacd < sbMlo) sbMlo = sbMvMacd; if (sbMvMacd > sbMhi) sbMhi = sbMvMacd; sbMacdLast = sbMvMacd; }
+            if (sbMvSig !== null && sbMvSig !== undefined && isFinite(sbMvSig)){ if (sbMvSig < sbMlo) sbMlo = sbMvSig; if (sbMvSig > sbMhi) sbMhi = sbMvSig; }
+            if (sbMvHist !== null && sbMvHist !== undefined && isFinite(sbMvHist)){ if (sbMvHist < sbMlo) sbMlo = sbMvHist; if (sbMvHist > sbMhi) sbMhi = sbMvHist; }
+          }
+          if (sbMhi === sbMlo){ var sbMpad0 = Math.abs(sbMhi) * 0.02 || 1; sbMlo -= sbMpad0; sbMhi += sbMpad0; }
+          else { var sbMpad = (sbMhi - sbMlo) * 0.12; sbMlo -= sbMpad; sbMhi += sbMpad; }
+          var sbYm = function(v){ return (sbTop + subH - 5) - ((v - sbMlo) / (sbMhi - sbMlo)) * (subH - 10); };
+          var sbMy0 = Math.round(sbYm(0)) + 0.5;
+          var sbBarW = Math.max(1, Math.min(6, slot * 0.62));
+          ctx.save(); roundRect(ctx, padL, sbTop, plotW, subH, 8); ctx.clip();
+          for (var sbHi = 0; sbHi < n; sbHi++){
+            var hv = macdRes.hist[baseIdx + sbHi];
+            if (hv === null || hv === undefined || !isFinite(hv)) continue;
+            var hy = sbYm(hv);
+            var hx = xC(sbHi) - sbBarW / 2;
+            ctx.fillStyle = hv >= 0 ? P.macdHistUp : P.macdHistDown;
+            ctx.fillRect(Math.max(padL, hx), Math.min(sbMy0, hy), sbBarW, Math.max(0.5, Math.abs(hy - sbMy0)));
+          }
+          ctx.restore();
+          ctx.strokeStyle = P.axis; ctx.globalAlpha = 0.6; ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
+          ctx.beginPath(); ctx.moveTo(padL, sbMy0); ctx.lineTo(W - padR, sbMy0); ctx.stroke();
+          ctx.setLineDash([]); ctx.globalAlpha = 1;
+          sbYLabel('0', sbMy0);
+          sbSeries(macdRes.macd, sbTop, subH, sbMlo, sbMhi, P.macdLine, [], isFocus ? 1.9 : 1.6);
+          sbSeries(macdRes.signal, sbTop, subH, sbMlo, sbMhi, P.macdSignal, [3, 3], isFocus ? 1.5 : 1.2);
+          sbTitle('MACD(12,26,9) ' + fmtSubVal(sbMacdLast, 1), P.macdLine, sbTop);
+        } else if (sbKey === 'cmf' && cmfArr){
+          /* CMF(20) — 0선 기준 양수 매집(빨강) / 음수 분산(파랑) 막대 음영 + CMF선 */
+          var sbCmfAbs = 0.05, sbCmfLast = null;
+          for (var sbCi = 0; sbCi < n; sbCi++){
+            var cv = cmfArr[baseIdx + sbCi];
+            if (cv === null || cv === undefined || !isFinite(cv)) continue;
+            var cav = Math.abs(cv);
+            if (cav > sbCmfAbs) sbCmfAbs = cav;
+            sbCmfLast = cv;
+          }
+          sbCmfAbs = Math.min(1, sbCmfAbs * 1.18);
+          var sbYcmf = function(v){ return (sbTop + subH - 5) - ((v + sbCmfAbs) / (2 * sbCmfAbs)) * (subH - 10); };
+          var sbCy0 = Math.round(sbYcmf(0)) + 0.5;
+          var sbCbarW = Math.max(1, Math.min(6, slot * 0.62));
+          ctx.save(); roundRect(ctx, padL, sbTop, plotW, subH, 8); ctx.clip();
+          for (var sbCk = 0; sbCk < n; sbCk++){
+            var ccv = cmfArr[baseIdx + sbCk];
+            if (ccv === null || ccv === undefined || !isFinite(ccv)) continue;
+            var ccy = sbYcmf(ccv);
+            var ccx = xC(sbCk) - sbCbarW / 2;
+            ctx.fillStyle = ccv >= 0 ? P.cmfPosFill : P.cmfNegFill;
+            ctx.fillRect(Math.max(padL, ccx), Math.min(sbCy0, ccy), sbCbarW, Math.max(0.5, Math.abs(ccy - sbCy0)));
+          }
+          ctx.restore();
+          ctx.strokeStyle = P.axis; ctx.globalAlpha = 0.6; ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
+          ctx.beginPath(); ctx.moveTo(padL, sbCy0); ctx.lineTo(W - padR, sbCy0); ctx.stroke();
+          ctx.setLineDash([]); ctx.globalAlpha = 1;
+          sbYLabel('0', sbCy0);
+          sbSeries(cmfArr, sbTop, subH, -sbCmfAbs, sbCmfAbs, P.cmfLine, [], isFocus ? 1.9 : 1.6);
+          sbTitle('CMF(20) ' + fmtSubVal(sbCmfLast, 2), P.cmfLine, sbTop);
+        } else if (sbKey === 'wr' && wrArr){
+          /* Williams %R(14) — -20 과매수 / -50 / -80 과매도 기준선과 음영 */
+          var sbWrLast = null;
+          for (var sbWi = 0; sbWi < n; sbWi++){
+            var wv = wrArr[baseIdx + sbWi];
+            if (wv !== null && wv !== undefined && isFinite(wv)) sbWrLast = wv;
+          }
+          var sbYw = function(v){ return (sbTop + subH - 5) - ((v + 100) / 100) * (subH - 10); };
+          ctx.save(); roundRect(ctx, padL, sbTop, plotW, subH, 8); ctx.clip();
+          ctx.fillStyle = P.obZoneFill; ctx.fillRect(padL, sbTop + 5, plotW, Math.max(0, sbYw(-20) - (sbTop + 5)));
+          ctx.fillStyle = P.osZoneFill; ctx.fillRect(padL, sbYw(-80), plotW, Math.max(0, (sbBot - 5) - sbYw(-80)));
+          ctx.restore();
+          var sbWLines = [[-20, '-20', [4, 3], 0.9], [-50, '-50', [2, 4], 0.5], [-80, '-80', [4, 3], 0.9]];
+          for (var sbWl = 0; sbWl < sbWLines.length; sbWl++){
+            var sbWln = sbWLines[sbWl];
+            var sbWly = Math.round(sbYw(sbWln[0])) + 0.5;
+            ctx.strokeStyle = P.axis; ctx.globalAlpha = sbWln[3]; ctx.lineWidth = 1; ctx.setLineDash(sbWln[2]);
+            ctx.beginPath(); ctx.moveTo(padL, sbWly); ctx.lineTo(W - padR, sbWly); ctx.stroke();
+            ctx.setLineDash([]); ctx.globalAlpha = 1;
+            sbYLabel(sbWln[1], sbWly);
+          }
+          sbSeries(wrArr, sbTop, subH, -100, 0, P.wrLine, [], isFocus ? 1.9 : 1.6);
+          sbTitle('W%R(14) ' + fmtSubVal(sbWrLast, 1), P.wrLine, sbTop);
         }
       }
     }
 
-    var meta = { padL: padL, plotW: plotW, slot: slot, n: n, baseIdx: baseIdx, xC: xC, yP: yP, priceTop: priceTop, priceBot: priceBot, volTop: volTop, volBot: volBot, W: W, disp: disp, lo: lo, hi: hi, subBlock: subBlock, subKeys: subKeys, sub: { cci: cciArr, obv: obvRes, rsi: rsiArr, st: stRes } };
+    var meta = { padL: padL, plotW: plotW, slot: slot, n: n, baseIdx: baseIdx, xC: xC, yP: yP, priceTop: priceTop, priceBot: priceBot, volTop: volTop, volBot: volBot, W: W, disp: disp, lo: lo, hi: hi, subBlock: subBlock, subKeys: subKeys, sub: { cci: cciArr, obv: obvRes, rsi: rsiArr, st: stRes, psar: psarRes, adx: adxRes, macd: macdRes, cmf: cmfArr, wr: wrArr } };
     S[T.meta] = meta;
 
     /* 호버 크로스헤어 */
@@ -2743,6 +3068,12 @@
         S.hoverIdx = null; S.focusHoverIdx = null;
         renderChartPanel(); return;
       }
+      var indOpenBtn = e.target && e.target.closest ? e.target.closest('.indsetbtn') : null;
+      if (indOpenBtn){ openIndSettings(); return; }
+      var indCloseEl = e.target && e.target.closest ? e.target.closest('[data-ind-close]') : null;
+      if (indCloseEl){ closeIndSettings(); return; }
+      if (t && t.id === 'indResetBtn'){ resetIndicators(); return; }
+      if (t && t.id === 'indApplyBtn'){ closeIndSettings(); return; }
       var indBtn = e.target && e.target.closest ? (e.target.closest('#chartIndicatorChips button[data-ind]') || e.target.closest('#focusIndicatorChips button[data-ind]')) : null;
       if (indBtn){
         var ik = indBtn.getAttribute('data-ind');
@@ -2841,9 +3172,24 @@
     bindChartGestures('chartCanvas', 'main');
     bindChartGestures('focusChartCanvas', 'focus');
 
-    // 집중 차트 뷰: ESC 닫기
+    // 지표 설정 모달 — 체크 토글(즉시 반영) · 검색 필터
+    var indModalEl = $('indSettingsModal');
+    if (indModalEl){
+      indModalEl.addEventListener('change', function(e){
+        var t = e.target;
+        if (!t || t.type !== 'checkbox' || !t.getAttribute('data-ind')) return;
+        setIndicator(t.getAttribute('data-ind'), t.checked);
+      });
+      var indSearchEl = $('indSearchInput');
+      if (indSearchEl) indSearchEl.addEventListener('input', function(){ filterIndModal(this.value); });
+    }
+
+    // 집중 차트 뷰: ESC 닫기 (모달이 열려 있으면 모달을 먼저 닫는다)
     document.addEventListener('keydown', function(e){
-      if ((e.key === 'Escape' || e.key === 'Esc') && S.focusOpen){ closeChartFocus(); }
+      if (e.key === 'Escape' || e.key === 'Esc'){
+        if (S.indModalOpen){ closeIndSettings(); return; }
+        if (S.focusOpen){ closeChartFocus(); }
+      }
     });
 
     // 테마 전환 시 차트·범례·국면 색 즉시 다시 그리기
