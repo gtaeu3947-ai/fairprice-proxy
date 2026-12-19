@@ -332,7 +332,11 @@
     if (!(wave > 0)) return null;
     var dir = trend === 'up' ? 1 : -1;
     var levels = FIB_EXT_RATIOS.map(function (r) {
-      return { ratio: r, label: fibLabel(r), price: c.price + dir * wave * r };
+      var price = c.price + dir * wave * r;
+      var lv = { ratio: r, label: fibLabel(r), price: price };
+      // 하락 확장에서 목표가가 0 이하가 되는 레벨은 표시하지 않는다(invalid 표시 — 캔버스 라인·라벨·배지·범례 생략).
+      if (!(price > 0)) lv.invalid = true;
+      return lv;
     });
     return {
       trend: trend,
@@ -464,25 +468,31 @@
   }
 
   /**
-   * 피보나치 파동 매수(빨간 ▲)·매도(파란 ▼) 참고 화살표 마커 (자동 파동 추정 · 참고용, 투자 권유 아님)
+   * 피보나치 파동 매수(빨간 ▲)·익절 매도(파란 ▼)·반등 저항·지지 이탈 참고 마커 (자동 파동 추정 · 참고용, 투자 권유 아님)
    *   같은 구간(startIdx..endIdx)의 fibonacciRetracement·fibonacciExtension 결과를 재사용해
    *   현재 보이는 구간 안의 대표 시점에 매수/매도 참고 마커를 뽑는다.
-   *   색상 매핑(한국 증시 관례): 매수 kind:'buy' = 빨간 화살표 · 매도 kind:'sell' = 파란 화살표.
+   *   kind 매핑(한국 증시 관례):
+   *     · kind:'buy'     빨간 ▲ — 상승 추세의 2파·3파 매수
+   *     · kind:'sell'    파란 ▼ — 상승 추세의 익절 매도(5파, 161.8% 확장 도달)에만 사용
+   *     · kind:'resist'  주황/앰버 마름모 — 하락 추세의 기술적 반등 저항 (tag:'반등', label:'반등 저항')
+   *     · kind:'invalid' 회색 마름모 — 2파 진입 뒤 지지(78.6% 되돌림) 이탈 (tag:'이탈', label:'지지 이탈')
    *
    *   파동 프레임 — 확장(A→B→C)이 잡히면 그 B·C를 쓰고(구간 끝 봉이 신고가/신저가면 확장이
    *   직전 스윙을 B로 다시 잡아 C를 찾는다), 확장이 없으면 되돌림의 고점/저점을 B로 쓴다.
    *   상승 추세(trend:'up'):
    *     · 2파 매수(tag:'2파'): B 고점 이후 저가가 되돌림 38.2~61.8%(±5%p) 밴드에 눌리고
    *       종가가 밴드 아래로 이탈하지 않은 첫 봉 (봉 저가에 빨간 ▲)
+   *     · 2파 무효(tag:'이탈'): 2파 진입 봉 이후 3파 돌파 전에 종가가 78.6% 되돌림(A 저점 여유)을
+   *       이탈하면 빨간 2파 매수 대신 kind:'invalid'로 바꾼다(이미 무너진 자리를 매수로 오인하지 않게)
    *     · 3파 매수(tag:'3파'): 2파 눌림 이후 종가가 직전 고점 B를 상향 돌파한 첫 봉 (빨간 ▲)
    *     · 5파 매도(tag:'5파'): 확장이 있을 때 고가/종가가 161.8% 이상 도달한 첫 봉 (파란 ▼)
    *     · 현재가 확장 161.8% 이상(wave5)이면 마지막 봉에도 매도(tag:'매도') — 같은 봉 중복 방지
    *   하락 추세(trend:'down'):
-   *     · 반등 매도(tag:'반등'): 저점 B 이후 고가가 되돌림 38.2~61.8%(±5%p) 밴드에 닿은 첫 봉 (파란 ▼)
-   *     · 하락 추세에서는 대표 반등 매도 1개만 둔다 — 저점 이탈이 크게 진행돼도 추가 매도로 과밀하게 하지 않음
-   *   과밀 방지: 최대 5개, 같은 kind(매수/매도)는 최소 4봉 간격(WAVE_SIG_MIN_GAP). 간격 안에 겹치면
+   *     · 반등 저항(tag:'반등'): 저점 B 이후 고가가 되돌림 38.2~61.8%(±5%p) 밴드에 닿은 첫 봉 (kind:'resist')
+   *     · 하락 추세에서는 대표 반등 저항 1개만 둔다 — 저점 이탈이 크게 진행돼도 추가로 과밀하게 하지 않음
+   *   과밀 방지: 최대 5개, 같은 kind는 최소 4봉 간격(WAVE_SIG_MIN_GAP). 간격 안에 겹치면
    *   우선순위가 높은 쪽(3파 돌파 > 2파, 5파 도달 > 현재/반등)을 남긴다.
-   *   각 항목: { idx, time, price, kind:'buy'|'sell', tag, label, reason }
+   *   각 항목: { idx, time, price, kind:'buy'|'sell'|'resist'|'invalid', tag, label, reason }
    *   빈 배열·잘못된 인덱스·평탄 구간(고가=저가)처럼 유효하지 않은 구간은 [].
    */
   var WAVE_SIG_MIN_GAP = 4;   // 같은 kind 화살표 최소 간격(봉)
@@ -515,28 +525,51 @@
       // 2파 매수 — B 고점 이후 저가가 38.2~61.8%(±5%p) 되돌림 밴드에 눌리고 종가가 밴드 아래로 이탈하지 않은 첫 봉
       var zHi = bPrice - wave * (0.382 - WAVE_SIG_ZONE_NEAR / 100); // 밴드 위(얕은 쪽) 가격
       var zLo = bPrice - wave * (0.618 + WAVE_SIG_ZONE_NEAR / 100); // 밴드 아래(깊은 쪽) 가격
-      var twoIdx = -1;
+      var twoIdx = -1, twoLow = null;
       for (var i2 = bIdx + 1; i2 <= e; i2++) {
         var b2 = bars[i2] || {};
         var l2 = num(b2.low), c2 = num(b2.close);
         if (l2 === null) continue;
         if (l2 <= zHi + eps && (c2 === null || c2 >= zLo - eps)) {
-          twoIdx = i2;
-          pushCand(i2, 'buy', '2파', '2파', l2,
-            '고점 ' + waveFmt(bPrice) + ' 이후 38.2~61.8% 되돌림 구간(' + waveFmt(zLo) + '~' + waveFmt(zHi) + ') 저가 진입 · 지지 참고', 1);
+          twoIdx = i2; twoLow = l2;
           break;
         }
       }
-      // 3파 매수 — 2파 눌림 이후 종가가 직전 고점 B를 상향 돌파한 첫 봉
-      var bStart = (twoIdx >= 0 ? twoIdx + 1 : bIdx + 1);
-      for (var i3 = bStart; i3 <= e; i3++) {
-        var b3 = bars[i3] || {};
-        var c3 = num(b3.close), l3 = num(b3.low);
-        if (c3 === null) continue;
-        if (c3 > bPrice + eps) {
-          pushCand(i3, 'buy', '3파', '3파', l3 === null ? c3 : l3,
-            '종가 ' + waveFmt(c3) + ' · 직전 고점 ' + waveFmt(bPrice) + ' 상향 돌파(3파 참고)', 2);
-          break;
+      // 2파 무효 — 2파 진입 봉 이후 3파 돌파 전에 종가가 78.6% 되돌림(A 저점 여유)을 이탈하면
+      // 빨간 2파 매수 대신 kind:'invalid'(지지 이탈)로 바꾼다. 3파 돌파가 먼저 나오면 지지를 지킨 것이므로 2파 매수 유지.
+      var twoInvalidClose = null;
+      if (twoIdx >= 0) {
+        var invLine = bPrice - wave * 0.786;
+        var brkIdx = -1;
+        for (var ib = twoIdx + 1; ib <= e; ib++) {
+          var cb = num((bars[ib] || {}).close);
+          if (cb !== null && cb > bPrice + eps) { brkIdx = ib; break; }
+        }
+        var invStop = brkIdx >= 0 ? brkIdx - 1 : e;
+        for (var iv = twoIdx + 1; iv <= invStop; iv++) {
+          var cv = num((bars[iv] || {}).close);
+          if (cv !== null && cv < invLine - eps) { twoInvalidClose = cv; break; }
+        }
+        if (twoInvalidClose !== null) {
+          pushCand(twoIdx, 'invalid', '이탈', '지지 이탈', twoLow,
+            '2파 진입 뒤 종가 ' + waveFmt(twoInvalidClose) + ' · 78.6% ' + waveFmt(invLine) + ' 이탈 — 2파 지지 무효(매수 아님)', 1);
+        } else {
+          pushCand(twoIdx, 'buy', '2파', '2파', twoLow,
+            '고점 ' + waveFmt(bPrice) + ' 이후 38.2~61.8% 되돌림 구간(' + waveFmt(zLo) + '~' + waveFmt(zHi) + ') 저가 진입 · 지지 참고', 1);
+        }
+      }
+      // 3파 매수 — 2파 눌림 이후 종가가 직전 고점 B를 상향 돌파한 첫 봉 (2파가 무효면 3파 표시 없음)
+      if (twoIdx < 0 || twoInvalidClose === null) {
+        var bStart = (twoIdx >= 0 ? twoIdx + 1 : bIdx + 1);
+        for (var i3 = bStart; i3 <= e; i3++) {
+          var b3 = bars[i3] || {};
+          var c3 = num(b3.close), l3 = num(b3.low);
+          if (c3 === null) continue;
+          if (c3 > bPrice + eps) {
+            pushCand(i3, 'buy', '3파', '3파', l3 === null ? c3 : l3,
+              '종가 ' + waveFmt(c3) + ' · 직전 고점 ' + waveFmt(bPrice) + ' 상향 돌파(3파 참고)', 2);
+            break;
+          }
         }
       }
       // 5파 매도 — 확장 161.8% 이상 도달(고가/종가) 첫 봉 + 현재가 wave5면 마지막 봉
@@ -568,7 +601,7 @@
         }
       }
     } else {
-      // 반등 매도 — 저점 B 이후 고가가 38.2~61.8%(±5%p) 반등 저항 밴드에 닿은 첫 봉 (대표 1개만)
+      // 반등 저항 — 저점 B 이후 고가가 38.2~61.8%(±5%p) 반등 저항 밴드에 닿은 첫 봉 (kind:'resist', 대표 1개만)
       var dzLo = bPrice + wave * (0.382 - WAVE_SIG_ZONE_NEAR / 100); // 밴드 아래(저점 쪽) 가격
       var dzHi = bPrice + wave * (0.618 + WAVE_SIG_ZONE_NEAR / 100); // 밴드 위(고점 쪽) 가격
       for (var d1 = bIdx + 1; d1 <= e; d1++) {
@@ -576,9 +609,9 @@
         var hd = num(bd.high), cd = num(bd.close);
         if (hd === null) continue;
         if (hd >= dzLo - eps && (cd === null || cd <= dzHi + eps)) {
-          pushCand(d1, 'sell', '반등', '반등', hd,
+          pushCand(d1, 'resist', '반등', '반등 저항', hd,
             '저점 ' + waveFmt(bPrice) + ' 이후 38.2~61.8% 반등 저항 구간(' + waveFmt(dzLo) + '~' + waveFmt(dzHi) + ') 고가 도달 · 추격 매수 주의', 1);
-          break;   // 하락 추세는 대표 반등 매도 1개만 — 저점 이탈이 크게 진행돼도 추가 매도 없음
+          break;   // 하락 추세는 대표 반등 저항 1개만 — 저점 이탈이 크게 진행돼도 추가로 과밀하게 하지 않음
         }
       }
     }

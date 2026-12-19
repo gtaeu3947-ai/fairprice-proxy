@@ -815,7 +815,7 @@
       '<b class="wg-title">' + esc(g.badge) + '</b>' +
       '<span class="wg-msg">' + esc(g.message) + '</span>' +
       (g.refLabel ? '<span class="wg-ref">' + esc(g.refLabel) + '</span>' : '') +
-      '<span class="wg-sig"><b class="wa-buy">▲</b> 매수(2·3파) · <b class="wa-sell">▼</b> 매도(5파·반등) <span class="wg-sig-note">(참고용)</span></span>';
+      '<span class="wg-sig"><b class="wa-buy">▲</b> 매수(2·3파) · <b class="wa-sell">▼</b> 익절(5파) · <b class="wa-resist">◆</b> 반등 저항 <span class="wg-sig-note">(참고용)</span></span>';
   }
   function updateWaveGuide(){
     var ind = S.ind || IND_DEFAULT;
@@ -908,7 +908,7 @@
       lg.push('<span class="lg mut lgwrap" data-fibext-off hidden></span>');   // 범위 밖 레벨 목록은 drawChart가 실제 스케일 기준으로 채운다
     }
     if (ind.fib || ind.fibExt){
-      lg.push('<span class="lg wavearrows"><b class="wa-buy">▲</b> 매수(2·3파) · <b class="wa-sell">▼</b> 매도(5파·반등) <span class="mut">(참고용)</span></span>');
+      lg.push('<span class="lg wavearrows"><b class="wa-buy">▲</b> 매수(2·3파) · <b class="wa-sell">▼</b> 익절(5파) · <b class="wa-resist">◆</b> 반등 저항 <span class="mut">(참고용)</span></span>');
     }
     currentFairLines().forEach(function(f){
       lg.push('<span class="lg" style="color:' + f.color + '"><span class="ln dash" style="border-color:' + f.color + '"></span>' + esc(f.label) + ' 적정가 ' + fmt(f.value) + '</span>');
@@ -1020,8 +1020,11 @@
       /* 피보나치 확장 (다크) — 161.8% 황금 확장만 티얼 강조, 나머지는 옅은 티얼 라인 */
       fibExtLine:'rgba(100,210,255,0.30)', fibExtAccent:'#64D2FF', fibExtDiag:'rgba(100,210,255,0.45)',
       fibExtText:'rgba(214,240,255,0.90)', fibExtLabelBg:'rgba(12,34,52,0.78)',
-      /* 피보나치 파동 매수(빨간 ▲)·매도(파란 ▼) 참고 화살표 (다크 · 한국 증시 관례) */
-      waveBuy:'#FF453A', waveSell:'#0A84FF', waveBuyBg:'rgba(255,69,58,0.20)', waveSellBg:'rgba(10,132,255,0.22)'
+      /* 피보나치 파동 매수(빨간 ▲)·익절 매도(파란 ▼)·반등 저항(앰버)·지지 이탈(회색) 참고 마커 (다크 · 한국 증시 관례) */
+      waveBuy:'#FF453A', waveSell:'#0A84FF', waveResist:'#FF9F0A', waveInvalid:'#98989D',
+      waveBuyBg:'rgba(255,69,58,0.20)', waveSellBg:'rgba(10,132,255,0.22)',
+      waveResistBg:'rgba(255,159,10,0.20)', waveInvalidBg:'rgba(152,152,157,0.24)',
+      axisBg:'rgba(28,28,30,0.78)'
     };
     return {
       font:'-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif',
@@ -1046,8 +1049,11 @@
       /* 피보나치 확장 (라이트) — 161.8% 황금 확장만 딥 티얼 강조, 나머지는 옅은 티얼 라인 */
       fibExtLine:'rgba(0,113,164,0.28)', fibExtAccent:'#0071A4', fibExtDiag:'rgba(0,113,164,0.42)',
       fibExtText:'rgba(8,52,78,0.88)', fibExtLabelBg:'rgba(232,246,255,0.82)',
-      /* 피보나치 파동 매수(빨간 ▲)·매도(파란 ▼) 참고 화살표 (라이트 · 한국 증시 관례) */
-      waveBuy:'#FF3B30', waveSell:'#007AFF', waveBuyBg:'rgba(255,59,48,0.12)', waveSellBg:'rgba(0,122,255,0.12)'
+      /* 피보나치 파동 매수(빨간 ▲)·익절 매도(파란 ▼)·반등 저항(앰버)·지지 이탈(회색) 참고 마커 (라이트 · 한국 증시 관례) */
+      waveBuy:'#FF3B30', waveSell:'#007AFF', waveResist:'#C93400', waveInvalid:'#8E8E93',
+      waveBuyBg:'rgba(255,59,48,0.12)', waveSellBg:'rgba(0,122,255,0.12)',
+      waveResistBg:'rgba(201,52,0,0.12)', waveInvalidBg:'rgba(142,142,147,0.16)',
+      axisBg:'rgba(255,255,255,0.80)'
     };
   }
   function fairColor(key, pal){
@@ -1154,11 +1160,13 @@
        y축을 무리하게 찌그러뜨리지 않도록, 161.8% 황금 확장이 봉 가격 범위의 0.9배 안에 들어오면 그만큼(최대 1.9배)만
        넓춰 황금 확장과 그 안쪽 레벨을 수평선으로 그리고, 황금 확장이 그보다 멀면 0.35배까지만 넓힌다.
        스케일에 들어오지 못한 레벨(fibExtOut)은 상단 전용 여백 배지와 범례로 안내한다. */
+    /* 확장 레벨 표시 여부 — 하락 확장에서 0 이하(음수) 목표가가 되는 레벨은 캔버스 라인·라벨·배지·범례에서 생략 */
+    function fibExtVisible(lv){ return !!(lv && isFinite(lv.price) && lv.price > 0 && !lv.invalid); }
     var fibExtOut = [];
     if (fibExt && fibExt.levels){
       var barSpan = Math.max(barHi - barLo, 1e-9);
       var extKeyLv = null;
-      fibExt.levels.forEach(function(lv){ if (!extKeyLv && Math.abs(lv.ratio - 1.618) < 1e-9) extKeyLv = lv; });
+      fibExt.levels.forEach(function(lv){ if (!extKeyLv && fibExtVisible(lv) && Math.abs(lv.ratio - 1.618) < 1e-9) extKeyLv = lv; });
       var extStretch = 0.35;
       if (extKeyLv){
         var extKeyDist = extKeyLv.price > barHi ? extKeyLv.price - barHi : (extKeyLv.price < barLo ? barLo - extKeyLv.price : 0);
@@ -1166,6 +1174,7 @@
       }
       var extCapHi = Math.max(hi, barHi + barSpan * extStretch), extCapLo = Math.min(lo, barLo - barSpan * extStretch);
       fibExt.levels.forEach(function(lv){
+        if (!fibExtVisible(lv)) return;   // 음수·0 이하 목표가 레벨은 스케일·배지·라벨 어디에도 넣지 않는다
         if (lv.price >= lo && lv.price <= hi) return; // 이미 스케일 안에 들어옴
         if (lv.price > hi){
           if (lv.price <= extCapHi) hi = Math.max(hi, lv.price); else fibExtOut.push(lv);
@@ -1175,7 +1184,7 @@
       });
     }
     /* 범례의 '범위 밖' 목록도 차트에서 실제로 잘린 레벨(fibExtOut)과 같은 기준으로 갱신 */
-    var fibExtOffTxt = fibExtOut.length ? '범위 밖 ' + fibExtOut.map(function(l){ return l.label + ' ' + fmt(Math.round(l.price)); }).join(' · ') : '';
+    var fibExtOffTxt = fibExtOut.length ? '범위 밖 ' + fibExtOut.filter(fibExtVisible).map(function(l){ return l.label + ' ' + fmt(Math.round(l.price)); }).join(' · ') : '';
     Array.prototype.forEach.call(document.querySelectorAll('#chartLegend [data-fibext-off], #focusChartLegend [data-fibext-off]'), function(el){ el.textContent = fibExtOffTxt; el.hidden = !fibExtOffTxt; });
     var pad = (hi - lo) * 0.05;
     lo -= pad; hi += pad;
@@ -1186,7 +1195,9 @@
     offRange.forEach(function(f){ if (f.value > hiClass) aboveN++; else belowN++; });
     var badgeGap = isFocus ? 22 : 20;
     var basePadT = isFocus ? 20 : 16, baseGap = isFocus ? 12 : 10;
-    var padL = isFocus ? 10 : 8, padR = isFocus ? 112 : 100, padB = isFocus ? 28 : 24;
+    var narrow = W < 560;   // 모바일·좁은 화면 — 우측 배지 폭에 맞춰 padR을 압축한다
+    var padL = isFocus ? 10 : 8, padB = isFocus ? 28 : 24;
+    var padR = narrow ? 84 : (isFocus ? 100 : 92);
     var extBadgeRow = fibExtOut.length ? 1 : 0;   // 범위 밖 확장 레벨 배지가 차지하는 상단 여백 한 줄
     var padT = basePadT + (aboveN + extBadgeRow) * badgeGap;
     var plotW = W - padL - padR;
@@ -1199,7 +1210,7 @@
     var yP = function(v){ return priceBot - ((v - lo) / range) * priceH; };
     var slot = plotW / n;
     var xC = function(idx){ return padL + slot * (idx + 0.5); };
-    var axisFont = isFocus ? 11 : 10;
+    var axisFont = narrow ? 9.5 : (isFocus ? 11 : 10);
 
     /* ── 그리드: 수평 점선 4개만 (세로 그리드 없음) ── */
     ctx.lineWidth = 1;
@@ -1207,13 +1218,19 @@
     ctx.strokeStyle = P.grid;
     ctx.font = '400 ' + axisFont + 'px ' + P.font;
     ctx.textBaseline = 'middle';
-    var GRID = 4;
+    var GRID = 4, leftAxisMaxW = 0;
     for (var g = 1; g <= GRID; g++){
       var gv = lo + range * (g / (GRID + 1));
       var gy = Math.round(yP(gv)) + 0.5;
       ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(W - padR, gy); ctx.stroke();
+      var gTxt = fmt(Math.round(gv));
+      var gTw = ctx.measureText(gTxt).width;
+      if (gTw > leftAxisMaxW) leftAxisMaxW = gTw;
+      /* 좌측 Y축 숫자 뒤에 옅은 배경 pill — 파란 가격선·지표선이 숫자를 가리지 않게 */
+      roundRect(ctx, padL + 1, gy - axisFont - 1 - axisFont / 2 - 2, Math.ceil(gTw) + 4, axisFont + 4, 4);
+      ctx.fillStyle = P.axisBg; ctx.fill();
       ctx.fillStyle = P.axis; ctx.textAlign = 'left';
-      ctx.fillText(fmt(Math.round(gv)), padL + 2, gy - axisFont - 1);
+      ctx.fillText(gTxt, padL + 3, gy - axisFont - 1);
     }
     ctx.setLineDash([]);
 
@@ -1305,6 +1322,7 @@
       /* 확장 레벨 수평선 — 161.8% 황금 확장만 티얼 실선 강조, 나머지는 얇은 점선 */
       for (var xl = 0; xl < fibExtLevels.length; xl++){
         var xLv = fibExtLevels[xl];
+        if (!fibExtVisible(xLv)) continue;   // 음수·0 이하 목표가 레벨 생략
         if (fibExtOut.indexOf(xLv) >= 0) continue;   // 범위 밖 레벨은 상단 배지·범례로 안내
         var xIsKey = Math.abs(xLv.ratio - 1.618) < 1e-9;
         var xLy = Math.round(yP(xLv.price)) + 0.5;
@@ -1343,11 +1361,12 @@
     /* ── pill 라벨 헬퍼 ── */
     function drawPill(text, x, y, o){
       o = o || {};
-      var font = o.font || ((isFocus ? '600 11px ' : '600 10px ') + P.font);
+      var font = o.font || ((narrow ? '600 9.5px ' : (isFocus ? '600 11px ' : '600 10px ')) + P.font);
       ctx.font = font;
       var tw = ctx.measureText(text).width;
       var maxW = o.maxW || (padR - 8);
-      if (tw + 14 > maxW){ font = (isFocus ? '600 10px ' : '600 9px ') + P.font; ctx.font = font; tw = ctx.measureText(text).width; }
+      if (tw + 14 > maxW){ font = (narrow ? '600 9px ' : (isFocus ? '600 10px ' : '600 9px ')) + P.font; ctx.font = font; tw = ctx.measureText(text).width; }
+      if (tw + 14 > maxW && narrow){ font = '600 8.5px ' + P.font; ctx.font = font; tw = ctx.measureText(text).width; }
       var pw = Math.min(maxW, Math.ceil(tw) + 14), ph = o.h || 17, px = x, py = y - ph / 2;
       roundRect(ctx, px, py, pw, ph, ph / 2);
       if (o.bg){ ctx.fillStyle = o.bg; ctx.fill(); }
@@ -1370,7 +1389,7 @@
       ctx.beginPath(); ctx.moveTo(padL, Math.round(fy) + 0.5); ctx.lineTo(W - padR, Math.round(fy) + 0.5); ctx.stroke();
       ctx.setLineDash([]);
       ctx.globalAlpha = 1;
-      rightLabels.push({ y: fy, text: f.label + ' ' + fmt(Math.round(f.value)), bg: P.pillBg, stroke: fc, fg: fc, h: isFocus ? 19 : 17 });
+      rightLabels.push({ y: fy, text: f.label + ' ' + (narrow ? fmtCompact(f.value) : fmt(Math.round(f.value))), bg: P.pillBg, stroke: fc, fg: fc, h: narrow ? 16 : (isFocus ? 19 : 17) });
     });
 
     /* 현재가 기준선 + 우측 축 pill (범위 밖 적정가 배지·적정가 pill 과 겹치지 않게 같은 축에서 간격 배치) */
@@ -1380,7 +1399,7 @@
       ctx.strokeStyle = P.curLine; ctx.setLineDash([2, 3]); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(W - padR, py); ctx.stroke();
       ctx.setLineDash([]);
-      rightLabels.push({ y: py, text: '현재 ' + fmt(Math.round(lastPrice)), bg: P.curBg, stroke: null, fg: P.curFg, h: isFocus ? 19 : 17 });
+      rightLabels.push({ y: py, text: '현재 ' + (narrow ? fmtCompact(lastPrice) : fmt(Math.round(lastPrice))), bg: P.curBg, stroke: null, fg: P.curFg, h: narrow ? 16 : (isFocus ? 19 : 17) });
     }
     var minGap = isFocus ? 21 : 19;
     layoutPills(rightLabels, priceTop + 11, priceBot - 11, minGap);
@@ -1654,8 +1673,8 @@
           if (fq < fibPlaced.length - 1 && fibPlaced[fq].y > fibPlaced[fq + 1].y - fibLabelH - 1) fibPlaced[fq].y = fibPlaced[fq + 1].y - fibLabelH - 1;
         }
       }
-      /* 좌측 그리드 가격 라벨(padL+2 부터)과 겹치지 않게 그 오른쪽에서 시작한다 */
-      var fibLabelX = padL + (isFocus ? 48 : 44);
+      /* 좌측 그리드 가격 라벨(padL+3 부터, 실측 폭 leftAxisMaxW)과 겹치지 않게 그 오른쪽에서 시작한다 */
+      var fibLabelX = padL + Math.max(narrow ? 38 : 44, Math.ceil(leftAxisMaxW) + 8);
       for (var fr = 0; fr < fibPlaced.length; fr++){
         var fpl = fibPlaced[fr];
         var fpw = Math.ceil(fpl.w) + 10;
@@ -1675,6 +1694,7 @@
       var fxPlaced = [];
       for (var xn = 0; xn < fibExtLevels.length; xn++){
         var xnLv = fibExtLevels[xn];
+        if (!fibExtVisible(xnLv)) continue;   // 음수·0 이하 목표가 레벨 생략
         if (fibExtOut.indexOf(xnLv) >= 0) continue;   // 범위 밖 레벨은 상단 배지·범례로 안내
         var xnKey = Math.abs(xnLv.ratio - 1.618) < 1e-9;
         var xnTxt = xnLv.label + ' ' + fmt(Math.round(xnLv.price));
@@ -1725,16 +1745,20 @@
         var wb = disp[wsi];
         var wsx = xC(wsi);
         var wsBuy = wsig.kind === 'buy';
-        var wAnchorP = lineMode ? wb.close : (wsBuy ? wb.low : wb.high);
+        var wsSell = wsig.kind === 'sell';   // 익절(5파) 매도 — 파란 ▼는 상승 추세 익절에만 사용
+        var wsResist = wsig.kind === 'resist'; // 하락 추세 기술적 반등 저항 — 앰버 마름모
+        var wsInvalid = wsig.kind === 'invalid'; // 2파 지지 이탈 — 회색 마름모
+        var wsBelow = wsBuy || wsInvalid;
+        var wAnchorP = lineMode ? wb.close : (wsBelow ? wb.low : wb.high);
         if (wAnchorP === null || wAnchorP === undefined) wAnchorP = wb.close;
         var wAnchorY = yP(wAnchorP);
-        var wCol = wsBuy ? P.waveBuy : P.waveSell;
-        var wBg = wsBuy ? P.waveBuyBg : P.waveSellBg;
+        var wCol = wsBuy ? P.waveBuy : (wsSell ? P.waveSell : (wsResist ? P.waveResist : P.waveInvalid));
+        var wBg = wsBuy ? P.waveBuyBg : (wsSell ? P.waveSellBg : (wsResist ? P.waveResistBg : P.waveInvalidBg));
         ctx.font = '700 ' + wFontPx + 'px ' + P.font;
         var wTxt = String(wsig.label || wsig.tag || '');
         var wLblW = Math.max(24, Math.ceil(ctx.measureText(wTxt).width) + 12);
-        /* 그룹(삼각형 + 라벨)의 맨 위 좌표: 매수는 봉 저가(라인은 종가) 아래로, 매도는 봉 고가 위로 */
-        var wTop = wsBuy ? (wAnchorY + wGap) : (wAnchorY - wGap - wGroupH);
+        /* 그룹(마커 + 라벨)의 맨 위 좌표: 매수·지지 이탈은 봉 저가(라인은 종가) 아래로, 익절·반등 저항은 봉 고가 위로 */
+        var wTop = wsBelow ? (wAnchorY + wGap) : (wAnchorY - wGap - wGroupH);
         /* 겹침 방지 — 가로 34px·세로 26px 안에서 겹치면 바깥쪽(매수 아래·매도 위)으로 26px씩 밀어낸다 */
         for (var wt = 0; wt < 3; wt++){
           var wClash = false;
@@ -1743,7 +1767,7 @@
             if (Math.abs(wpl.x - wsx) < 34 && Math.abs(wpl.top - wTop) < 26){ wClash = true; break; }
           }
           if (!wClash) break;
-          wTop += wsBuy ? 26 : -26;
+          wTop += wsBelow ? 26 : -26;
         }
         /* 차트 상하단 밖으로 잘리지 않게 여백 클램프 */
         var wMinTop = 4, wMaxTop = H - padB - wGroupH - 2;
@@ -1753,7 +1777,7 @@
         wPlaced.push({ x: wsx, top: wTop });
         var wLblCx = Math.max(padL + wLblW / 2, Math.min(W - padR - wLblW / 2, wsx));
         var wLblY, wTriTip, wTriBase;
-        if (wsBuy){
+        if (wsBelow){
           wTriTip = wTop; wTriBase = wTop + wTriH;
           wLblY = wTriBase + wLblGap;
         } else {
@@ -1762,15 +1786,26 @@
           wTriTip = wTriBase + wTriH;
         }
         ctx.save();
-        /* 삼각형 화살표 — 매수 ▲ 빨강(waveBuy) · 매도 ▼ 파랑(waveSell) */
-        ctx.beginPath();
-        ctx.moveTo(wsx, wTriTip);
-        ctx.lineTo(wsx - wTriW / 2, wTriBase);
-        ctx.lineTo(wsx + wTriW / 2, wTriBase);
-        ctx.closePath();
+        if (wsBuy || wsSell){
+          /* 삼각형 화살표 — 매수 ▲ 빨강(waveBuy) · 익절 매도 ▼ 파랑(waveSell) */
+          ctx.beginPath();
+          ctx.moveTo(wsx, wTriTip);
+          ctx.lineTo(wsx - wTriW / 2, wTriBase);
+          ctx.lineTo(wsx + wTriW / 2, wTriBase);
+          ctx.closePath();
+        } else {
+          /* 반등 저항(앰버)·지지 이탈(회색) — 작은 마름모 (파란 ▼ 미사용) */
+          var wDmCy = (wTriTip + wTriBase) / 2, wDmR = wTriW / 2;
+          ctx.beginPath();
+          ctx.moveTo(wsx, wDmCy - wTriH / 2);
+          ctx.lineTo(wsx + wDmR, wDmCy);
+          ctx.lineTo(wsx, wDmCy + wTriH / 2);
+          ctx.lineTo(wsx - wDmR, wDmCy);
+          ctx.closePath();
+        }
         ctx.fillStyle = wCol; ctx.fill();
         ctx.strokeStyle = P.pillBg; ctx.lineWidth = 1.2; ctx.stroke();
-        /* 작은 둥근 라벨 (2파·3파·매도·반등) */
+        /* 작은 둥근 라벨 (2파·3파·매도·반등 저항·지지 이탈) */
         roundRect(ctx, wLblCx - wLblW / 2, wLblY, wLblW, wLabelH, wLabelH / 2);
         ctx.fillStyle = wBg; ctx.fill();
         ctx.strokeStyle = wCol; ctx.lineWidth = 1; ctx.stroke();
@@ -1799,7 +1834,7 @@
       var clash = rightLabels.some(function(L){ return Math.abs(L.y - hLabelY) < minGap; });
       if (clash) hLabelY = (hy + minGap <= priceBot - 11) ? hy + minGap : hy - minGap;
       hLabelY = Math.max(priceTop + 11, Math.min(priceBot - 11, hLabelY));
-      drawPill(fmt(hb.close), axisX, hLabelY, { bg: P.readBg, fg: P.readFg, h: isFocus ? 19 : 17, maxW: axisMaxW });
+      drawPill(fmt(hb.close), axisX, hLabelY, { bg: P.readBg, fg: P.readFg, h: narrow ? 16 : (isFocus ? 19 : 17), maxW: axisMaxW });
     }
   }
 

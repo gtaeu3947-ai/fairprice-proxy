@@ -58,8 +58,8 @@
   --wg-info-fg:#0071A4; --wg-info-bg:rgba(50,173,230,0.12); --wg-info-bd:rgba(50,173,230,0.30);
   --wg-warn-fg:#C93400; --wg-warn-bg:rgba(255,149,0,0.13); --wg-warn-bd:rgba(255,149,0,0.32);
   --wg-neutral-fg:#6E6E73; --wg-neutral-bg:rgba(142,142,147,0.12); --wg-neutral-bd:rgba(142,142,147,0.26);
-  /* 파동 매수(빨간 ▲)·매도(파란 ▼) 참고 화살표 토큰 (라이트 · 한국 증시 관례) */
-  --wave-buy:#FF3B30; --wave-sell:#007AFF;
+  /* 파동 매수(빨간 ▲)·익절 매도(파란 ▼)·반등 저항(앰버)·지지 이탈(회색) 참고 마커 토큰 (라이트 · 한국 증시 관례) */
+  --wave-buy:#FF3B30; --wave-sell:#007AFF; --wave-resist:#C93400; --wave-invalid:#8E8E93;
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Apple SD Gothic Neo","Pretendard",sans-serif;
   --mono:var(--font);
 }
@@ -116,8 +116,8 @@ html[data-theme="dark"]{
   --wg-info-fg:#64D2FF; --wg-info-bg:rgba(100,210,255,0.13); --wg-info-bd:rgba(100,210,255,0.30);
   --wg-warn-fg:#FF9F0A; --wg-warn-bg:rgba(255,159,10,0.15); --wg-warn-bd:rgba(255,159,10,0.34);
   --wg-neutral-fg:#98989D; --wg-neutral-bg:rgba(142,142,147,0.18); --wg-neutral-bd:rgba(142,142,147,0.30);
-  /* 파동 매수(빨간 ▲)·매도(파란 ▼) 참고 화살표 토큰 (다크 · 한국 증시 관례) */
-  --wave-buy:#FF453A; --wave-sell:#0A84FF;
+  /* 파동 매수(빨간 ▲)·익절 매도(파란 ▼)·반등 저항(앰버)·지지 이탈(회색) 참고 마커 토큰 (다크 · 한국 증시 관례) */
+  --wave-buy:#FF453A; --wave-sell:#0A84FF; --wave-resist:#FF9F0A; --wave-invalid:#98989D;
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -452,6 +452,8 @@ a{color:inherit}
 .wavearrows{white-space:nowrap}
 .wa-buy{color:var(--wave-buy);font-weight:800}
 .wa-sell{color:var(--wave-sell);font-weight:800}
+.wa-resist{color:var(--wave-resist);font-weight:800}
+.wa-invalid{color:var(--wave-invalid);font-weight:800}
 .focus-chart .waveguide{flex:0 0 auto;margin:6px 16px 0}
 /* 지표 선택 칩 (멀티 토글 · Apple HIG 캡슐형) */
 .indchips{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 16px 0}
