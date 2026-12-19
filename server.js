@@ -4024,7 +4024,7 @@ app.get('/api/terminal/flow/:code', async (req, res) => {
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-19d 터미널 로그인·30일 세션 쿠키';
+const BUILD = '2026-12-19e 저평가 탭·차트 지표(일목균형표·볼린저밴드·매물대)';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,

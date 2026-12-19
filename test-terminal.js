@@ -14,6 +14,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const IND = require('./public/indicators.js');
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fp-terminal-'));
 process.env.WATCHLIST_FILE = path.join(tmpDir, 'watchlist.json');
@@ -142,14 +143,22 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
     ['FLOW RADAR', 'FLOW RADAR'], ['DIAGNOSTICS / NOTES', 'DIAGNOSTICS / NOTES'],
   ].forEach(([label, needle]) => check('패널 헤더 ' + label, termSrc.includes(needle)));
 
-  // 전역 뷰 탭 (공통 셸이 8개 탭을 렌더링)
-  ['터미널', '계산기', '관심종목', '시뮬레이터', '스크리너', '모멘텀', '미국장', '백테스트'].forEach(nm => {
+  // 전역 뷰 탭 (공통 셸이 8개 탭을 렌더링) — 소유자 탭 4번째는 '저평가'(screener.html)
+  ['터미널', '계산기', '관심종목', '시뮬레이터', '저평가', '모멘텀', '미국장', '백테스트'].forEach(nm => {
     check('전역 뷰 탭에 ' + nm, shellJs.includes("label: '" + nm + "'") || shellJs.includes('>' + nm + '<') || shellJs.includes(nm + '<span'));
   });
-  check('소유자 전용 뷰 4개(스크리너·모멘텀·미국장·백테스트)에 소유자 표시', (shellJs.match(/<span class="own">소유자<\/span>/g) || []).length === 1 && (shellJs.match(/owner: true/g) || []).length === 4);
+  check('스크리너 탭 라벨 → 저평가(소유자) · 예전 라벨 제거', /key: 'screener',\s*href: 'screener\.html',\s*label: '저평가',\s*owner: true/.test(shellJs) && !/label: '스크리너'/.test(shellJs));
+  check('소유자 전용 뷰 4개(저평가·모멘텀·미국장·백테스트)에 소유자 표시', (shellJs.match(/<span class="own">소유자<\/span>/g) || []).length === 1 && (shellJs.match(/owner: true/g) || []).length === 4);
   check('전역 탭 링크 8개', (shellJs.match(/href: '[a-z-]+\.html'/g) || []).length === 8);
 
   // 차트: 직접 렌더링, 외부 차트 라이브러리 없음
+  check('차트 지표 칩 UI(이평선·일목균형표·볼린저밴드·매물대) + localStorage fp_chart_indicators', termSrc.includes('id="chartIndicatorChips"') && ['sma', 'ichimoku', 'boll', 'vp'].every(k => termSrc.includes('data-ind="' + k + '"')) && ['이평선', '일목균형표', '볼린저밴드', '매물대'].every(t => termSrc.includes('>' + t + '<')) && termSrc.includes("IND_KEY = 'fp_chart_indicators'") && termSrc.includes('localStorage.setItem(IND_KEY') && termSrc.includes('localStorage.getItem(IND_KEY'));
+  check('지표 기본값 — 이평선 ON · 일목균형표/볼린저밴드/매물대 OFF', /IND_DEFAULT = \{ sma:true, ichimoku:false, boll:false, vp:false \}/.test(termSrc));
+  check('지표 계산 모듈 indicators.js 로드 · FairPriceIndicators 사용', termSrc.includes('<script src="indicators.js"></script>') && termSrc.includes('window.FairPriceIndicators') && fs.existsSync(path.join(__dirname, 'public', 'indicators.js')));
+  check('지표 계산/렌더 코드(일목 전환·기준·선행스팬·후행·구름, 볼린저 20 ±2σ, 매물대 12구간)', termSrc.includes('IND.ichimoku(all)') && termSrc.includes('IND.bollinger(closes, 20, 2)') && termSrc.includes('IND.volumeProfile(disp, lo, hi, VP_N)') && termSrc.includes('VP_N = 12') && termSrc.includes('ichi.tenkan') && termSrc.includes('ichi.kijun') && termSrc.includes('ichi.chikou') && termSrc.includes('ichi.cloudA') && termSrc.includes('cloudUpFill') && termSrc.includes('cloudDownFill'));
+  check('지표 토글 클릭 → 상태 저장·칩 동기화·차트 재렌더', termSrc.includes("closest('#chartIndicatorChips button[data-ind]')") && termSrc.includes('saveIndicators(); syncIndicatorChips(); renderChartPanel();'));
+  check('지표 색상 라이트/다크 팔레트 분기(일목·볼린저·매물대)', (termSrc.match(/tenkan:'#/g) || []).length === 2 && (termSrc.match(/cloudUpFill:'/g) || []).length === 2 && (termSrc.match(/cloudDownFill:'/g) || []).length === 2 && (termSrc.match(/bollLine:'#/g) || []).length === 2 && (termSrc.match(/vpBar:'/g) || []).length === 2);
+  check('x축 날짜 라벨 겹침 방지 — 글자 폭 측정 + 최소 간격(MIN_GAP) 검사 후 건너뛰기', termSrc.includes('var MIN_GAP = 8') && termSrc.includes('function fits(x0, x1)') && termSrc.includes('if (!fits(x0, x1)) return false') && termSrc.includes('ctx.measureText(text).width'));
   check('HTML5 Canvas 직접 렌더링', termSrc.includes('<canvas id="chartCanvas"') && termSrc.includes("getContext('2d')"));
   check('외부 차트 라이브러리 미사용', !/lightweight-charts|chart\.js|Chart\.js|d3\.min|highcharts|echarts|plotly/i.test(termSrc));
   check('캔들·이동평균(SMA20/60)·거래량·적정가 기준선 렌더 코드', termSrc.includes('SMA20') && termSrc.includes('SMA60') && termSrc.includes('VOL ') && termSrc.includes('적정가'));
@@ -224,6 +233,49 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
 
   check('전 페이지 data-theme="light" 기본값·조기 적용 스크립트(glass→light)', PAGES.every(([rel]) => { const s = fs.readFileSync(path.join(__dirname, rel), 'utf8'); return /<html[^>]*data-theme="light"/.test(s) && s.includes('fp_theme') && s.includes('"dark":"light"'); }));
   check('login.html data-theme="light" 기본값·조기 적용 스크립트', /<html[^>]*data-theme="light"/.test(loginSrc) && loginSrc.includes("'dark':'light'"));
+
+  /* ══════════════ 1c. 차트 지표 계산(public/indicators.js) 단위 검사 ══════════════ */
+  console.log('\n[1c] 차트 지표 계산 — SMA·볼린저밴드·일목균형표·매물대');
+  {
+    // SMA
+    const sm = IND.sma([1, 2, 3, 4, 5], 3);
+    check('SMA(3) — 앞 구간 null, 이후 평균', sm[0] === null && sm[1] === null && near(sm[2], 2) && near(sm[3], 3) && near(sm[4], 4), sm);
+    check('SMA — 데이터 부족 시 전부 null', IND.sma([1, 2], 5).every(v => v === null));
+
+    // 볼린저밴드 20일 ±2σ
+    const flat = IND.bollinger(new Array(25).fill(100), 20, 2);
+    check('볼린저 — 19봉 이전 null, 20번째부터 값', flat.mid[18] === null && flat.upper[18] === null && near(flat.mid[19], 100) && near(flat.upper[19], 100) && near(flat.lower[19], 100));
+    const bb = IND.bollinger([10, 12, 14], 3, 2);
+    const sd = Math.sqrt(((10 - 12) ** 2 + 0 + (14 - 12) ** 2) / 3);
+    check('볼린저 — 중심선=SMA, 상단/하단=중심±2×모표준편차', near(bb.mid[2], 12) && near(bb.sd[2], sd) && near(bb.upper[2], 12 + 2 * sd) && near(bb.lower[2], 12 - 2 * sd), { mid: bb.mid[2], sd: bb.sd[2], up: bb.upper[2] });
+    const bb20 = IND.bollinger(CHART_ROWS.map(r => r.close), 20, 2);
+    const lastI = CHART_ROWS.length - 1;
+    check('볼린저 — 실제 120봉에서 상단>중심>하단, ±2σ 관계 유지', bb20.upper[lastI] > bb20.mid[lastI] && bb20.mid[lastI] > bb20.lower[lastI] && near(bb20.upper[lastI] - bb20.mid[lastI], 2 * bb20.sd[lastI], 1e-6));
+
+    // 일목균형표
+    const bars100 = Array.from({ length: 100 }, (_, i) => ({
+      date: `2026-01-${String((i % 28) + 1).padStart(2, '0')}`,
+      open: 100 + i, high: 100 + i + ((i * 7) % 11), low: 100 + i - ((i * 5) % 9), close: 100 + i + ((i * 3) % 5), volume: 1000 + i,
+    }));
+    const ich = IND.ichimoku(bars100);
+    const midOf = (a, b) => (Math.max(...bars100.slice(a, b + 1).map(x => x.high)) + Math.min(...bars100.slice(a, b + 1).map(x => x.low))) / 2;
+    check('일목 전환선 — 9봉 고가·저가 중간값(8번째부터)', ich.tenkan[7] === null && near(ich.tenkan[8], midOf(0, 8)) && near(ich.tenkan[30], midOf(22, 30)));
+    check('일목 기준선 — 26봉 고가·저가 중간값(25번째부터)', ich.kijun[24] === null && near(ich.kijun[25], midOf(0, 25)) && near(ich.kijun[60], midOf(35, 60)));
+    check('일목 선행스팬1 = (전환선+기준선)/2, 선행스팬2 = 52봉 중간값', near(ich.senkouA[40], (ich.tenkan[40] + ich.kijun[40]) / 2) && ich.senkouB[50] === null && near(ich.senkouB[51], midOf(0, 51)));
+    check('일목 구름 위치 — 선행스팬을 26봉 뒤로 밀어 그림(cloudA[i]=senkouA[i-26])', ich.cloudA[25] === null && near(ich.cloudA[60], ich.senkouA[34]) && near(ich.cloudB[80], ich.senkouB[54]));
+    check('일목 후행스팬 — 종가를 26봉 앞으로(25봉 전까지, chikou[i]=close[i+26])', near(ich.chikou[10], bars100[36].close) && ich.chikou[74] === null && near(ich.chikou[73], bars100[99].close));
+    const shortIch = IND.ichimoku(bars100.slice(0, 30));
+    check('일목 — 52봉 미만이면 선행스팬2·구름 없음(null)', shortIch.senkouB.every(v => v === null) && shortIch.cloudB.every(v => v === null) && shortIch.senkouA[29] !== null);
+
+    // 매물대(거래량 프로파일)
+    const vp = IND.volumeProfile(bars100, 100, 200, 12);
+    const sumVp = vp.reduce((a, b) => a + b.vol, 0);
+    const sumBarV = bars100.reduce((a, b) => a + b.volume, 0);
+    check('매물대 — 12구간 합계 = 전체 거래량(봉별 고·저 겹침 비례 배분)', vp.length === 12 && near(sumVp, sumBarV, 0.01), { sumVp, sumBarV });
+    check('매물대 — 구간 경계 오름차순·연속', vp.every((b, i) => i === 0 || near(vp[i - 1].hi, b.lo, 1e-9)) && near(vp[0].lo, 100) && near(vp[11].hi, 200));
+    const vp2 = IND.volumeProfile([{ high: 150, low: 150, close: 150, volume: 500 }, { high: 110, low: 110, close: 110, volume: 100 }], 100, 200, 10);
+    check('매물대 — 특정 가격대에 거래가 몰리면 그 구간 거래량이 가장 큼', vp2[5].vol === 500 && vp2[1].vol === 100 && vp2[5].vol > vp2[1].vol);
+  }
 
   /* ══════════════ 2. 서버 기동 + 업스트림 mock ══════════════ */
 

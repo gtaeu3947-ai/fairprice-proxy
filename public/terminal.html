@@ -63,6 +63,12 @@
           <button class="mini" id="btnChartRefresh" type="button" title="차트 새로고침">↻</button>
         </div>
       </div>
+      <div class="indchips" id="chartIndicatorChips" role="group" aria-label="차트 지표 선택">
+        <button type="button" class="ichip on" data-ind="sma" aria-pressed="true" title="단순이동평균 20일·60일"><i class="idot" aria-hidden="true"></i>이평선</button>
+        <button type="button" class="ichip" data-ind="ichimoku" aria-pressed="false" title="일목균형표 전환 9 · 기준 26 · 선행스팬 52 · 후행 26"><i class="idot" aria-hidden="true"></i>일목균형표</button>
+        <button type="button" class="ichip" data-ind="boll" aria-pressed="false" title="볼린저밴드 20일 ±2σ"><i class="idot" aria-hidden="true"></i>볼린저밴드</button>
+        <button type="button" class="ichip" data-ind="vp" aria-pressed="false" title="가격대별 거래량 프로파일 12구간"><i class="idot" aria-hidden="true"></i>매물대</button>
+      </div>
       <div class="chartlegend" id="chartLegend"></div>
       <div class="chartwrap" id="chartWrap">
         <canvas id="chartCanvas" aria-label="일봉 주가 차트와 적정주가 기준선"></canvas>
@@ -116,13 +122,44 @@
 </footer>
 
 <script src="terminal-shell.js"></script>
+<script src="indicators.js"></script>
 <script src="fairvalue-core.js"></script>
 <script>
 (function(){
   'use strict';
 
   var FV = (typeof window !== 'undefined' && window.FairValueCore) ? window.FairValueCore : null;
+  var IND = (typeof window !== 'undefined' && window.FairPriceIndicators) ? window.FairPriceIndicators : null;
   var $ = function(id){ return document.getElementById(id); };
+
+  /* ─────────── 차트 지표 토글 상태 (localStorage fp_chart_indicators) ─────────── */
+  var IND_KEY = 'fp_chart_indicators';
+  var IND_DEFAULT = { sma:true, ichimoku:false, boll:false, vp:false };
+  function readIndicators(){
+    var out = { sma:IND_DEFAULT.sma, ichimoku:IND_DEFAULT.ichimoku, boll:IND_DEFAULT.boll, vp:IND_DEFAULT.vp };
+    try {
+      var raw = window.localStorage.getItem(IND_KEY);
+      if (raw){
+        var j = JSON.parse(raw);
+        if (j && typeof j === 'object'){
+          Object.keys(out).forEach(function(k){ if (typeof j[k] === 'boolean') out[k] = j[k]; });
+        }
+      }
+    } catch (e) { /* 저장값이 깨졌거나 저장 불가 환경이면 기본값 */ }
+    return out;
+  }
+  function saveIndicators(){
+    try { window.localStorage.setItem(IND_KEY, JSON.stringify(S.ind)); } catch (e) {}
+  }
+  function syncIndicatorChips(){
+    var root = $('chartIndicatorChips'); if (!root) return;
+    Array.prototype.forEach.call(root.querySelectorAll('button[data-ind]'), function(b){
+      var key = b.getAttribute('data-ind');
+      var on = !!(S.ind && S.ind[key]);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
 
   /* ─────────── 상수 ─────────── */
   var FVREG = (FV && FV.REGIME) || { up:{kAdj:-0.5,w:0.9}, flat:{kAdj:0,w:0.8}, down:{kAdj:2.0,w:0.6} };
@@ -155,6 +192,7 @@
     selected:null, selectedName:'',
     fund:null, fundErr:null, fundLoading:false,
     chart:null, chartErr:null, chartLoading:false, chartBars:66, chartMode:'line', hoverIdx:null, chartMeta:null,
+    ind:null,
     flow:null, flowErr:null, flowLoading:false, flowDays:10,
     lab:{ regime:'up', kbasePct:4.64, kAdj:Number(FVREG.up.kAdj), w:Number(FVREG.up.w) },
     labInit:false,
@@ -162,6 +200,7 @@
   };
   var fundSeq = 0, chartSeq = 0, flowSeq = 0, searchSeq = 0, searchTimer = null;
   var chartMem = new Map();
+  S.ind = readIndicators();
 
   /* ─────────── 유틸 ─────────── */
   function esc(s){
@@ -618,10 +657,12 @@
   }
 
   function renderChartPanel(){
-    // 범례 (라인/캔들 모드에 맞춰 구성)
+    // 범례 (라인/캔들 모드 + 켜진 지표에 맞춰 구성)
     var lg = [];
     var bars = displayBars();
     var lineMode = S.chartMode !== 'candle';
+    var ind = S.ind || IND_DEFAULT;
+    var P = chartPalette();
     if (lineMode){
       lg.push('<span class="lg"><span class="ln" style="border-color:var(--cyan)"></span>종가 라인</span>');
     } else {
@@ -635,12 +676,27 @@
       var base = S.chart.bars.length - bars.length;
       for (var i = base; i < cl.length; i++){ if (s20[i] !== null) has20 = true; if (s60[i] !== null) has60 = true; }
     }
-    if (has20) lg.push('<span class="lg"><span class="ln" style="border-color:var(--amber)"></span>SMA20</span>');
-    if (has60) lg.push('<span class="lg"><span class="ln" style="border-color:var(--violet)"></span>SMA60</span>');
+    if (ind.sma){
+      if (has20) lg.push('<span class="lg"><span class="ln" style="border-color:var(--amber)"></span>SMA20</span>');
+      if (has60) lg.push('<span class="lg"><span class="ln" style="border-color:var(--violet)"></span>SMA60</span>');
+    }
+    if (ind.ichimoku){
+      lg.push('<span class="lg"><span class="ln" style="border-color:' + P.tenkan + '"></span>전환 9</span>');
+      lg.push('<span class="lg"><span class="ln" style="border-color:' + P.kijun + '"></span>기준 26</span>');
+      lg.push('<span class="lg"><span class="ln dashes" style="border-color:' + P.chikou + '"></span>후행 26</span>');
+      lg.push('<span class="lg"><span class="sw" style="background:' + P.cloudUpFill + ';box-shadow:inset 0 0 0 1px ' + P.cloudUpLine + '"></span>양운</span>');
+      lg.push('<span class="lg"><span class="sw" style="background:' + P.cloudDownFill + ';box-shadow:inset 0 0 0 1px ' + P.cloudDownLine + '"></span>음운</span>');
+    }
+    if (ind.boll){
+      lg.push('<span class="lg"><span class="ln" style="border-color:' + P.bollLine + '"></span>볼린저 20 ±2σ</span>');
+    }
+    if (ind.vp){
+      lg.push('<span class="lg"><span class="sw" style="background:' + P.vpBarHi + '"></span>매물대 12구간</span>');
+    }
     currentFairLines().forEach(function(f){
       lg.push('<span class="lg" style="color:' + f.color + '"><span class="ln dash" style="border-color:' + f.color + '"></span>' + esc(f.label) + ' 적정가 ' + fmt(f.value) + '</span>');
     });
-    if (!has60 && S.chart && S.chart.bars && S.chart.bars.length && S.chart.bars.length < 80 && S.chartBars <= 22){
+    if (ind.sma && !has60 && S.chart && S.chart.bars && S.chart.bars.length && S.chart.bars.length < 80 && S.chartBars <= 22){
       lg.push('<span class="lg mut">SMA60 데이터 구간 부족</span>');
     }
     $('chartLegend').innerHTML = lg.join('');
@@ -690,7 +746,13 @@
       fairUp:'#30D158', fairFlat:'#0A84FF', fairDown:'#FF453A',
       pillBg:'#1C1C1E', pillBg2:'rgba(44,44,46,0.94)',
       curBg:'#F5F5F7', curFg:'#000000', curLine:'rgba(245,245,247,0.28)',
-      cross:'rgba(235,235,245,0.32)', readBg:'#F5F5F7', readFg:'#000000'
+      cross:'rgba(235,235,245,0.32)', readBg:'#F5F5F7', readFg:'#000000',
+      /* 일목균형표 · 볼린저밴드 · 매물대 (다크) */
+      tenkan:'#FF9F0A', kijun:'#5E5CE6', chikou:'#BF5AF2',
+      cloudUpFill:'rgba(48,209,88,0.18)', cloudUpLine:'rgba(48,209,88,0.58)',
+      cloudDownFill:'rgba(255,69,58,0.16)', cloudDownLine:'rgba(255,69,58,0.52)',
+      bollLine:'#64D2FF', bollMid:'rgba(100,210,255,0.70)', bollFill:'rgba(100,210,255,0.10)',
+      vpBar:'rgba(10,132,255,0.22)', vpBarHi:'rgba(10,132,255,0.40)'
     };
     return {
       font:'-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif',
@@ -702,7 +764,13 @@
       fairUp:'#248A3D', fairFlat:'#007AFF', fairDown:'#D70015',
       pillBg:'#FFFFFF', pillBg2:'rgba(255,255,255,0.94)',
       curBg:'#1D1D1F', curFg:'#FFFFFF', curLine:'rgba(0,0,0,0.20)',
-      cross:'rgba(60,60,67,0.35)', readBg:'#1D1D1F', readFg:'#FFFFFF'
+      cross:'rgba(60,60,67,0.35)', readBg:'#1D1D1F', readFg:'#FFFFFF',
+      /* 일목균형표 · 볼린저밴드 · 매물대 (라이트) */
+      tenkan:'#FF9500', kijun:'#5856D6', chikou:'#AF52DE',
+      cloudUpFill:'rgba(52,199,89,0.16)', cloudUpLine:'rgba(52,199,89,0.55)',
+      cloudDownFill:'rgba(255,59,48,0.13)', cloudDownLine:'rgba(255,59,48,0.45)',
+      bollLine:'#32ADE6', bollMid:'rgba(50,173,230,0.75)', bollFill:'rgba(50,173,230,0.10)',
+      vpBar:'rgba(0,122,255,0.12)', vpBarHi:'rgba(0,122,255,0.24)'
     };
   }
   function fairColor(key, pal){
@@ -736,6 +804,10 @@
 
     var closes = all.map(function(b){ return b.close; });
     var s20 = sma(closes, 20), s60 = sma(closes, 60);
+    var ind = S.ind || IND_DEFAULT;
+    var smaOn = !!ind.sma, ichiOn = !!ind.ichimoku, bollOn = !!ind.boll, vpOn = !!ind.vp;
+    var ichi = (ichiOn && IND) ? IND.ichimoku(all) : null;
+    var boll = (bollOn && IND) ? IND.bollinger(closes, 20, 2) : null;
 
     var padL = 6, padR = 96, padT = 13, padB = 22;
     var plotW = W - padL - padR;
@@ -750,11 +822,25 @@
     for (var i = 0; i < n; i++){
       lo = Math.min(lo, disp[i].low); hi = Math.max(hi, disp[i].high);
     }
-    for (var k = baseIdx; k < all.length; k++){
-      if (s20[k] !== null && s20[k] < lo) lo = s20[k];
-      if (s20[k] !== null && s20[k] > hi) hi = s20[k];
-      if (s60[k] !== null && s60[k] < lo) lo = s60[k];
-      if (s60[k] !== null && s60[k] > hi) hi = s60[k];
+    function extendLoHi(v){ if (v === null || v === undefined || !isFinite(v)) return; if (v < lo) lo = v; if (v > hi) hi = v; }
+    if (smaOn){
+      for (var k = baseIdx; k < all.length; k++){
+        if (s20[k] !== null && s20[k] < lo) lo = s20[k];
+        if (s20[k] !== null && s20[k] > hi) hi = s20[k];
+        if (s60[k] !== null && s60[k] < lo) lo = s60[k];
+        if (s60[k] !== null && s60[k] > hi) hi = s60[k];
+      }
+    }
+    if (ichi){
+      for (var ki = baseIdx; ki < all.length; ki++){
+        extendLoHi(ichi.tenkan[ki]); extendLoHi(ichi.kijun[ki]); extendLoHi(ichi.chikou[ki]);
+        extendLoHi(ichi.cloudA[ki]); extendLoHi(ichi.cloudB[ki]);
+      }
+    }
+    if (boll){
+      for (var kb = baseIdx; kb < all.length; kb++){
+        extendLoHi(boll.upper[kb]); extendLoHi(boll.mid[kb]); extendLoHi(boll.lower[kb]);
+      }
     }
     if (!isFinite(lo) || !isFinite(hi)) return;
     if (hi === lo){ hi = lo * 1.01 + 1; lo = lo * 0.99; }
@@ -789,20 +875,50 @@
     }
     ctx.setLineDash([]);
 
-    /* 날짜 축 라벨 */
-    var tickCount = Math.min(5, n);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    ctx.font = '400 10px ' + P.font;
-    ctx.fillStyle = P.axis;
-    for (var t = 0; t < tickCount; t++){
-      var ti = Math.round((n - 1) * t / Math.max(1, tickCount - 1));
-      var tx = xC(ti);
-      var lbl = disp[ti].date ? String(disp[ti].date).slice(2) : '';
-      if (t === 0) ctx.textAlign = 'left';
-      else if (t === tickCount - 1) ctx.textAlign = 'right';
-      else ctx.textAlign = 'center';
-      ctx.fillText(lbl, tx, volBot + 6);
-    }
+    /* 날짜 축 라벨 — 실제 글자 폭을 재서 최소 간격(MIN_GAP)을 지킬 수 없으면 그 라벨을 건너뛴다.
+       어떤 기간·화면 폭에서도 날짜 라벨이 서로 겹치지 않는다. */
+    (function drawDateLabels(){
+      ctx.textBaseline = 'top';
+      ctx.font = '400 10px ' + P.font;
+      ctx.fillStyle = P.axis;
+      var MIN_GAP = 8;
+      var boxes = [], used = {};
+      function labelOf(idx){ var b = disp[idx]; return (b && b.date) ? String(b.date).slice(2) : ''; }
+      function fits(x0, x1){
+        for (var q = 0; q < boxes.length; q++){
+          if (x1 + MIN_GAP > boxes[q].x0 && x0 - MIN_GAP < boxes[q].x1) return false;
+        }
+        return true;
+      }
+      function place(idx, pos){
+        if (used[idx]) return false;
+        var text = labelOf(idx); if (!text) return false;
+        var tw = ctx.measureText(text).width, cx = xC(idx), tx, x0, x1;
+        if (pos === 'first'){
+          tx = Math.max(padL, Math.min(cx, padL + plotW - tw));
+          x0 = tx; x1 = tx + tw; ctx.textAlign = 'left';
+        } else if (pos === 'last'){
+          tx = Math.min(padL + plotW, Math.max(padL + tw, cx));
+          x0 = tx - tw; x1 = tx; ctx.textAlign = 'right';
+        } else {
+          tx = cx; x0 = cx - tw / 2; x1 = cx + tw / 2; ctx.textAlign = 'center';
+          if (x0 < padL || x1 > padL + plotW) return false;
+        }
+        if (!fits(x0, x1)) return false;
+        boxes.push({ x0: x0, x1: x1 });
+        used[idx] = true;
+        ctx.fillText(text, tx, volBot + 6);
+        return true;
+      }
+      if (n === 1){ place(0, 'middle'); return; }
+      place(0, 'first');
+      place(n - 1, 'last');
+      var mids = [0.5, 0.25, 0.75];
+      for (var m = 0; m < mids.length; m++){
+        var idx = Math.round((n - 1) * mids[m]);
+        if (idx > 0 && idx < n - 1) place(idx, 'middle');
+      }
+    })();
 
     /* ── pill 라벨 헬퍼 ── */
     function drawPill(text, x, y, o){
@@ -860,6 +976,63 @@
       var tw = ctx.measureText(txt).width;
       drawPill(txt, padL + 2, ty, { bg: P.pillBg2, stroke: fairColor(f.key, P), fg: fairColor(f.key, P), maxW: plotW - 4, h: 18 });
     });
+
+    /* ── 일목균형표 구름대 — 가격 라인·캔들 뒤에 깔고, 선행스팬을 26봉 뒤로 민 값으로 채운다 ── */
+    if (ichi){
+      /* 구름 경계(선행스팬1/2) 얇은 선 */
+      for (var ie = 0; ie < n; ie++){
+        var gie = baseIdx + ie;
+        var ae = ichi.cloudA[gie], be = ichi.cloudB[gie];
+        if (ae === null || be === null) continue;
+        if (ie > 0 && ichi.cloudA[gie - 1] !== null && ichi.cloudB[gie - 1] !== null){
+          ctx.strokeStyle = ae >= be ? P.cloudUpLine : P.cloudDownLine;
+          ctx.lineWidth = 1; ctx.globalAlpha = 0.7;
+          ctx.beginPath();
+          ctx.moveTo(xC(ie - 1), yP(ichi.cloudA[gie - 1])); ctx.lineTo(xC(ie), yP(ae));
+          ctx.moveTo(xC(ie - 1), yP(ichi.cloudB[gie - 1])); ctx.lineTo(xC(ie), yP(be));
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+      /* 구름대 채우기: 양운(전환 기준선 평균 위) = 연한 초록, 음운 = 연한 빨강 */
+      for (var ic = 1; ic < n; ic++){
+        var gi0 = baseIdx + ic - 1, gi1 = baseIdx + ic;
+        var a0 = ichi.cloudA[gi0], b0 = ichi.cloudB[gi0], a1 = ichi.cloudA[gi1], b1 = ichi.cloudB[gi1];
+        if (a0 === null || b0 === null || a1 === null || b1 === null) continue;
+        var upCloud = (a0 + a1) >= (b0 + b1);
+        ctx.fillStyle = upCloud ? P.cloudUpFill : P.cloudDownFill;
+        ctx.beginPath();
+        ctx.moveTo(xC(ic - 1), yP(a0));
+        ctx.lineTo(xC(ic), yP(a1));
+        ctx.lineTo(xC(ic), yP(b1));
+        ctx.lineTo(xC(ic - 1), yP(b0));
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    /* ── 매물대 — 가격대별 거래량 프로파일 12구간을 좌측 수평 반투명 바로 ── */
+    if (vpOn && IND){
+      var VP_N = 12;
+      var prof = IND.volumeProfile(disp, lo, hi, VP_N);
+      var maxPV = 0, topBucket = 0;
+      for (var pv = 0; pv < prof.length; pv++){
+        if (prof[pv].vol > maxPV){ maxPV = prof[pv].vol; topBucket = pv; }
+      }
+      if (maxPV > 0){
+        var maxPW = plotW * 0.24;
+        var bH = priceH / VP_N;
+        for (var pb = 0; pb < prof.length; pb++){
+          var pvol = prof[pb].vol;
+          if (!(pvol > 0)) continue;
+          var bw = Math.max(1.5, (pvol / maxPV) * maxPW);
+          var by = yP(prof[pb].hi);
+          ctx.fillStyle = pb === topBucket ? P.vpBarHi : P.vpBar;
+          roundRect(ctx, padL, by + 0.5, bw, Math.max(1.5, bH - 1), 2);
+          ctx.fill();
+        }
+      }
+    }
 
     /* ── 거래량: 낮고 은은하게 ── */
     var maxVol = 0;
@@ -927,6 +1100,47 @@
       }
     }
 
+    /* ── 볼린저밴드(20일, ±2σ) — 밴드 채우기 + 상단/중심/하단 ── */
+    if (boll){
+      var bu = [], bl = [];
+      for (var bi2 = 0; bi2 < n; bi2++){
+        var gbi = baseIdx + bi2;
+        bu.push(boll.upper[gbi]); bl.push(boll.lower[gbi]);
+      }
+      var segStart = -1;
+      for (var bj = 0; bj <= n; bj++){
+        var okP = bj < n && bu[bj] !== null && bl[bj] !== null;
+        if (okP && segStart < 0) segStart = bj;
+        if (!okP && segStart >= 0){
+          ctx.beginPath();
+          for (var bz = segStart; bz < bj; bz++){
+            var xx2 = xC(bz), yy2 = yP(bu[bz]);
+            if (bz === segStart) ctx.moveTo(xx2, yy2); else ctx.lineTo(xx2, yy2);
+          }
+          for (var bz2 = bj - 1; bz2 >= segStart; bz2--) ctx.lineTo(xC(bz2), yP(bl[bz2]));
+          ctx.closePath();
+          ctx.fillStyle = P.bollFill; ctx.fill();
+          segStart = -1;
+        }
+      }
+      function drawBand(arr, color, dash, alpha, lw){
+        ctx.strokeStyle = color; ctx.lineWidth = lw || 1.2; ctx.globalAlpha = (alpha === undefined ? 0.9 : alpha);
+        ctx.setLineDash(dash || []); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        ctx.beginPath();
+        var st = false;
+        for (var bq = 0; bq < n; bq++){
+          var vv = arr[baseIdx + bq];
+          if (vv === null || vv === undefined){ st = false; continue; }
+          var xq = xC(bq), yq = yP(vv);
+          if (!st){ ctx.moveTo(xq, yq); st = true; } else ctx.lineTo(xq, yq);
+        }
+        ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      }
+      drawBand(boll.upper, P.bollLine, [], 0.9, 1.2);
+      drawBand(boll.lower, P.bollLine, [], 0.9, 1.2);
+      drawBand(boll.mid, P.bollMid, [3, 3], 0.9, 1);
+    }
+
     /* 이동평균선 */
     function drawLine(arr, color){
       ctx.strokeStyle = color; ctx.lineWidth = 1.4; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -942,8 +1156,30 @@
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    drawLine(s20, P.sma20);
-    drawLine(s60, P.sma60);
+    if (smaOn){
+      drawLine(s20, P.sma20);
+      drawLine(s60, P.sma60);
+    }
+
+    /* 일목균형표 선 — 전환선 9 · 기준선 26 · 후행스팬 26(점선) */
+    if (ichi){
+      function drawIchiLine(arr, color, dash, lw, alpha){
+        ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.globalAlpha = alpha;
+        ctx.setLineDash(dash || []); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        ctx.beginPath();
+        var st = false;
+        for (var ii = 0; ii < n; ii++){
+          var vv = arr[baseIdx + ii];
+          if (vv === null || vv === undefined){ st = false; continue; }
+          var xi = xC(ii), yi = yP(vv);
+          if (!st){ ctx.moveTo(xi, yi); st = true; } else ctx.lineTo(xi, yi);
+        }
+        ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      }
+      drawIchiLine(ichi.tenkan, P.tenkan, [], 1.4, 0.95);
+      drawIchiLine(ichi.kijun, P.kijun, [], 1.4, 0.95);
+      drawIchiLine(ichi.chikou, P.chikou, [4, 3], 1.2, 0.85);
+    }
 
     /* 현재가 기준선 + pill */
     var lastPrice = currentPrice();
@@ -1443,6 +1679,15 @@
         });
         loadChart(false); return;
       }
+      var indBtn = e.target && e.target.closest ? e.target.closest('#chartIndicatorChips button[data-ind]') : null;
+      if (indBtn){
+        var ik = indBtn.getAttribute('data-ind');
+        if (S.ind && Object.prototype.hasOwnProperty.call(S.ind, ik)){
+          S.ind[ik] = !S.ind[ik];
+          saveIndicators(); syncIndicatorChips(); renderChartPanel();
+        }
+        return;
+      }
       var fdBtn = e.target && e.target.closest ? e.target.closest('#flowDays button') : null;
       if (fdBtn){
         S.flowDays = Number(fdBtn.getAttribute('data-days')) || 10;
@@ -1561,6 +1806,8 @@
   /* ─────────── 시작 ─────────── */
   function init(){
     S.lab.kbasePct = 4.64;
+    S.ind = readIndicators();
+    syncIndicatorChips();
     buildLab();
     wireEvents();
     pullLight().then(function(){

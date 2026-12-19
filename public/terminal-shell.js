@@ -107,7 +107,7 @@
     { key: 'calculator', href: 'index.html',      label: '계산기' },
     { key: 'watchlist',  href: 'watchlist.html',  label: '관심종목' },
     { key: 'simulator',  href: 'simulator.html',  label: '시뮬레이터' },
-    { key: 'screener',   href: 'screener.html',   label: '스크리너',  owner: true },
+    { key: 'screener',   href: 'screener.html',   label: '저평가',    owner: true },
     { key: 'momentum',   href: 'momentum.html',   label: '모멘텀',    owner: true },
     { key: 'us-momentum', href: 'us-momentum.html', label: '미국장',  owner: true },
     { key: 'backtest',   href: 'backtest.html',   label: '백테스트',  owner: true }
@@ -443,7 +443,7 @@
       set: function (t) { return applyTheme(t, { persist: true, notify: true }); },
       toggle: toggleTheme
     },
-    version: '2026-12-19e'
+    version: '2026-12-19f'
   };
   window.FairPriceShell = api;
 
