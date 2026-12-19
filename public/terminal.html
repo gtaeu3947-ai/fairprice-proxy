@@ -1480,15 +1480,17 @@
           if (fq < fibPlaced.length - 1 && fibPlaced[fq].y > fibPlaced[fq + 1].y - fibLabelH - 1) fibPlaced[fq].y = fibPlaced[fq + 1].y - fibLabelH - 1;
         }
       }
+      /* 좌측 그리드 가격 라벨(padL+2 부터)과 겹치지 않게 그 오른쪽에서 시작한다 */
+      var fibLabelX = padL + (isFocus ? 48 : 44);
       for (var fr = 0; fr < fibPlaced.length; fr++){
         var fpl = fibPlaced[fr];
         var fpw = Math.ceil(fpl.w) + 10;
-        roundRect(ctx, padL + 4, fpl.y - fibLabelH / 2, fpw, fibLabelH, fibLabelH / 2);
+        roundRect(ctx, fibLabelX, fpl.y - fibLabelH / 2, fpw, fibLabelH, fibLabelH / 2);
         ctx.fillStyle = P.fibLabelBg; ctx.fill();
         ctx.font = (fpl.gold ? '700 ' : '600 ') + fibFontPx + 'px ' + P.font;
         ctx.fillStyle = fpl.gold ? P.fibGold : P.fibText;
         ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.fillText(fpl.txt, padL + 9, fpl.y + 0.5);
+        ctx.fillText(fpl.txt, fibLabelX + 5, fpl.y + 0.5);
       }
     }
 
