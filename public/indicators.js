@@ -5,6 +5,7 @@
  *  - bollinger(closes, n, mult)         볼린저밴드 (중심선·상단·하단·표준편차)
  *  - ichimoku(bars)                     일목균형표 (전환 9 · 기준 26 · 선행스팬1/2 52 · 후행 26)
  *  - volumeProfile(bars, lo, hi, count) 가격대별 거래량 프로파일(매물대)
+ *  - fibonacciRetracement(bars, startIdx, endIdx) 자동 피보나치 되돌림 (트레이딩뷰 스타일)
  *
  * 모든 값은 실제 일봉(OHLCV) 배열에서만 계산한다. 데이터가 모자라면 null을 남기고
  * 임의 값으로 채우지 않는다. UMD로 감싸 브라우저(terminal.html)와 테스트(Node)가
@@ -178,5 +179,58 @@
     return out;
   }
 
-  return { sma: sma, bollinger: bollinger, ichimoku: ichimoku, volumeProfile: volumeProfile };
+  /**
+   * 자동 피보나치 되돌림 (Auto Fib Retracement)
+   *   bars[startIdx..endIdx] 구간의 실제 최고가(high)와 최저가(low)를 찾고,
+   *   먼저 나온 극점 → 나중에 나온 극점 방향으로 추세를 판별한다.
+   *     · 고점 → 저점 (하락 추세, trend:'down'): 저점에서 위로 되돌림  price = low + range × r
+   *     · 저점 → 고점 (상승 추세, trend:'up')  : 고점에서 아래로 되돌림 price = high − range × r
+   *   표준 트레이딩뷰 레벨 7개(0 · 0.236 · 0.382 · 0.5 · 0.618 · 0.786 · 1.0)를
+   *   { ratio, label, price }로 반환한다.
+   *   빈 구간·잘못된 인덱스·평탄 구간(고가 = 저가)처럼 되돌림을 그릴 수 없으면 null.
+   *   최고가·최저가가 같은 봉에서 나오면(한 봉이 구간 전체를 감싼 경우) 종가 ≥ 시가면 상승,
+   *   아니면 하락 추세로 판별한다.
+   *   반환: { trend, high, low, highIdx, lowIdx, startIdx, endIdx, range, levels:[{ ratio, label, price }] }
+   */
+  var FIB_RATIOS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+  function fibLabel(r) {
+    var pct = Math.round(r * 1000) / 10; // 0.236 → 23.6
+    return (Math.round(pct) === pct ? String(pct) : pct.toFixed(1)) + '%';
+  }
+  function fibonacciRetracement(bars, startIdx, endIdx) {
+    var len = Array.isArray(bars) ? bars.length : 0;
+    if (!len) return null;
+    var s = (startIdx === null || startIdx === undefined) ? 0 : Math.round(Number(startIdx));
+    var e = (endIdx === null || endIdx === undefined) ? len - 1 : Math.round(Number(endIdx));
+    if (!isFinite(s) || !isFinite(e)) return null;
+    if (s < 0) s = 0;
+    if (e > len - 1) e = len - 1;
+    if (s > e) return null;
+    var hi = -Infinity, lo = Infinity, hiIdx = -1, loIdx = -1;
+    for (var i = s; i <= e; i++) {
+      var b = bars[i] || {};
+      var h = num(b.high), l = num(b.low);
+      if (h === null || l === null) continue;
+      if (h > hi) { hi = h; hiIdx = i; }
+      if (l < lo) { lo = l; loIdx = i; }
+    }
+    if (hiIdx < 0 || loIdx < 0 || !isFinite(hi) || !isFinite(lo)) return null;
+    var range = hi - lo;
+    if (!(range > 0)) return null; // 평탄 구간 — 되돌림 없음
+    var trend;
+    if (hiIdx < loIdx) trend = 'down';      // 고점 먼저 → 저점으로 하락
+    else if (loIdx < hiIdx) trend = 'up';   // 저점 먼저 → 고점으로 상승
+    else {
+      var cb = bars[hiIdx] || {};
+      var c = num(cb.close), o = num(cb.open);
+      trend = (c !== null && o !== null) ? (c >= o ? 'up' : 'down') : 'up';
+    }
+    var levels = FIB_RATIOS.map(function (r) {
+      var price = trend === 'down' ? lo + range * r : hi - range * r;
+      return { ratio: r, label: fibLabel(r), price: price };
+    });
+    return { trend: trend, high: hi, low: lo, highIdx: hiIdx, lowIdx: loIdx, startIdx: s, endIdx: e, range: range, levels: levels };
+  }
+
+  return { sma: sma, bollinger: bollinger, ichimoku: ichimoku, volumeProfile: volumeProfile, fibonacciRetracement: fibonacciRetracement };
 });

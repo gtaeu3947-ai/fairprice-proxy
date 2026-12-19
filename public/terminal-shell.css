@@ -417,6 +417,9 @@ a{color:inherit}
 .ichip.on{background:var(--sel-bg);border-color:var(--sel-bd);color:var(--accent-ink)}
 .ichip .idot{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.45}
 .ichip.on .idot{opacity:1}
+/* 피보나치 칩 — 켜지면 황금비 골드 도트 (라이트/다크) */
+.ichip[data-ind="fib"].on .idot{background:#B25000}
+html[data-theme="dark"] .ichip[data-ind="fib"].on .idot{background:#FFD60A}
 .ichip:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
 .zoomctl{display:inline-flex;align-items:center;gap:4px}
 .zoomctl .mini{min-width:29px;padding:0 8px;font-weight:600}

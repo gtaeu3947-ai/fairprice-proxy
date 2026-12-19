@@ -152,12 +152,15 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   check('전역 탭 링크 8개', (shellJs.match(/href: '[a-z-]+\.html'/g) || []).length === 8);
 
   // 차트: 직접 렌더링, 외부 차트 라이브러리 없음
-  check('차트 지표 칩 UI(이평선·일목균형표·볼린저밴드·매물대) + localStorage fp_chart_indicators', termSrc.includes('id="chartIndicatorChips"') && ['sma', 'ichimoku', 'boll', 'vp'].every(k => termSrc.includes('data-ind="' + k + '"')) && ['이평선', '일목균형표', '볼린저밴드', '매물대'].every(t => termSrc.includes('>' + t + '<')) && termSrc.includes("IND_KEY = 'fp_chart_indicators'") && termSrc.includes('localStorage.setItem(IND_KEY') && termSrc.includes('localStorage.getItem(IND_KEY'));
-  check('지표 기본값 — 이평선 ON · 일목균형표/볼린저밴드/매물대 OFF', /IND_DEFAULT = \{ sma:true, ichimoku:false, boll:false, vp:false \}/.test(termSrc));
+  check('차트 지표 칩 UI(이평선·일목균형표·볼린저밴드·매물대·피보나치) + localStorage fp_chart_indicators', termSrc.includes('id="chartIndicatorChips"') && ['sma', 'ichimoku', 'boll', 'vp', 'fib'].every(k => termSrc.includes('data-ind="' + k + '"')) && ['이평선', '일목균형표', '볼린저밴드', '매물대', '피보나치'].every(t => termSrc.includes('>' + t + '<')) && termSrc.includes("IND_KEY = 'fp_chart_indicators'") && termSrc.includes('localStorage.setItem(IND_KEY') && termSrc.includes('localStorage.getItem(IND_KEY'));
+  check('피보나치 칩 — 기본 차트·집중 차트 뷰 양쪽에 추가', (termSrc.match(/data-ind="fib"/g) || []).length === 2 && (termSrc.match(/>피보나치<\/button>/g) || []).length === 2 && termSrc.includes('id="focusIndicatorChips"'));
+  check('지표 기본값 — 이평선 ON · 일목균형표/볼린저밴드/매물대/피보나치 OFF', /IND_DEFAULT = \{ sma:true, ichimoku:false, boll:false, vp:false, fib:false \}/.test(termSrc) && /var out = \{ sma:IND_DEFAULT\.sma, ichimoku:IND_DEFAULT\.ichimoku, boll:IND_DEFAULT\.boll, vp:IND_DEFAULT\.vp, fib:IND_DEFAULT\.fib \}/.test(termSrc));
   check('지표 계산 모듈 indicators.js 로드 · FairPriceIndicators 사용', termSrc.includes('<script src="indicators.js"></script>') && termSrc.includes('window.FairPriceIndicators') && fs.existsSync(path.join(__dirname, 'public', 'indicators.js')));
   check('지표 계산/렌더 코드(일목 전환·기준·선행스팬·후행·구름, 볼린저 20 ±2σ, 매물대 12구간)', termSrc.includes('IND.ichimoku(all)') && termSrc.includes('IND.bollinger(closes, 20, 2)') && termSrc.includes('IND.volumeProfile(vpBars, lo, hi, VP_N)') && termSrc.includes('VP_N = 12') && termSrc.includes('ichi.tenkan') && termSrc.includes('ichi.kijun') && termSrc.includes('ichi.chikou') && termSrc.includes('ichi.cloudA') && termSrc.includes('cloudUpFill') && termSrc.includes('cloudDownFill'));
   check('지표 토글 클릭 → 상태 저장·칩 동기화·차트 재렌더', termSrc.includes("closest('#chartIndicatorChips button[data-ind]')") && termSrc.includes('saveIndicators(); syncIndicatorChips(); renderChartPanel();'));
-  check('지표 색상 라이트/다크 팔레트 분기(일목·볼린저·매물대)', (termSrc.match(/tenkan:'#/g) || []).length === 2 && (termSrc.match(/cloudUpFill:'/g) || []).length === 2 && (termSrc.match(/cloudDownFill:'/g) || []).length === 2 && (termSrc.match(/bollLine:'#/g) || []).length === 2 && (termSrc.match(/vpBar:'/g) || []).length === 2);
+  check('지표 색상 라이트/다크 팔레트 분기(일목·볼린저·매물대·피보나치)', (termSrc.match(/tenkan:'#/g) || []).length === 2 && (termSrc.match(/cloudUpFill:'/g) || []).length === 2 && (termSrc.match(/cloudDownFill:'/g) || []).length === 2 && (termSrc.match(/bollLine:'#/g) || []).length === 2 && (termSrc.match(/vpBar:'/g) || []).length === 2 && (termSrc.match(/fibGold:'#/g) || []).length === 2 && (termSrc.match(/fibLine:'rgba/g) || []).length === 2 && (termSrc.match(/fibFill:'rgba/g) || []).length === 2 && (termSrc.match(/fibGoldFill:'rgba/g) || []).length === 2 && (termSrc.match(/fibLabelBg:'rgba/g) || []).length === 2);
+  check('피보나치 렌더 — 뷰포트(baseIdx..viewStop-1) 기준 재계산 · 배경 채움·레벨선·0.618 골드 강조·추세 대각선·좌측 라벨', termSrc.includes('IND.fibonacciRetracement(all, baseIdx, viewStop - 1)') && termSrc.includes('fibOn = !!ind.fib') && termSrc.includes('fibLevels[fg].ratio') && termSrc.includes('P.fibGoldFill') && termSrc.includes('P.fibFill') && termSrc.includes('P.fibGold') && termSrc.includes('P.fibLine') && termSrc.includes('P.fibDiag') && termSrc.includes('fib.lowIdx - baseIdx') && termSrc.includes('fib.highIdx - baseIdx') && termSrc.includes("fnLv.label + ' (' + fmt(Math.round(fnLv.price)) + ')'") && termSrc.includes('P.fibLabelBg') && termSrc.includes("Math.abs(fLv.ratio - 0.618) < 1e-9"));
+  check('피보나치 — 집중 차트 뷰·라인/캔들 모드 공용 drawChart + 범례 + 테마 전환 재렌더', termSrc.includes('function drawChart(target)') && termSrc.includes('if (ind.fib){') && termSrc.includes('피보나치 ') && termSrc.includes("addEventListener('fp-theme-change'") && termCss.includes('.ichip[data-ind="fib"].on .idot') && termCss.includes('html[data-theme="dark"] .ichip[data-ind="fib"].on .idot'));
   check('x축 날짜 라벨 겹침 방지 — 글자 폭 측정 + 최소 간격(MIN_GAP) 검사 후 건너뛰기', termSrc.includes('var MIN_GAP = 8') && termSrc.includes('function fits(x0, x1)') && termSrc.includes('if (!fits(x0, x1)) return false') && termSrc.includes('ctx.measureText(text).width'));
   check('HTML5 Canvas 직접 렌더링', termSrc.includes('<canvas id="chartCanvas"') && termSrc.includes("getContext('2d')"));
   check('외부 차트 라이브러리 미사용', !/lightweight-charts|chart\.js|Chart\.js|d3\.min|highcharts|echarts|plotly/i.test(termSrc));
@@ -244,7 +247,7 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   check('login.html data-theme="light" 기본값·조기 적용 스크립트', /<html[^>]*data-theme="light"/.test(loginSrc) && loginSrc.includes("'dark':'light'"));
 
   /* ══════════════ 1c. 차트 지표 계산(public/indicators.js) 단위 검사 ══════════════ */
-  console.log('\n[1c] 차트 지표 계산 — SMA·볼린저밴드·일목균형표·매물대');
+  console.log('\n[1c] 차트 지표 계산 — SMA·볼린저밴드·일목균형표·매물대·피보나치 되돌림');
   {
     // SMA
     const sm = IND.sma([1, 2, 3, 4, 5], 3);
@@ -284,6 +287,55 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
     check('매물대 — 구간 경계 오름차순·연속', vp.every((b, i) => i === 0 || near(vp[i - 1].hi, b.lo, 1e-9)) && near(vp[0].lo, 100) && near(vp[11].hi, 200));
     const vp2 = IND.volumeProfile([{ high: 150, low: 150, close: 150, volume: 500 }, { high: 110, low: 110, close: 110, volume: 100 }], 100, 200, 10);
     check('매물대 — 특정 가격대에 거래가 몰리면 그 구간 거래량이 가장 큼', vp2[5].vol === 500 && vp2[1].vol === 100 && vp2[5].vol > vp2[1].vol);
+
+    // 자동 피보나치 되돌림 (트레이딩뷰 스타일)
+    check('피보나치 — 모듈 export', typeof IND.fibonacciRetracement === 'function');
+    const fibRatios = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+    const fibLabelList = ['0%', '23.6%', '38.2%', '50%', '61.8%', '78.6%', '100%'];
+    // 상승 추세: 저점(100)이 먼저(idx 0), 고점(160)이 나중(idx 2)
+    const upBars = [
+      { open: 105, high: 110, low: 100, close: 108 },
+      { open: 108, high: 130, low: 105, close: 125 },
+      { open: 125, high: 160, low: 120, close: 150 },
+      { open: 150, high: 152, low: 130, close: 135 },
+    ];
+    const fibUp = IND.fibonacciRetracement(upBars, 0, upBars.length - 1);
+    check('피보나치 — 상승 추세 판별(저점 먼저 → 고점 나중, trend:up) · 고점·저점·인덱스', fibUp && fibUp.trend === 'up' && fibUp.high === 160 && fibUp.low === 100 && fibUp.highIdx === 2 && fibUp.lowIdx === 0 && fibUp.range === 60, fibUp);
+    check('피보나치 — 7개 표준 레벨(ratio·label) 0/23.6/38.2/50/61.8/78.6/100%', fibUp && fibUp.levels.length === 7 && fibUp.levels.every((l, i) => near(l.ratio, fibRatios[i], 1e-9) && l.label === fibLabelList[i]), fibUp && fibUp.levels.map(l => l.label));
+    check('피보나치 — 상승 추세 되돌림 가격 = high − range×r (0%=고점, 100%=저점)', fibUp && near(fibUp.levels[0].price, 160) && near(fibUp.levels[1].price, 160 - 60 * 0.236) && near(fibUp.levels[2].price, 160 - 60 * 0.382) && near(fibUp.levels[3].price, 130) && near(fibUp.levels[4].price, 160 - 60 * 0.618) && near(fibUp.levels[5].price, 160 - 60 * 0.786) && near(fibUp.levels[6].price, 100), fibUp && fibUp.levels.map(l => l.price));
+    // 하락 추세: 고점(210)이 먼저(idx 1), 저점(120)이 나중(idx 2)
+    const downBars = [
+      { open: 190, high: 200, low: 180, close: 185 },
+      { open: 185, high: 210, low: 150, close: 155 },
+      { open: 155, high: 170, low: 120, close: 125 },
+      { open: 125, high: 160, low: 130, close: 150 },
+    ];
+    const fibDown = IND.fibonacciRetracement(downBars, 0, downBars.length - 1);
+    check('피보나치 — 하락 추세 판별(고점 먼저 → 저점 나중, trend:down) · 고점·저점·인덱스', fibDown && fibDown.trend === 'down' && fibDown.high === 210 && fibDown.low === 120 && fibDown.highIdx === 1 && fibDown.lowIdx === 2 && fibDown.range === 90, fibDown);
+    check('피보나치 — 하락 추세 되돌림 가격 = low + range×r (0%=저점, 100%=고점)', fibDown && near(fibDown.levels[0].price, 120) && near(fibDown.levels[1].price, 120 + 90 * 0.236) && near(fibDown.levels[2].price, 120 + 90 * 0.382) && near(fibDown.levels[3].price, 165) && near(fibDown.levels[4].price, 120 + 90 * 0.618) && near(fibDown.levels[5].price, 120 + 90 * 0.786) && near(fibDown.levels[6].price, 210), fibDown && fibDown.levels.map(l => l.price));
+    const fibDown2 = IND.fibonacciRetracement(downBars, 0, downBars.length - 1);
+    check('피보나치 — 상승·하락 7레벨 라벨 동일 세트', fibUp && fibDown2 && fibUp.levels.map(l => l.label).join(',') === fibDown2.levels.map(l => l.label).join(','));
+    // 표시 구간(startIdx..endIdx) 밖의 극점은 무시
+    const fibRange = IND.fibonacciRetracement([
+      { open: 1, high: 999, low: 1, close: 1 },
+      { open: 110, high: 120, low: 100, close: 115 },
+      { open: 115, high: 140, low: 110, close: 130 },
+      { open: 1, high: 2, low: -999, close: 1 },
+    ], 1, 2);
+    check('피보나치 — 표시 구간(startIdx..endIdx) 안의 고점·저점만 사용', fibRange && fibRange.high === 140 && fibRange.low === 100 && fibRange.highIdx === 2 && fibRange.lowIdx === 1 && fibRange.trend === 'up' && fibRange.startIdx === 1 && fibRange.endIdx === 2, fibRange);
+    check('피보나치 — 빈 배열·역전 인덱스·범위 밖 인덱스·고가/저가 누락은 null', IND.fibonacciRetracement([], 0, 0) === null && IND.fibonacciRetracement(upBars, 3, 1) === null && IND.fibonacciRetracement(upBars, 10, 20) === null && IND.fibonacciRetracement([{ open: 1, close: 1 }], 0, 0) === null);
+    check('피보나치 — 평탄 구간(고가=저가)은 null', IND.fibonacciRetracement([{ high: 100, low: 100, open: 100, close: 100 }, { high: 100, low: 100, open: 100, close: 100 }], 0, 1) === null && IND.fibonacciRetracement([{ high: 100, low: 100 }], 0, 0) === null);
+    const fibOneUp = IND.fibonacciRetracement([{ open: 100, close: 110, high: 120, low: 90 }], 0, 0);
+    const fibOneDown = IND.fibonacciRetracement([{ open: 110, close: 100, high: 120, low: 90 }], 0, 0);
+    check('피보나치 — 한 봉에 고점·저점이 모두 있으면 종가≥시가면 up, 아니면 down', fibOneUp && fibOneUp.trend === 'up' && near(fibOneUp.levels[0].price, 120) && near(fibOneUp.levels[6].price, 90) && fibOneDown && fibOneDown.trend === 'down' && near(fibOneDown.levels[0].price, 90) && near(fibOneDown.levels[6].price, 120));
+    const fibAll = IND.fibonacciRetracement(CHART_ROWS, 0, CHART_ROWS.length - 1);
+    const allHi = Math.max(...CHART_ROWS.map(r => r.high)), allLo = Math.min(...CHART_ROWS.map(r => r.low));
+    check('피보나치 — 실제 120봉 전체 구간에서 고점·저점 일치, 7레벨 가격이 고점~저점 안에 단조 배치', (() => {
+      if (!fibAll) return false;
+      const prices = fibAll.levels.map(l => l.price);
+      const mono = fibAll.trend === 'down' ? prices.every((p, i) => i === 0 || p >= prices[i - 1] - 1e-9) : prices.every((p, i) => i === 0 || p <= prices[i - 1] + 1e-9);
+      return fibAll.high === allHi && fibAll.low === allLo && prices.every(p => p >= allLo && p <= allHi) && mono;
+    })(), fibAll && fibAll.levels.map(l => l.price));
   }
 
   /* ══════════════ 2. 서버 기동 + 업스트림 mock ══════════════ */

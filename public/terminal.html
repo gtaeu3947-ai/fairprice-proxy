@@ -75,6 +75,7 @@
         <button type="button" class="ichip" data-ind="ichimoku" aria-pressed="false" title="일목균형표 전환 9 · 기준 26 · 선행스팬 52 · 후행 26"><i class="idot" aria-hidden="true"></i>일목균형표</button>
         <button type="button" class="ichip" data-ind="boll" aria-pressed="false" title="볼린저밴드 20일 ±2σ"><i class="idot" aria-hidden="true"></i>볼린저밴드</button>
         <button type="button" class="ichip" data-ind="vp" aria-pressed="false" title="가격대별 거래량 프로파일 12구간"><i class="idot" aria-hidden="true"></i>매물대</button>
+        <button type="button" class="ichip" data-ind="fib" aria-pressed="false" title="자동 피보나치 되돌림 0 · 23.6 · 38.2 · 50 · 61.8 · 78.6 · 100% (보이는 구간의 고점·저점 기준)"><i class="idot" aria-hidden="true"></i>피보나치</button>
       </div>
       <div class="chartlegend" id="chartLegend"></div>
       <div class="chartwrap" id="chartWrap">
@@ -156,6 +157,7 @@
       <button type="button" class="ichip" data-ind="ichimoku" aria-pressed="false" title="일목균형표 전환 9 · 기준 26 · 선행스팬 52 · 후행 26"><i class="idot" aria-hidden="true"></i>일목균형표</button>
       <button type="button" class="ichip" data-ind="boll" aria-pressed="false" title="볼린저밴드 20일 ±2σ"><i class="idot" aria-hidden="true"></i>볼린저밴드</button>
       <button type="button" class="ichip" data-ind="vp" aria-pressed="false" title="가격대별 거래량 프로파일 12구간"><i class="idot" aria-hidden="true"></i>매물대</button>
+      <button type="button" class="ichip" data-ind="fib" aria-pressed="false" title="자동 피보나치 되돌림 0 · 23.6 · 38.2 · 50 · 61.8 · 78.6 · 100% (보이는 구간의 고점·저점 기준)"><i class="idot" aria-hidden="true"></i>피보나치</button>
     </div>
   </div>
   <div class="chartlegend" id="focusChartLegend"></div>
@@ -179,9 +181,9 @@
 
   /* ─────────── 차트 지표 토글 상태 (localStorage fp_chart_indicators) ─────────── */
   var IND_KEY = 'fp_chart_indicators';
-  var IND_DEFAULT = { sma:true, ichimoku:false, boll:false, vp:false };
+  var IND_DEFAULT = { sma:true, ichimoku:false, boll:false, vp:false, fib:false };
   function readIndicators(){
-    var out = { sma:IND_DEFAULT.sma, ichimoku:IND_DEFAULT.ichimoku, boll:IND_DEFAULT.boll, vp:IND_DEFAULT.vp };
+    var out = { sma:IND_DEFAULT.sma, ichimoku:IND_DEFAULT.ichimoku, boll:IND_DEFAULT.boll, vp:IND_DEFAULT.vp, fib:IND_DEFAULT.fib };
     try {
       var raw = window.localStorage.getItem(IND_KEY);
       if (raw){
@@ -840,6 +842,11 @@
     if (ind.vp){
       lg.push('<span class="lg"><span class="sw" style="background:' + P.vpBarHi + '"></span>매물대 12구간</span>');
     }
+    if (ind.fib){
+      var fibLg = (IND && all.length && bars.length) ? IND.fibonacciRetracement(all, viewStart(), viewStart() + bars.length - 1) : null;
+      var fibDir = fibLg ? (fibLg.trend === 'up' ? '상승 되돌림' : '하락 되돌림') : '구간 없음';
+      lg.push('<span class="lg"><span class="ln dash" style="border-color:' + P.fibGold + '"></span>피보나치 ' + fibDir + '</span>');
+    }
     currentFairLines().forEach(function(f){
       lg.push('<span class="lg" style="color:' + f.color + '"><span class="ln dash" style="border-color:' + f.color + '"></span>' + esc(f.label) + ' 적정가 ' + fmt(f.value) + '</span>');
     });
@@ -942,7 +949,10 @@
       cloudUpFill:'rgba(48,209,88,0.18)', cloudUpLine:'rgba(48,209,88,0.58)',
       cloudDownFill:'rgba(255,69,58,0.16)', cloudDownLine:'rgba(255,69,58,0.52)',
       bollLine:'#64D2FF', bollMid:'rgba(100,210,255,0.70)', bollFill:'rgba(100,210,255,0.10)',
-      vpBar:'rgba(10,132,255,0.22)', vpBarHi:'rgba(10,132,255,0.40)'
+      vpBar:'rgba(10,132,255,0.22)', vpBarHi:'rgba(10,132,255,0.40)',
+      /* 피보나치 되돌림 (다크) — 0.618 황금비만 골드 강조, 나머지는 은은한 회색 */
+      fibLine:'rgba(235,235,245,0.34)', fibGold:'#FFD60A', fibFill:'rgba(142,142,147,0.07)', fibGoldFill:'rgba(255,214,10,0.075)',
+      fibDiag:'rgba(235,235,245,0.30)', fibText:'rgba(235,235,245,0.86)', fibLabelBg:'rgba(28,28,30,0.72)'
     };
     return {
       font:'-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard",sans-serif',
@@ -960,7 +970,10 @@
       cloudUpFill:'rgba(52,199,89,0.16)', cloudUpLine:'rgba(52,199,89,0.55)',
       cloudDownFill:'rgba(255,59,48,0.13)', cloudDownLine:'rgba(255,59,48,0.45)',
       bollLine:'#32ADE6', bollMid:'rgba(50,173,230,0.75)', bollFill:'rgba(50,173,230,0.10)',
-      vpBar:'rgba(0,122,255,0.12)', vpBarHi:'rgba(0,122,255,0.24)'
+      vpBar:'rgba(0,122,255,0.12)', vpBarHi:'rgba(0,122,255,0.24)',
+      /* 피보나치 되돌림 (라이트) — 0.618 황금비만 골드 강조, 나머지는 은은한 회색 */
+      fibLine:'rgba(60,60,67,0.32)', fibGold:'#B25000', fibFill:'rgba(60,60,67,0.045)', fibGoldFill:'rgba(178,80,0,0.055)',
+      fibDiag:'rgba(60,60,67,0.28)', fibText:'rgba(29,29,31,0.84)', fibLabelBg:'rgba(255,255,255,0.78)'
     };
   }
   function fairColor(key, pal){
@@ -1020,9 +1033,12 @@
     var closes = all.map(function(b){ return b.close; });
     var s20 = sma(closes, 20), s60 = sma(closes, 60);
     var ind = S.ind || IND_DEFAULT;
-    var smaOn = !!ind.sma, ichiOn = !!ind.ichimoku, bollOn = !!ind.boll, vpOn = !!ind.vp;
+    var smaOn = !!ind.sma, ichiOn = !!ind.ichimoku, bollOn = !!ind.boll, vpOn = !!ind.vp, fibOn = !!ind.fib;
     var ichi = (ichiOn && IND) ? IND.ichimoku(all) : null;
     var boll = (bollOn && IND) ? IND.bollinger(closes, 20, 2) : null;
+    /* 피보나치: 지금 보이는 뷰포트(스크롤·줌 구간)의 고점~저점으로 매번 다시 계산한다 */
+    var fib = (fibOn && IND) ? IND.fibonacciRetracement(all, baseIdx, viewStop - 1) : null;
+    if (!fib) fibOn = false;
 
     var lo = Infinity, hi = -Infinity;
     for (var i = 0; i < n; i++){
@@ -1139,6 +1155,40 @@
         if (idx > 0 && idx < n - 1) place(idx, 'middle');
       }
     })();
+
+    /* ── 자동 피보나치 되돌림 배경 — 채움·레벨선·추세 대각선을 캔들·라인 뒤에 은은하게 깐다 ── */
+    var fibLevels = (fib && fib.levels) ? fib.levels : null;
+    if (fibLevels){
+      var fibX0 = padL, fibX1 = W - padR;
+      /* 레벨 사이 반투명 구간 채우기 — 0.382~0.618 황금 구간은 살짝 더 */
+      for (var fg = 0; fg < fibLevels.length - 1; fg++){
+        var fRatio = fibLevels[fg].ratio;
+        var fGoldZone = (fRatio >= 0.382 - 1e-9 && fRatio < 0.618 - 1e-9);
+        var fyA = yP(fibLevels[fg].price), fyB = yP(fibLevels[fg + 1].price);
+        ctx.fillStyle = fGoldZone ? P.fibGoldFill : P.fibFill;
+        ctx.fillRect(fibX0, Math.min(fyA, fyB), fibX1 - fibX0, Math.abs(fyB - fyA));
+      }
+      /* 추세 연결 대각선 (저점 ↔ 고점) */
+      var fibLowX = xC(fib.lowIdx - baseIdx), fibHighX = xC(fib.highIdx - baseIdx);
+      ctx.save();
+      ctx.strokeStyle = P.fibDiag; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.globalAlpha = 0.7;
+      ctx.beginPath(); ctx.moveTo(fibLowX, yP(fib.low)); ctx.lineTo(fibHighX, yP(fib.high)); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      /* 7개 레벨 수평선 — 0·100%는 실선, 중간 레벨은 얇은 점선, 0.618 황금비는 골드 실선 강조 */
+      for (var fl = 0; fl < fibLevels.length; fl++){
+        var fLv = fibLevels[fl];
+        var fLy = Math.round(yP(fLv.price)) + 0.5;
+        var fIsGold = Math.abs(fLv.ratio - 0.618) < 1e-9;
+        var fIsEdge = fl === 0 || fl === fibLevels.length - 1;
+        ctx.strokeStyle = fIsGold ? P.fibGold : P.fibLine;
+        ctx.lineWidth = fIsGold ? 1.5 : 1;
+        ctx.globalAlpha = fIsGold ? 0.95 : 0.85;
+        ctx.setLineDash(fIsEdge || fIsGold ? [] : [4, 4]);
+        ctx.beginPath(); ctx.moveTo(fibX0, fLy); ctx.lineTo(fibX1, fLy); ctx.stroke();
+      }
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      ctx.restore();
+    }
 
     /* ── pill 라벨 헬퍼 ── */
     function drawPill(text, x, y, o){
@@ -1403,6 +1453,43 @@
       drawIchiLine(ichi.tenkan, P.tenkan, [], 1.4, 0.95);
       drawIchiLine(ichi.kijun, P.kijun, [], 1.4, 0.95);
       drawIchiLine(ichi.chikou, P.chikou, [4, 3], 1.2, 0.85);
+    }
+
+    /* ── 피보나치 레벨 라벨 — 우측 현재가·적정가 필과 겹치지 않게 플롯 좌측 안쪽에 정돈 ── */
+    if (fibLevels){
+      var fibFontPx = isFocus ? 10.5 : 9.5;
+      var fibLabelH = isFocus ? 16 : 14;
+      var fibPlaced = [];
+      for (var fn = 0; fn < fibLevels.length; fn++){
+        var fnLv = fibLevels[fn];
+        var fnTxt = fnLv.label + ' (' + fmt(Math.round(fnLv.price)) + ')';
+        var fnGold = Math.abs(fnLv.ratio - 0.618) < 1e-9;
+        ctx.font = (fnGold ? '700 ' : '600 ') + fibFontPx + 'px ' + P.font;
+        var fnTw = ctx.measureText(fnTxt).width;
+        var fnY = Math.max(priceTop + fibLabelH / 2, Math.min(priceBot - fibLabelH / 2, yP(fnLv.price)));
+        fibPlaced.push({ txt: fnTxt, y: fnY, w: fnTw, gold: fnGold });
+      }
+      fibPlaced.sort(function(a, b){ return a.y - b.y; });
+      for (var fp = 1; fp < fibPlaced.length; fp++){
+        if (fibPlaced[fp].y < fibPlaced[fp - 1].y + fibLabelH + 1) fibPlaced[fp].y = fibPlaced[fp - 1].y + fibLabelH + 1;
+      }
+      if (fibPlaced.length && fibPlaced[fibPlaced.length - 1].y > priceBot - fibLabelH / 2){
+        var fibOver = fibPlaced[fibPlaced.length - 1].y - (priceBot - fibLabelH / 2);
+        for (var fq = fibPlaced.length - 1; fq >= 0; fq--){
+          fibPlaced[fq].y -= fibOver;
+          if (fq < fibPlaced.length - 1 && fibPlaced[fq].y > fibPlaced[fq + 1].y - fibLabelH - 1) fibPlaced[fq].y = fibPlaced[fq + 1].y - fibLabelH - 1;
+        }
+      }
+      for (var fr = 0; fr < fibPlaced.length; fr++){
+        var fpl = fibPlaced[fr];
+        var fpw = Math.ceil(fpl.w) + 10;
+        roundRect(ctx, padL + 4, fpl.y - fibLabelH / 2, fpw, fibLabelH, fibLabelH / 2);
+        ctx.fillStyle = P.fibLabelBg; ctx.fill();
+        ctx.font = (fpl.gold ? '700 ' : '600 ') + fibFontPx + 'px ' + P.font;
+        ctx.fillStyle = fpl.gold ? P.fibGold : P.fibText;
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(fpl.txt, padL + 9, fpl.y + 0.5);
+      }
     }
 
     var meta = { padL: padL, plotW: plotW, slot: slot, n: n, baseIdx: baseIdx, xC: xC, yP: yP, priceTop: priceTop, priceBot: priceBot, volTop: volTop, volBot: volBot, W: W, disp: disp, lo: lo, hi: hi };
