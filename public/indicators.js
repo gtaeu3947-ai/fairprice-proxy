@@ -9,6 +9,10 @@
  *  - fibonacciExtension(bars, startIdx, endIdx)   자동 피보나치 확장 (트레이딩뷰 추세 기반 A→B→C 파동)
  *  - waveGuide(bars, startIdx, endIdx, currentPrice) 초보자용 파동 위치 한 줄 가이드 (자동 추정 · 참고용)
  *  - waveSignals(bars, startIdx, endIdx)  파동 매수(빨간 ▲)·매도(파란 ▼) 참고 화살표 마커 (참고용)
+ *  - cci(bars, period)                  CCI(20) — Typical Price·SMA·Mean Deviation (+100 과매수 / -100 과매도)
+ *  - obv(bars, signalPeriod)            OBV 누적 거래량 + 신호선 SMA(20)
+ *  - rsi(bars, period)                  Wilder RSI(14) — 70 과매수 / 30 과매도
+ *  - supertrend(bars, period, multiplier) ATR(Wilder) 기반 Supertrend(10, 3) + 추세 전환 매수/매도 신호
  *
  * 모든 값은 실제 일봉(OHLCV) 배열에서만 계산한다. 데이터가 모자라면 null을 남기고
  * 임의 값으로 채우지 않는다. UMD로 감싸 브라우저(terminal.html)와 테스트(Node)가
@@ -639,5 +643,180 @@
     });
   }
 
-  return { sma: sma, bollinger: bollinger, ichimoku: ichimoku, volumeProfile: volumeProfile, fibonacciRetracement: fibonacciRetracement, fibonacciExtension: fibonacciExtension, waveGuide: waveGuide, waveSignals: waveSignals };
+  /**
+   * CCI(Commodity Channel Index, 상품채널지수) — period 기본 20
+   *   Typical Price TP = (고가 + 저가 + 종가) / 3
+   *   SMA = 최근 period개 TP 단순평균, Mean Deviation = 최근 period개 |TP − SMA| 평균
+   *   CCI = (TP − SMA) / (0.015 × Mean Deviation)
+   *   +100 이상 과매수 · 0 기준선 · -100 이하 과매도. Mean Deviation이 0(평탄)이면 CCI = 0.
+   *   반환: 배열(길이 bars.length) — 값이 모자라거나 고/저/종가가 없으면 null.
+   */
+  function cci(bars, period) {
+    var p = (period === undefined || period === null) ? 20 : Math.round(Number(period));
+    var len = Array.isArray(bars) ? bars.length : 0;
+    var out = new Array(len).fill(null);
+    if (!(p > 0) || len < p) return out;
+    var tp = new Array(len).fill(null);
+    for (var i = 0; i < len; i++) {
+      var b = bars[i] || {};
+      var h = num(b.high), l = num(b.low), c = num(b.close);
+      if (h === null || l === null || c === null) continue;
+      tp[i] = (h + l + c) / 3;
+    }
+    for (var k = p - 1; k < len; k++) {
+      var sum = 0, ok = true;
+      for (var j = k - p + 1; j <= k; j++) {
+        if (tp[j] === null) { ok = false; break; }
+        sum += tp[j];
+      }
+      if (!ok) continue;
+      var m = sum / p, md = 0;
+      for (var j2 = k - p + 1; j2 <= k; j2++) md += Math.abs(tp[j2] - m);
+      md /= p;
+      out[k] = md === 0 ? 0 : (tp[k] - m) / (0.015 * md);
+    }
+    return out;
+  }
+
+  /**
+   * OBV(On-Balance Volume, 누적 거래량) — 종가가 오르면 +거래량, 내리면 −거래량, 같으면 변화 없음
+   *   첫 봉의 OBV는 0에서 시작한다. 종가/거래량이 없는 봉은 null로 남기고 직전 종가 추적을 끊는다.
+   *   신호선 signal = OBV의 단순이동평균(SMA, signalPeriod 기본 20) — 추세 확인용.
+   *   반환: { obv:[...], signal:[...] } (각 길이 bars.length, 계산 불가 구간 null)
+   */
+  function obv(bars, signalPeriod) {
+    var sp = (signalPeriod === undefined || signalPeriod === null) ? 20 : Math.round(Number(signalPeriod));
+    var len = Array.isArray(bars) ? bars.length : 0;
+    var obvArr = new Array(len).fill(null);
+    if (!len) return { obv: obvArr, signal: [] };
+    var acc = 0, prevClose = null;
+    for (var i = 0; i < len; i++) {
+      var b = bars[i] || {};
+      var c = num(b.close), v = num(b.volume);
+      if (c === null || v === null) { prevClose = null; continue; }
+      if (prevClose === null) acc = 0;
+      else if (c > prevClose) acc += v;
+      else if (c < prevClose) acc -= v;
+      obvArr[i] = acc;
+      prevClose = c;
+    }
+    var signal = (sp > 0) ? sma(obvArr, sp) : new Array(len).fill(null);
+    return { obv: obvArr, signal: signal };
+  }
+
+  /**
+   * RSI(Relative Strength Index, 상대강도지수) — Wilder 방식, period 기본 14
+   *   첫 period개 가격변화의 평균 상승폭/하락폭을 시드로, 이후
+   *   avgGain = (이전 avgGain × (period−1) + gain) / period (avgLoss도 같음)
+   *   RSI = 100 − 100 / (1 + avgGain/avgLoss). avgLoss가 0이면 100(둘 다 0이면 50).
+   *   bars는 봉 객체 배열({ close }) 또는 종가 숫자 배열 모두 허용.
+   *   반환: 배열(길이 bars.length, 워밍업 null) — 첫 값은 index period.
+   */
+  function closeNum(v) {
+    if (v && typeof v === 'object') return num(v.close);
+    return num(v);
+  }
+  function rsi(bars, period) {
+    var p = (period === undefined || period === null) ? 14 : Math.round(Number(period));
+    var len = Array.isArray(bars) ? bars.length : 0;
+    var out = new Array(len).fill(null);
+    if (!(p > 0) || len < p + 1) return out;
+    var avgGain = 0, avgLoss = 0, count = 0, prev = null;
+    function val() {
+      if (avgLoss === 0) return avgGain === 0 ? 50 : 100;
+      return 100 - 100 / (1 + avgGain / avgLoss);
+    }
+    for (var i = 0; i < len; i++) {
+      var c = closeNum(bars[i]);
+      if (c === null) { prev = null; avgGain = 0; avgLoss = 0; count = 0; continue; }
+      if (prev === null) { prev = c; continue; }
+      var ch = c - prev; prev = c;
+      var gain = ch > 0 ? ch : 0, loss = ch < 0 ? -ch : 0;
+      if (count < p) {
+        avgGain += gain; avgLoss += loss; count++;
+        if (count === p) { avgGain /= p; avgLoss /= p; out[i] = val(); }
+      } else {
+        avgGain = (avgGain * (p - 1) + gain) / p;
+        avgLoss = (avgLoss * (p - 1) + loss) / p;
+        out[i] = val();
+      }
+    }
+    return out;
+  }
+
+  /**
+   * 슈퍼트렌드(Supertrend, 10, 3) — ATR(Wilder) 기반 추세 추종 지표
+   *   TR = max(고−저, |고−전일종|, |저−전일종|), ATR = Wilder 평균(period 기본 10)
+   *   기본 상단 = (고+저)/2 + mult×ATR, 기본 하단 = (고+저)/2 − mult×ATR
+   *   최종 상단 = (기본 상단 < 이전 최종 상단 || 이전 종가 > 이전 최종 상단) ? 기본 상단 : 이전 최종 상단
+   *   최종 하단 = (기본 하단 > 이전 최종 하단 || 이전 종가 < 이전 최종 하단) ? 기본 하단 : 이전 최종 하단
+   *   상승 추세: 종가 ≥ 최종 하단 유지 → 선 = 최종 하단 / 종가 < 최종 하단이면 하락 전환(매도)
+   *   하락 추세: 종가 ≤ 최종 상단 유지 → 선 = 최종 상단 / 종가 > 최종 상단이면 상승 전환(매수)
+   *   첫 유효 봉은 종가 ≥ (고+저)/2 이면 상승, 아니면 하락으로 시작한다.
+   *   반환: { line:[...], dir:[...], signals:[{ idx, time, price, side:'buy'|'sell' }] }
+   *     line[i] = 슈퍼트렌드 선 값(워밍업 null), dir[i] = 1(상승) | -1(하락) | null
+   *     signals = 추세가 바뀐 봉의 전환 신호(상승 전환 buy · 하락 전환 sell)
+   */
+  function supertrend(bars, period, multiplier) {
+    var p = (period === undefined || period === null) ? 10 : Math.round(Number(period));
+    var mult = (multiplier === undefined || multiplier === null) ? 3 : Number(multiplier);
+    var len = Array.isArray(bars) ? bars.length : 0;
+    var line = new Array(len).fill(null);
+    var dir = new Array(len).fill(null);
+    var signals = [];
+    if (!(p > 0) || !isFinite(mult) || !len) return { line: line, dir: dir, signals: signals };
+
+    // TR — 데이터 구멍이 있으면 그 지점에서 초기화한다.
+    var tr = new Array(len).fill(null);
+    var prevClose = null;
+    for (var i = 0; i < len; i++) {
+      var b = bars[i] || {};
+      var h = num(b.high), l = num(b.low), c = num(b.close);
+      if (h === null || l === null || c === null) { prevClose = null; continue; }
+      if (prevClose === null) tr[i] = h - l;
+      else tr[i] = Math.max(h - l, Math.abs(h - prevClose), Math.abs(l - prevClose));
+      prevClose = c;
+    }
+    // ATR — Wilder 평균 (첫 p개 TR은 단순평균으로 시드)
+    var atr = new Array(len).fill(null);
+    var cnt = 0, sum = 0, atrPrev = null;
+    for (var k = 0; k < len; k++) {
+      if (tr[k] === null) { cnt = 0; sum = 0; atrPrev = null; continue; }
+      if (atrPrev === null) {
+        sum += tr[k]; cnt++;
+        if (cnt === p) { atrPrev = sum / p; atr[k] = atrPrev; }
+      } else {
+        atrPrev = (atrPrev * (p - 1) + tr[k]) / p;
+        atr[k] = atrPrev;
+      }
+    }
+    var prevFUp = null, prevFLo = null, prevDir = null, prevC = null;
+    for (var j = 0; j < len; j++) {
+      if (atr[j] === null) continue;
+      var bj = bars[j] || {};
+      var hj = num(bj.high), lj = num(bj.low), cj = num(bj.close);
+      var hl2 = (hj + lj) / 2;
+      var basicUp = hl2 + mult * atr[j];
+      var basicLo = hl2 - mult * atr[j];
+      var fUp, fLo;
+      if (prevFUp === null) { fUp = basicUp; fLo = basicLo; }
+      else {
+        fUp = (basicUp < prevFUp || prevC > prevFUp) ? basicUp : prevFUp;
+        fLo = (basicLo > prevFLo || prevC < prevFLo) ? basicLo : prevFLo;
+      }
+      var trend;
+      if (prevDir === null) trend = cj >= hl2 ? 1 : -1;
+      else if (prevDir === 1) trend = cj < fLo ? -1 : 1;
+      else trend = cj > fUp ? 1 : -1;
+      line[j] = trend === 1 ? fLo : fUp;
+      dir[j] = trend;
+      if (prevDir !== null && trend !== prevDir) {
+        signals.push({ idx: j, time: (bj.date === undefined ? null : bj.date), price: cj, side: trend === 1 ? 'buy' : 'sell' });
+      }
+      prevFUp = fUp; prevFLo = fLo; prevDir = trend; prevC = cj;
+    }
+    return { line: line, dir: dir, signals: signals };
+  }
+
+  return { sma: sma, bollinger: bollinger, ichimoku: ichimoku, volumeProfile: volumeProfile, fibonacciRetracement: fibonacciRetracement, fibonacciExtension: fibonacciExtension, waveGuide: waveGuide, waveSignals: waveSignals, cci: cci, obv: obv, rsi: rsi, supertrend: supertrend };
 });

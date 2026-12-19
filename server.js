@@ -86,6 +86,15 @@ app.get('/terminal.html', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'terminal.html'));
 });
 
+// 시작 화면(/)은 터미널을 바로 연다. 302 리다이렉트 대신 직접 sendFile해서
+// 주소창의 쿼리스트링(?code=005930)이 그대로 유지되고 클라이언트 스크립트가 읽는다.
+// 기존 적정주가 계산기 화면은 /index.html 경로와 상단 '계산기' 탭에서 그대로 동작한다.
+// 방문자 카운터(recordVisit)는 위 미들웨어에서 / 와 /index.html 모두 집계한다.
+app.get('/', (req, res) => {
+  res.set('Cache-Control', 'no-store, must-revalidate');
+  res.sendFile(path.join(__dirname, 'public', 'terminal.html'));
+});
+
 /* ───────────────────────── 터미널 로그인 (소유자 전용 페이지) ─────────────────────────
  * 기존 Basic Auth(크론·API 호출)는 그대로 두고, 브라우저 페이지 요청만
  * /login의 터미널 스타일 로그인 화면에서 30일짜리 서명 쿠키(fp_session)를 받아 들어온다.

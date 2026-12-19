@@ -60,6 +60,8 @@
   --wg-neutral-fg:#6E6E73; --wg-neutral-bg:rgba(142,142,147,0.12); --wg-neutral-bd:rgba(142,142,147,0.26);
   /* 파동 매수(빨간 ▲)·익절 매도(파란 ▼)·반등 저항(앰버)·지지 이탈(회색) 참고 마커 토큰 (라이트 · 한국 증시 관례) */
   --wave-buy:#FF3B30; --wave-sell:#007AFF; --wave-resist:#C93400; --wave-invalid:#8E8E93;
+  /* 슈퍼트렌드 추세 색 (라이트) — 상승·BUY=빨강, 하락·SELL=파랑 */
+  --st-up:#FF3B30; --st-down:#007AFF;
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Apple SD Gothic Neo","Pretendard",sans-serif;
   --mono:var(--font);
 }
@@ -118,6 +120,8 @@ html[data-theme="dark"]{
   --wg-neutral-fg:#98989D; --wg-neutral-bg:rgba(142,142,147,0.18); --wg-neutral-bd:rgba(142,142,147,0.30);
   /* 파동 매수(빨간 ▲)·익절 매도(파란 ▼)·반등 저항(앰버)·지지 이탈(회색) 참고 마커 토큰 (다크 · 한국 증시 관례) */
   --wave-buy:#FF453A; --wave-sell:#0A84FF; --wave-resist:#FF9F0A; --wave-invalid:#98989D;
+  /* 슈퍼트렌드 추세 색 (다크) — 상승·BUY=빨강, 하락·SELL=파랑 */
+  --st-up:#FF453A; --st-down:#0A84FF;
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -454,6 +458,10 @@ a{color:inherit}
 .wa-sell{color:var(--wave-sell);font-weight:800}
 .wa-resist{color:var(--wave-resist);font-weight:800}
 .wa-invalid{color:var(--wave-invalid);font-weight:800}
+/* 슈퍼트렌드 — 한국 증시 관례: 상승(BUY)=빨강, 하락(SELL)=파랑 */
+.st-buy{color:var(--st-up);font-weight:800}
+.st-sell{color:var(--st-down);font-weight:800}
+.st-status{font-weight:700}
 .focus-chart .waveguide{flex:0 0 auto;margin:6px 16px 0}
 /* 지표 선택 칩 (멀티 토글 · Apple HIG 캡슐형) */
 .indchips{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 16px 0}
@@ -473,12 +481,21 @@ html[data-theme="dark"] .ichip[data-ind="fib"].on .idot{background:#FFD60A}
 /* 피보나치 확장 칩 — 켜지면 티얼 도트 (라이트/다크) */
 .ichip[data-ind="fibExt"].on .idot{background:#0071A4}
 html[data-theme="dark"] .ichip[data-ind="fibExt"].on .idot{background:#64D2FF}
+/* CCI·OBV·RSI·슈퍼트렌드 칩 — 켜지면 각 지표 선 색으로 표시 (라이트/다크) */
+.ichip[data-ind="cci"].on .idot{background:#30B0C7}
+html[data-theme="dark"] .ichip[data-ind="cci"].on .idot{background:#40C8E0}
+.ichip[data-ind="obv"].on .idot{background:#FF9500}
+html[data-theme="dark"] .ichip[data-ind="obv"].on .idot{background:#FF9F0A}
+.ichip[data-ind="rsi"].on .idot{background:#AF52DE}
+html[data-theme="dark"] .ichip[data-ind="rsi"].on .idot{background:#BF5AF2}
+.ichip[data-ind="st"].on .idot{background:#FF3B30}
+html[data-theme="dark"] .ichip[data-ind="st"].on .idot{background:#FF453A}
 .ichip:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
 .zoomctl{display:inline-flex;align-items:center;gap:4px}
 .zoomctl .mini{min-width:29px;padding:0 8px;font-weight:600}
 .zoomctl .mini.zwide{padding:0 10px;font-size:12px;font-weight:500}
 .focusbtn{white-space:nowrap;font-weight:500}
-.chartwrap{position:relative;height:384px;margin:6px 8px 0}
+.chartwrap{position:relative;height:calc(384px + var(--subh,0px));margin:6px 8px 0}
 #chartCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:crosshair;-webkit-user-select:none;user-select:none}
 body.focus-open{overflow:hidden;overscroll-behavior:none}
 body.focus-open #chartCanvas{touch-action:none}
@@ -644,7 +661,7 @@ body.focus-open #chartCanvas{touch-action:none}
   .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
   .metric:nth-child(4){border-left:0}
   .metric:nth-child(n+4){border-top:1px solid var(--line)}
-  .chartwrap{height:350px}
+  .chartwrap{height:calc(350px + var(--subh,0px))}
   .lb1{letter-spacing:.02em}
   .brandtxt small{display:none}
   .listscroll{max-height:280px}
@@ -660,7 +677,7 @@ body.focus-open #chartCanvas{touch-action:none}
   .labgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .labout{grid-template-columns:repeat(2,minmax(0,1fr))}
   .labsens{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .chartwrap{height:340px}
+  .chartwrap{height:calc(340px + var(--subh,0px))}
   .focus-head{padding:10px 12px 8px}
   .focus-title .fname{font-size:16px}
   .focus-title .fprice{font-size:17px}
