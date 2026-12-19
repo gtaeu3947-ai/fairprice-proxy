@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko" data-theme="glass">
+<html lang="ko" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -10,9 +10,9 @@
 <meta property="og:description" content="같은 종목도 국면에 따라 적정주가가 달라집니다. 상승장·횡보장·하락장 세 가지 기준을 동시에 비교해 보세요.">
 <meta property="og:locale" content="ko_KR">
 <meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#eef5fc">
-<script>try{var fpt=localStorage.getItem("fp_theme");document.documentElement.setAttribute("data-theme",(fpt==="dark")?"dark":"glass");}catch(e){}</script>
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='12'%20fill='%23071016'/%3E%3Ctext%20x='32'%20y='42'%20font-size='24'%20font-family='Arial,sans-serif'%20font-weight='bold'%20fill='%2306b6d4'%20text-anchor='middle'%3EFP%3C/text%3E%3C/svg%3E">
+<meta name="theme-color" content="#F5F5F7">
+<script>try{var fpt=localStorage.getItem("fp_theme");document.documentElement.setAttribute("data-theme",(fpt==="dark")?"dark":"light");}catch(e){}</script>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='15'%20fill='%23007AFF'/%3E%3Ctext%20x='32'%20y='42'%20font-size='25'%20font-family='-apple-system,Helvetica,Arial,sans-serif'%20font-weight='700'%20fill='%23FFFFFF'%20text-anchor='middle'%3EFP%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="terminal-shell.css">
 </head>
@@ -521,13 +521,13 @@
   function chartPalette(){
     var dark = document.documentElement.getAttribute('data-theme') === 'dark';
     return dark ? {
-      axisLine:'#1e3540', tick:'#5a7280', priceLine:'#d7e5ed', priceText:'#d7e5ed',
-      rowLabel:'#8ba3b0', note:'#5a7280', dotFill:'#070b0f',
-      up:'#22c55e', flat:'#06b6d4', down:'#f43f5e'
+      axisLine:'rgba(255,255,255,0.10)', tick:'#98989D', priceLine:'#F5F5F7', priceText:'#F5F5F7',
+      rowLabel:'#98989D', note:'#8E8E93', dotFill:'#1C1C1E',
+      up:'#30D158', flat:'#0A84FF', down:'#FF453A'
     } : {
-      axisLine:'rgba(15,23,42,.18)', tick:'#475569', priceLine:'#0f172a', priceText:'#0f172a',
-      rowLabel:'#475569', note:'#475569', dotFill:'#ffffff',
-      up:'#059669', flat:'#0284c7', down:'#dc2626'
+      axisLine:'rgba(0,0,0,0.10)', tick:'#86868B', priceLine:'#1D1D1F', priceText:'#1D1D1F',
+      rowLabel:'#6E6E73', note:'#86868B', dotFill:'#FFFFFF',
+      up:'#248A3D', flat:'#007AFF', down:'#D70015'
     };
   }
   function drawChart(d, results){
@@ -557,20 +557,21 @@
     // axis
     s += '<line x1="'+L+'" y1="182" x2="'+R+'" y2="182" stroke="'+P.axisLine+'" stroke-width="1"/>';
     [min, (min+max)/2, max].forEach(function(v){
-      s += '<text x="'+x(v)+'" y="198" fill="'+P.tick+'" font-size="10.5" text-anchor="middle">'+fmt(v)+'</text>';
+      s += '<text x="'+x(v)+'" y="199" fill="'+P.tick+'" font-size="10.5" text-anchor="middle">'+fmt(v)+'</text>';
     });
     // current price line
-    s += '<line x1="'+x(d.price)+'" y1="16" x2="'+x(d.price)+'" y2="182" stroke="'+P.priceLine+'" stroke-width="2" stroke-dasharray="4 3"/>';
-    s += '<text x="'+x(d.price)+'" y="12" fill="'+P.priceText+'" font-size="11" font-weight="700" text-anchor="middle">현재가 '+fmt(d.price)+'</text>';
+    s += '<line x1="'+x(d.price)+'" y1="18" x2="'+x(d.price)+'" y2="182" stroke="'+P.priceLine+'" stroke-width="1.5" stroke-dasharray="4 4" stroke-linecap="round"/>';
+    s += '<text x="'+x(d.price)+'" y="12" fill="'+P.priceText+'" font-size="11.5" font-weight="600" text-anchor="middle">현재가 '+fmt(d.price)+'</text>';
 
     order.forEach(function(r,i){
-      var b = bands[r], y = 40 + i*44;
+      var b = bands[r], y = 46 + i*44;
       if(!isFinite(b.lo)) return;
-      s += '<text x="'+(L-10)+'" y="'+(y+5)+'" fill="'+P.rowLabel+'" font-size="12" font-weight="700" text-anchor="end">'+LABEL[r]+'</text>';
-      s += '<rect x="'+x(b.lo)+'" y="'+(y-9)+'" width="'+Math.max(2,x(b.hi)-x(b.lo))+'" height="18" rx="4" fill="'+colors[r]+'" opacity="0.18"/>';
-      s += '<line x1="'+x(b.base)+'" y1="'+(y-13)+'" x2="'+x(b.base)+'" y2="'+(y+13)+'" stroke="'+colors[r]+'" stroke-width="3"/>';
-      s += '<circle cx="'+x(b.buy)+'" cy="'+y+'" r="4" fill="'+P.dotFill+'" stroke="'+colors[r]+'" stroke-width="2"/>';
-      s += '<text x="'+x(b.base)+'" y="'+(y-18)+'" fill="'+colors[r]+'" font-size="11" font-weight="700" text-anchor="middle">'+fmt(b.base)+'</text>';
+      var col = colors[r];
+      s += '<text x="'+(L-12)+'" y="'+(y+4)+'" fill="'+P.rowLabel+'" font-size="12" font-weight="600" text-anchor="end">'+LABEL[r]+'</text>';
+      s += '<rect x="'+x(b.lo)+'" y="'+(y-9)+'" width="'+Math.max(2,x(b.hi)-x(b.lo))+'" height="18" rx="9" fill="'+col+'" opacity="0.16"/>';
+      s += '<line x1="'+x(b.base)+'" y1="'+(y-13)+'" x2="'+x(b.base)+'" y2="'+(y+13)+'" stroke="'+col+'" stroke-width="2.5" stroke-linecap="round"/>';
+      s += '<circle cx="'+x(b.buy)+'" cy="'+y+'" r="4.5" fill="'+P.dotFill+'" stroke="'+col+'" stroke-width="2"/>';
+      s += '<text x="'+x(b.base)+'" y="'+(y-19)+'" fill="'+col+'" font-size="11.5" font-weight="600" text-anchor="middle">'+fmt(b.base)+'</text>';
     });
     s += '<text x="'+L+'" y="216" fill="'+P.note+'" font-size="10.5">막대 = w 0.5~1.0 범위 · 굵은 선 = 국면 기준 적정주가 · 원 = 매수 기준가</text>';
     svg.innerHTML = s;

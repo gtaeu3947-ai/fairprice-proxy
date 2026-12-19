@@ -155,24 +155,31 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   check('캔들·이동평균(SMA20/60)·거래량·적정가 기준선 렌더 코드', termSrc.includes('SMA20') && termSrc.includes('SMA60') && termSrc.includes('VOL ') && termSrc.includes('적정가'));
   check('기간 전환 1M/3M/6M/1Y', termSrc.includes('data-bars="22"') && termSrc.includes('data-bars="66"') && termSrc.includes('data-bars="132"') && termSrc.includes('data-bars="250"') && termSrc.includes('>1M<') && termSrc.includes('>1Y<'));
   check('수치 정렬 tabular-nums', termCss.includes('tabular-nums') && termCss.includes('var(--mono)'));
-  check('SnapTerminal 색 규칙 (딥 다크·그린·레드·앰버·시안)', ['#070b0f', '#0b1117', '#16262e', '#10b981', '#22c55e', '#ef4444', '#f43f5e', '#f59e0b', '#06b6d4'].every(c => termCss.includes(c)));
+  check('Apple HIG 다크 기본 색 (배경·카드·서브 표면·그린·레드·앰버·블루)', ['#000000', '#1C1C1E', '#2C2C2E', '#30D158', '#FF453A', '#FF9F0A', '#0A84FF'].every(c => termCss.includes(c)));
   check('모바일 반응형 미디어쿼리(1024px 이하 스택)', /@media\s*\(max-width:1024px\)/.test(termCss) && termCss.includes('grid-template-columns:minmax(0,1fr)'));
   check('가로 넘침 방지 처리', termCss.includes('overflow-x:hidden') && termCss.includes('.tablewrap{overflow-x:auto'));
 
-  // 글래스모피즘 기본 테마 + 다크 모드 전환
-  check('기본 글래스모피즘 토큰(진한 슬레이트·에메랄드·레드·시안·앰버)', ['#0f172a', '#475569', '#059669', '#dc2626', '#0284c7', '#d97706'].every(c => termCss.includes(c)));
-  check('다크 모드 토큰 오버라이드 html[data-theme="dark"]', /html\[data-theme="dark"\]\{/.test(termCss));
-  check('글래스 유리 질감 backdrop-filter blur(18px) saturate(160%) + -webkit-', termCss.includes('blur(18px) saturate(160%)') && termCss.includes('-webkit-backdrop-filter'));
-  check('글래스 반투명 화이트 표면·빛 반사 보더', termCss.includes('rgba(255,255,255,.62)') && termCss.includes('--panel-border:rgba(255,255,255,.65)'));
-  check('멀티 컬러 메시 그라데이션 배경(스카이·라벤더·틸·피치)', ['56,189,248', '167,139,250', '45,212,191', '253,186,116'].every(c => termCss.includes(c)));
-  check('테마 저장 키 fp_theme · 전환 이벤트 fp-theme-change', shellJs.includes('fp_theme') && shellJs.includes('fp-theme-change') && shellJs.includes('localStorage'));
-  check('테마 토글 버튼(달/해 아이콘 + 라벨)이 상단 바에 포함', shellJs.includes('themeToggle') && shellJs.includes('theme-toggle') && shellJs.includes('tt-ico') && shellJs.includes('tt-lbl'));
+  // Apple HIG 라이트 기본 테마 + Apple HIG 다크 모드 전환
+  check('Apple HIG 라이트 기본 토큰 (배경 #F5F5F7·카드 #FFFFFF·헤어라인·그림자)', ['#F5F5F7', '#FFFFFF', 'rgba(0,0,0,0.06)', '0 1px 2px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.03)', '#1D1D1F', '#6E6E73', '#86868B'].every(c => termCss.includes(c)));
+  check('Apple System Colors (액센트 #007AFF·상승 #248A3D/#34C759·하락 #D70015/#FF3B30·주의 #C93400/#FF9500)', ['#007AFF', '#248A3D', '#34C759', '#D70015', '#FF3B30', '#C93400', '#FF9500'].every(c => termCss.includes(c)));
+  check('다크 모드 토큰 오버라이드 html[data-theme="dark"] (배경 #000000·카드 #1C1C1E·서브 #2C2C2E·보더 rgba(255,255,255,0.08))', /html\[data-theme="dark"\]\{/.test(termCss) && ['#000000', '#1C1C1E', '#2C2C2E', 'rgba(255,255,255,0.08)', '#F5F5F7', '#98989D'].every(c => termCss.includes(c)));
+  check('다크 모드 텍스트·액센트 (#F5F5F7·#98989D·#0A84FF)', ['--ink:#F5F5F7', '--ink2:#98989D', '--cyan:#0A84FF'].every(c => termCss.includes(c)));
+  check('상단 바·티커 스트립 Vibrancy (saturate(180%) blur(20px)·rgba(245,245,247,0.78)·rgba(28,28,30,0.78))', termCss.includes('saturate(180%) blur(20px)') && termCss.includes('-webkit-backdrop-filter') && termCss.includes('rgba(245,245,247,0.78)') && termCss.includes('rgba(28,28,30,0.78)'));
+  check('카드 16px 라운드·iOS 세그먼트 트랙(#E9E9EC)과 활성 화이트', termCss.includes('border-radius:16px') && termCss.includes('#E9E9EC') && termCss.includes('--seg-on:#FFFFFF'));
+  check('Apple 시스템 폰트 스택 전역 적용', termCss.includes('-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Apple SD Gothic Neo","Pretendard",sans-serif'));
+  check('제목 자간 -0.025em·패널 헤더 13px 600 var(--muted)', termCss.includes('letter-spacing:-.025em') && /\.ph h2\{[^}]*font:600 13px[^}]*color:var\(--muted\)/.test(termCss));
+  check('메시 그라데이션 제거 (배경 radial-gradient 없음)', !/radial-gradient/.test(termCss) && !['56,189,248', '167,139,250', '45,212,191', '253,186,116'].some(c => termCss.includes(c)));
+  check('테마 저장 키 fp_theme · 전환 이벤트 fp-theme-change · 기본 light·glass→light 정규화', shellJs.includes('fp_theme') && shellJs.includes('fp-theme-change') && shellJs.includes('localStorage') && shellJs.includes("THEME_DEFAULT = 'light'") && shellJs.includes("t === 'glass'") && shellJs.includes("THEME_META = { light: '#F5F5F7', dark: '#000000' }"));
+  check('테마 토글 버튼(달/해 아이콘 + 다크/라이트 필)이 상단 바에 포함', shellJs.includes('themeToggle') && shellJs.includes('theme-toggle') && shellJs.includes('tt-ico') && shellJs.includes('tt-lbl'));
   const loginSrc = fs.readFileSync(path.join(__dirname, 'public', 'login.html'), 'utf8');
   check('login.html 테마 토글·terminal-shell.js 연결', loginSrc.includes('id="themeToggle"') && loginSrc.includes('data-theme-toggle') && loginSrc.includes('<script src="/terminal-shell.js"></script>'));
   check('terminal.html 캔버스 테마 팔레트·전환 재렌더', termSrc.includes('function chartPalette()') && termSrc.includes("addEventListener('fp-theme-change'"));
+  check('terminal.html 라인/캔들 세그먼트 토글(기본 라인)', termSrc.includes('id="chartModeTabs"') && termSrc.includes('data-mode="line"') && termSrc.includes('data-mode="candle"') && termSrc.includes("chartMode:'line'") && termSrc.includes("S.chartMode = mode"));
+  check('terminal.html Apple 스타일 차트(스무스 라인+그라데이션·얇은 캔들·수평 점선 그리드·라운드 필 라벨·은은한 거래량)', termSrc.includes('createLinearGradient') && termSrc.includes('smoothPath') && termSrc.includes('roundRect(ctx, px, py, pw, ph, ph / 2)') && termSrc.includes('setLineDash([4, 4])') && termSrc.includes('#007AFF') && termSrc.includes('#0A84FF') && termSrc.includes('#34C759') && termSrc.includes('#FF3B30'));
   const idxSrc = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
   const simSrc = fs.readFileSync(path.join(__dirname, 'public', 'simulator.html'), 'utf8');
   check('계산기·시뮬레이터 SVG 차트 테마 팔레트·전환 재렌더', idxSrc.includes('function chartPalette()') && idxSrc.includes("addEventListener('fp-theme-change'") && simSrc.includes('function chartPalette()') && simSrc.includes("addEventListener('fp-theme-change'"));
+  check('계산기·시뮬레이터 SVG 차트 Apple 색·둥근 캡·에어리어 그라데이션', idxSrc.includes('#248A3D') && idxSrc.includes('#D70015') && idxSrc.includes('#0A84FF') && idxSrc.includes('stroke-linecap="round"') && idxSrc.includes('rx="9"') && simSrc.includes('#007AFF') && simSrc.includes('#30D158') && simSrc.includes('simAreaGrad') && simSrc.includes('stroke-linecap="round"'));
 
   // 데이터 정책·가짜 숫자 금지
   check('가짜 숫자 생성 코드 없음(Math.random 미사용)', !/Math\.random/.test(termSrc) && !/Math\.random/.test(shellJs) && !/Math\.random/.test(termCss));
@@ -215,7 +222,8 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
     check(rel + ' $() 참조 ID 모두 정의됨(셸 포함)', refMissing.length === 0, refMissing);
   }
 
-  check('전 페이지 data-theme="glass" 기본값·조기 적용 스크립트', PAGES.every(([rel]) => { const s = fs.readFileSync(path.join(__dirname, rel), 'utf8'); return /<html[^>]*data-theme="glass"/.test(s) && s.includes('fp_theme'); }));
+  check('전 페이지 data-theme="light" 기본값·조기 적용 스크립트(glass→light)', PAGES.every(([rel]) => { const s = fs.readFileSync(path.join(__dirname, rel), 'utf8'); return /<html[^>]*data-theme="light"/.test(s) && s.includes('fp_theme') && s.includes('"dark":"light"'); }));
+  check('login.html data-theme="light" 기본값·조기 적용 스크립트', /<html[^>]*data-theme="light"/.test(loginSrc) && loginSrc.includes("'dark':'light'"));
 
   /* ══════════════ 2. 서버 기동 + 업스트림 mock ══════════════ */
 

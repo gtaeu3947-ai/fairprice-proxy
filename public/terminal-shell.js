@@ -20,14 +20,19 @@
 (function () {
   'use strict';
 
-  /* ─────────── 테마 (글래스모피즘 기본 · 다크 전환) ───────────
-     선택값은 localStorage fp_theme (glass | dark). 기본값 glass.
+  /* ─────────── 테마 (Apple HIG 라이트 기본 · 다크 전환) ───────────
+     선택값은 localStorage fp_theme (light | dark). 기본값 light.
+     기존 저장값 glass 는 light 로 자동 정규화한다.
      페이지 깜빡임을 막기 위해 스크립트 초반에 즉시 data-theme 을 적용한다. */
   var THEME_KEY = 'fp_theme';
-  var THEME_DEFAULT = 'glass';
-  var THEME_META = { glass: '#eef5fc', dark: '#070b0f' };
+  var THEME_DEFAULT = 'light';
+  var THEME_META = { light: '#F5F5F7', dark: '#000000' };
 
-  function validTheme(t) { return (t === 'dark' || t === 'glass') ? t : null; }
+  function validTheme(t) {
+    if (t === 'dark') return 'dark';
+    if (t === 'light' || t === 'glass') return 'light';
+    return null;
+  }
   function readTheme() {
     try { return validTheme(window.localStorage.getItem(THEME_KEY)) || THEME_DEFAULT; }
     catch (e) { return THEME_DEFAULT; }
@@ -40,7 +45,7 @@
     var dark = theme === 'dark';
     var ico = dark ? '☀' : '☾';
     var lbl = dark ? '라이트' : '다크';
-    var aria = dark ? '글래스모피즘 라이트 모드로 전환' : '다크 모드로 전환';
+    var aria = dark ? '라이트 모드로 전환' : '다크 모드로 전환';
     var list = document.querySelectorAll('#themeToggle, [data-theme-toggle]');
     for (var i = 0; i < list.length; i++) {
       var b = list[i];
@@ -68,20 +73,24 @@
     return theme;
   }
   function toggleTheme() {
-    var next = currentTheme() === 'dark' ? 'glass' : 'dark';
+    var next = currentTheme() === 'dark' ? 'light' : 'dark';
     applyTheme(next, { persist: true, notify: true });
     return next;
   }
   function themeToggleHtml() {
     var dark = currentTheme() === 'dark';
     return '<button class="theme-toggle" id="themeToggle" type="button" data-theme-toggle="1" ' +
-      'aria-label="' + (dark ? '글래스모피즘 라이트 모드로 전환' : '다크 모드로 전환') + '" ' +
-      'title="' + (dark ? '글래스모피즘 라이트 모드로 전환' : '다크 모드로 전환') + '" ' +
+      'aria-label="' + (dark ? '라이트 모드로 전환' : '다크 모드로 전환') + '" ' +
+      'title="' + (dark ? '라이트 모드로 전환' : '다크 모드로 전환') + '" ' +
       'aria-pressed="' + (dark ? 'true' : 'false') + '">' +
       '<span class="tt-ico" aria-hidden="true">' + (dark ? '☀' : '☾') + '</span>' +
       '<span class="tt-lbl">' + (dark ? '라이트' : '다크') + '</span></button>';
   }
   function initTheme() {
+    try {
+      var saved = window.localStorage.getItem(THEME_KEY);
+      if (saved === 'glass') window.localStorage.setItem(THEME_KEY, 'light');
+    } catch (e) { /* 저장 불가 환경 무시 */ }
     applyTheme(readTheme(), { persist: false, notify: false });
     document.addEventListener('click', function (e) {
       var t = (e.target && e.target.closest) ? e.target.closest('#themeToggle, [data-theme-toggle]') : null;
@@ -434,7 +443,7 @@
       set: function (t) { return applyTheme(t, { persist: true, notify: true }); },
       toggle: toggleTheme
     },
-    version: '2026-12-19d'
+    version: '2026-12-19e'
   };
   window.FairPriceShell = api;
 
