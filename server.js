@@ -3963,10 +3963,163 @@ async function getTerminalChart(code, daysWanted) {
   return out;
 }
 
+/* ───────────────────────── 분봉 차트 (1·3·5·10·15·30·45·60분) ─────────────────────────
+ * Render 서버 IP에서는 토스 API가 허용 IP 제한에 걸리므로, 인증·IP 제한이 없는
+ * 네이버 모바일 분봉 공개 API를 쓴다.
+ *
+ *   GET https://m.stock.naver.com/api/chart/domestic/item/{code}/minute?startDateTime=YYYYMMDDHHmm&endDateTime=YYYYMMDDHHmm
+ *     → [{ localDateTime:'20261218090000', currentPrice(종가), openPrice, highPrice, lowPrice, accumulatedTradingVolume(1분 거래량) }, ...]
+ *   · startDateTime/endDateTime 을 주면 그 범위(최대 3755봉 ≈ 6거래일)를 돌려준다. 생략하면 최근 1거래일(약 620봉)만 온다.
+ *   · fchart minute XML 은 종가·누적거래량만 있어 OHLCV 집계에 쓸 수 없다(대체 경로로 부적합).
+ */
+const MINUTE_TF = { '1m': 1, '3m': 3, '5m': 5, '10m': 10, '15m': 15, '30m': 30, '45m': 45, '60m': 60 };
+const MINUTE_CACHE_MS = 45 * 1000;   // 분봉 짧은 캐시(45초) — 반복 조회 부하 완화
+const minuteCache = new Map();
+function minuteCacheGet(key) {
+  const hit = minuteCache.get(key);
+  if (hit && Date.now() - hit.t < MINUTE_CACHE_MS) return hit.v;
+  minuteCache.delete(key);
+  return null;
+}
+function minuteCacheSet(key, v) {
+  minuteCache.set(key, { t: Date.now(), v });
+  if (minuteCache.size > 120) minuteCache.delete(minuteCache.keys().next().value);
+}
+
+/** 네이버 모바일 분봉 JSON 배열을 정규화 봉 { date:'YYYY-MM-DD HH:mm', open, high, low, close, volume }로 바꾼다. */
+function parseNaverMinuteBars(json) {
+  if (!Array.isArray(json)) return [];
+  const out = [];
+  for (const row of json) {
+    if (!row || typeof row !== 'object') continue;
+    const dt = String(row.localDateTime || row.dateTime || row.date || '').replace(/[^0-9]/g, '');
+    if (dt.length < 12) continue;
+    const date = dt.slice(0, 4) + '-' + dt.slice(4, 6) + '-' + dt.slice(6, 8) + ' ' + dt.slice(8, 10) + ':' + dt.slice(10, 12);
+    const open = toNum(row.openPrice !== undefined ? row.openPrice : row.open);
+    const high = toNum(row.highPrice !== undefined ? row.highPrice : row.high);
+    const low = toNum(row.lowPrice !== undefined ? row.lowPrice : row.low);
+    const close = toNum(row.currentPrice !== undefined ? row.currentPrice : (row.closePrice !== undefined ? row.closePrice : row.close));
+    if (open === null || high === null || low === null || close === null) continue;
+    const volRaw = row.accumulatedTradingVolume !== undefined ? row.accumulatedTradingVolume : row.volume;
+    const volume = toNum(volRaw);
+    out.push({ date, open, high, low, close, volume: volume === null ? 0 : volume });
+  }
+  // 시간 오름차순 정렬, 같은 시각 중복은 나중 값으로 합친다
+  out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const dedup = [];
+  for (const b of out) {
+    if (dedup.length && dedup[dedup.length - 1].date === b.date) dedup[dedup.length - 1] = b;
+    else dedup.push(b);
+  }
+  return dedup;
+}
+
+/**
+ * 1분봉을 N분봉(OHLCV)으로 정확히 집계한다.
+ *   open=버킷 첫 봉 시가, high=최고가, low=최저가, close=마지막 봉 종가, volume=거래량 합,
+ *   date=버킷 시작시각 'YYYY-MM-DD HH:mm' (자정 기준 minutes 배수로 내림 — 정규장 09:00 시작은 1·3·5·10·15·30·45·60분 모두에 정렬된다).
+ */
+function resampleMinuteBars(bars, minutes) {
+  const m = Math.floor(Number(minutes));
+  const list = Array.isArray(bars) ? bars : [];
+  if (!(m > 0) || !list.length) return [];
+  const sorted = list.filter(b => b && typeof b.date === 'string').slice()
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const out = [];
+  let cur = null, curKey = '';
+  for (const b of sorted) {
+    const tm = String(b.date).match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})/);
+    if (!tm) continue;
+    const open = toNum(b.open), high = toNum(b.high), low = toNum(b.low), close = toNum(b.close);
+    if (open === null || high === null || low === null || close === null) continue;
+    const vol = toNum(b.volume);
+    const hh = Number(tm[2]), mm = Number(tm[3]);
+    const bucketMin = Math.floor((hh * 60 + mm) / m) * m;
+    const bh = String(Math.floor(bucketMin / 60)).padStart(2, '0');
+    const bm = String(bucketMin % 60).padStart(2, '0');
+    const key = tm[1] + ' ' + bh + ':' + bm;
+    if (!cur || curKey !== key) {
+      cur = { date: key, open, high, low, close, volume: vol === null ? 0 : vol };
+      curKey = key;
+      out.push(cur);
+    } else {
+      if (high > cur.high) cur.high = high;
+      if (low < cur.low) cur.low = low;
+      cur.close = close;
+      if (vol !== null) cur.volume += vol;
+    }
+  }
+  return out;
+}
+
+/** 네이버 모바일 분봉 API(공개·인증 불필요). 최근 약 2주 범위를 요청하면 API 상한(3755봉 ≈ 6거래일)까지 돌려준다. */
+async function fetchNaverMinuteBars(code) {
+  const ymd = d => kstDate(d).replace(/-/g, '');
+  const start = ymd(new Date(Date.now() - 13 * 86400000)) + '0900';
+  const end = ymd(new Date()) + '2359';
+  const qs = `startDateTime=${start}&endDateTime=${end}`;
+  const urls = [
+    `https://m.stock.naver.com/api/chart/domestic/item/${code}/minute?${qs}`,
+    `https://api.stock.naver.com/chart/domestic/item/${code}/minute?${qs}`,
+  ];
+  let lastErr = null;
+  for (const url of urls) {
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': UA, Referer: 'https://m.stock.naver.com/', Accept: 'application/json' } });
+      if (!r.ok) throw new Error(`HTTP ${r.status} — naver minute`);
+      const txt = await r.text();
+      let j;
+      try { j = JSON.parse(txt); } catch { throw new Error('분봉 JSON 파싱 실패: ' + txt.slice(0, 80)); }
+      const bars = parseNaverMinuteBars(j);
+      if (!bars.length) throw new Error('네이버 분봉 응답이 비어 있음');
+      return bars;
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('분봉 데이터를 가져오지 못했습니다.');
+}
+
+/** 분봉 차트 — 1분봉 원본을 짧게 캐시하고 tf별로 resampleMinuteBars 로 집계한다(캐시 45초). */
+async function getTerminalMinuteChart(code, tf) {
+  const minutes = MINUTE_TF[tf];
+  if (!minutes) throw new Error('지원하지 않는 분봉 주기: ' + tf);
+  const key = 'min:' + code + ':' + tf;
+  const hit = minuteCacheGet(key);
+  if (hit) return { ...hit, cached: true };
+  const rawKey = 'min:' + code + ':raw';
+  let raw = minuteCacheGet(rawKey);
+  if (!raw) {
+    raw = await fetchNaverMinuteBars(code);
+    if (raw.length) minuteCacheSet(rawKey, raw);
+  }
+  const bars = minutes === 1 ? raw.map(b => ({ ...b })) : resampleMinuteBars(raw, minutes);
+  const out = {
+    code, timeframe: tf, minutes, isIntraday: true, source: 'naver-minute',
+    bars,
+    lastDate: bars.length ? bars[bars.length - 1].date : null,
+    fetchedAt: new Date().toISOString(),
+  };
+  if (bars.length) minuteCacheSet(key, out);
+  return out;
+}
+
 app.get('/api/chart/:code', async (req, res) => {
   const raw = String(req.params.code || '').trim();
   if (!/^\d{1,6}$/.test(raw)) return res.status(400).json({ error: '종목코드는 6자리 숫자입니다.' });
   const code = raw.padStart(6, '0');
+  const tf = String(req.query.tf || '1d').trim().toLowerCase() || '1d';
+  if (tf !== '1d') {
+    if (!Object.prototype.hasOwnProperty.call(MINUTE_TF, tf)) {
+      return res.status(400).json({ error: 'tf는 1d 또는 1m·3m·5m·10m·15m·30m·45m·60m 중 하나입니다.' });
+    }
+    try {
+      const out = await getTerminalMinuteChart(code, tf);
+      if (!out.bars.length) return res.status(502).json({ error: '분봉 데이터를 가져오지 못했습니다.' });
+      res.set('Cache-Control', 'no-store, must-revalidate');
+      return res.json(out);
+    } catch (e) {
+      return res.status(502).json({ error: e.message });
+    }
+  }
   try {
     const out = await getTerminalChart(code, req.query.days);
     if (!out.bars.length) return res.status(502).json({ error: '일봉 데이터를 가져오지 못했습니다.' });
@@ -4049,7 +4202,7 @@ app.get('/api/terminal/flow/:code', async (req, res) => {
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-19f 차트 집중 뷰·과거 스크롤/줌·장기 일봉(1500봉)';
+const BUILD = '2026-12-19g 분봉(1~60분) + Squeeze Momentum·VWAP·UT Bot Alerts';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -4073,6 +4226,8 @@ app.get('/api/health', (_, res) => res.json({
     terminal: true,                 // /terminal.html 고밀도 다크 터미널 (공개)
     chartApi: true,                 // /api/chart/:code 일봉 차트 (공개, 10분 캐시)
     chartDaysMax: CHART_DAYS_MAX,   // /api/chart/:code?days= 최대 허용 봉 수 (1500)
+    chartMinute: true,              // /api/chart/:code?tf=1m|3m|5m|10m|15m|30m|45m|60m 분봉 (공개, 45초 캐시)
+    chartMinuteTimeframes: Object.keys(MINUTE_TF),
     marketStrip: true,              // /api/market-strip KOSPI·KOSDAQ 지수 (공개, 5분 캐시)
     terminalFlow: true,             // /api/terminal/flow/:code 종목별 수급 (공개, 5분 캐시)
   },
@@ -4429,12 +4584,13 @@ module.exports = {
   runBacktest, buildBacktestConfig, BACKTEST_FILTERS, runComboSearch, loadMomentumConfig, normalizeConditions,
   withRetry, fetchMarketCapPage, collectStocksFromJson, extractStocksFromText, extractStocksFromAnchors,
   normalizeWatchlistPayload, buildWatchlistView, publicSignalsPayload, statusForGap, getIntradayState, getWatchlistSource,
-  getTerminalChart, fetchIndexBasic,
+  getTerminalChart, fetchIndexBasic, getTerminalMinuteChart, fetchNaverMinuteBars, parseNaverMinuteBars, resampleMinuteBars, MINUTE_TF,
   // 테스트에서 캐시 상태를 리셋하기 위한 것. alsoLastGood=true면 '마지막 성공 목록'까지 지운다.
   __clearCaches(alsoLastGood) {
     cache.clear();
     histCache.clear();
     chartCache.clear();
+    minuteCache.clear();
     if (alsoLastGood) LAST_GOOD_UNIVERSE.clear();
   },
   __resetWatchlistMemory() { watchlistMem = null; intradayStateMem = null; },

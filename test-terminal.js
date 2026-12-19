@@ -105,6 +105,50 @@ const TREND_ROWS = (() => {
   return out;
 })();
 
+// 네이버 모바일 분봉 API 응답 mock — 2026-12-17 09:00~09:59(60개) + 2026-12-18 09:00~10:59(120개) = 180개 1분봉
+const MINUTE_ROWS = (() => {
+  const out = [];
+  const push = (day, hh, mm, k) => {
+    const base = 1200000 + k * 10;
+    const close = base + ((k % 5) - 2) * 5;
+    out.push({
+      localDateTime: day + String(hh).padStart(2, '0') + String(mm).padStart(2, '0') + '00',
+      currentPrice: close, openPrice: base,
+      highPrice: Math.max(base, close) + 100, lowPrice: Math.min(base, close) - 100,
+      accumulatedTradingVolume: 1000 + k,
+    });
+  };
+  let k = 0;
+  for (let m = 0; m < 60; m++) push('20261217', 9 + Math.floor(m / 60), m % 60, k++);
+  for (let m = 0; m < 120; m++) push('20261218', 9 + Math.floor(m / 60), m % 60, k++);
+  return out;
+})();
+// 테스트 독립 계산용 — 1분봉을 N분 버킷(자정 기준 내림)으로 묶는다
+function expectedResample(rows, minutes) {
+  const out = [];
+  for (const r of rows) {
+    const dt = r.localDateTime;
+    const date = `${dt.slice(0, 4)}-${dt.slice(4, 6)}-${dt.slice(6, 8)}`;
+    const hh = Number(dt.slice(8, 10)), mm = Number(dt.slice(10, 12));
+    const bm = Math.floor((hh * 60 + mm) / minutes) * minutes;
+    const key = `${date} ${String(Math.floor(bm / 60)).padStart(2, '0')}:${String(bm % 60).padStart(2, '0')}`;
+    const last = out[out.length - 1];
+    if (!last || last.date !== key) {
+      out.push({ date: key, open: r.openPrice, high: r.highPrice, low: r.lowPrice, close: r.currentPrice, volume: r.accumulatedTradingVolume });
+    } else {
+      last.high = Math.max(last.high, r.highPrice);
+      last.low = Math.min(last.low, r.lowPrice);
+      last.close = r.currentPrice;
+      last.volume += r.accumulatedTradingVolume;
+    }
+  }
+  return out;
+}
+function sameBars(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  return a.every((x, i) => x.date === b[i].date && near(x.open, b[i].open, 1e-6) && near(x.high, b[i].high, 1e-6) && near(x.low, b[i].low, 1e-6) && near(x.close, b[i].close, 1e-6) && near(x.volume, b[i].volume, 1e-6));
+}
+
 const INDEX_PAYLOAD = {
   KOSPI: {
     stockEndType: 'index', itemCode: 'KOSPI', stockName: '코스피', closePrice: '5,150.48',
@@ -155,7 +199,7 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   // 차트: 직접 렌더링, 외부 차트 라이브러리 없음
   check('차트 지표 칩 바 — `지표 설정 · N ▾` 버튼 + ON 칩 동적 노출 + localStorage fp_chart_indicators', termSrc.includes('id="chartIndicatorChips"') && termSrc.includes('id="focusIndicatorChips"') && ['sma', 'ichi', 'bb', 'vp', 'st', 'psar', 'cci', 'obv', 'rsi', 'adx', 'macd', 'cmf', 'wr', 'fib', 'fibExt'].every(k => (termSrc.match(new RegExp('data-ind="' + k + '"', 'g')) || []).length >= 2) && ['이동평균선', '일목균형표', '볼린저밴드', '매물대', '파동 · 매매신호', '피보나치 되돌림'].every(t => termSrc.includes('>' + t + '<')) && termSrc.includes("IND_KEY = 'fp_chart_indicators'") && termSrc.includes('localStorage.setItem(IND_KEY') && termSrc.includes('localStorage.getItem(IND_KEY') && termSrc.includes("class=\"indsetbtn\"") && termSrc.includes('data-ind-count') && termSrc.includes('indset-count'));
   check('지표 설정 버튼 — 기본 차트·집중 차트 뷰 양쪽에 배치 (`지표 설정 · 개수 배지 ▾`)', (termSrc.match(/class="indsetbtn"/g) || []).length === 2 && (termSrc.match(/class="indset-name">지표 설정</g) || []).length === 2 && (termSrc.match(/class="indset-caret" aria-hidden="true">▾</g) || []).length === 2 && termSrc.includes('aria-controls="indSettingsModal"') && termSrc.includes("btn.setAttribute('aria-label', '지표 설정, ' + onItems.length + '개 켜짐')") && termSrc.includes('syncIndicatorChips();'));
-  check('지표 기본값 — 이평선(sma) ON · 나머지 14종 OFF · 예전 키(ichimoku/boll) 마이그레이션', /IND_DEFAULT = \{ sma:true, ichi:false, bb:false, vp:false, st:false, psar:false, cci:false, obv:false, rsi:false, adx:false, macd:false, cmf:false, wr:false, fib:false, fibExt:false \}/.test(termSrc) && termSrc.includes("it.key === 'ichi' && typeof j.ichimoku === 'boolean'") && termSrc.includes("it.key === 'bb' && typeof j.boll === 'boolean'") && termSrc.includes('IND_ITEMS.forEach(function(it){ out[it.key] = !!IND_DEFAULT[it.key]; })') && (termSrc.match(/key:'/g) || []).length >= 15);
+  check('지표 기본값 — 이평선(sma) ON · 나머지 17종 OFF(TOP3 vwap·sqz·ut 포함) · 예전 키(ichimoku/boll) 마이그레이션', /IND_DEFAULT = \{ sma:true, ichi:false, bb:false, vp:false, st:false, psar:false, vwap:false, cci:false, obv:false, rsi:false, adx:false, macd:false, cmf:false, wr:false, sqz:false, fib:false, fibExt:false, ut:false \}/.test(termSrc) && termSrc.includes("it.key === 'ichi' && typeof j.ichimoku === 'boolean'") && termSrc.includes("it.key === 'bb' && typeof j.boll === 'boolean'") && termSrc.includes('IND_ITEMS.forEach(function(it){ out[it.key] = !!IND_DEFAULT[it.key]; })') && (termSrc.match(/key:'/g) || []).length >= 18);
   check('지표 계산 모듈 indicators.js 로드 · FairPriceIndicators 사용', termSrc.includes('<script src="indicators.js"></script>') && termSrc.includes('window.FairPriceIndicators') && fs.existsSync(path.join(__dirname, 'public', 'indicators.js')));
   check('지표 계산/렌더 코드(일목 전환·기준·선행스팬·후행·구름, 볼린저 20 ±2σ, 매물대 12구간)', termSrc.includes('IND.ichimoku(all)') && termSrc.includes('IND.bollinger(closes, 20, 2)') && termSrc.includes('IND.volumeProfile(vpBars, lo, hi, VP_N)') && termSrc.includes('VP_N = 12') && termSrc.includes('ichi.tenkan') && termSrc.includes('ichi.kijun') && termSrc.includes('ichi.chikou') && termSrc.includes('ichi.cloudA') && termSrc.includes('cloudUpFill') && termSrc.includes('cloudDownFill'));
   check('지표 토글 클릭 → 상태 저장·칩 동기화·차트 재렌더', termSrc.includes("closest('#chartIndicatorChips button[data-ind]')") && termSrc.includes('saveIndicators(); syncIndicatorChips(); renderChartPanel();'));
@@ -165,7 +209,7 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   check('피보나치 확장 — 모달 항목 · 되돌림과 독립 토글 · localStorage 저장', (termSrc.match(/data-ind="fibExt"/g) || []).length >= 2 && termSrc.includes("{ key:'fibExt', name:'피보나치 확장',   cat:'wave' }") && termCss.includes('.ichip[data-ind="fibExt"].on .idot') && termCss.includes('html[data-theme="dark"] .ichip[data-ind="fibExt"].on .idot'));
   check('피보나치 확장 렌더 — 뷰포트(baseIdx..viewStop-1) 기준 재계산 · A→B→C 마커·연결선 · 5레벨선 · 161.8% 티얼 강조 · 우측 안쪽 라벨 · 범위 밖 배지·범례', termSrc.includes('IND.fibonacciExtension(all, baseIdx, viewStop - 1)') && termSrc.includes('fibExtOn = !!ind.fibExt') && termSrc.includes('fibExtOut') && termSrc.includes('Math.abs(xLv.ratio - 1.618) < 1e-9') && termSrc.includes('P.fibExtAccent') && termSrc.includes('P.fibExtLine') && termSrc.includes('P.fibExtDiag') && termSrc.includes('P.fibExtLabelBg') && termSrc.includes('P.fibExtText') && termSrc.includes("extPts = [[extAx, extAy, 'A', -8], [extBx, extBy, 'B', 0], [extCx, extCy, 'C', 8]]") && termSrc.includes('var fxRight = W - padR - 4') && termSrc.includes('data-fibext-dir') && termSrc.includes('data-fibext-off') && termSrc.includes('fibExtOffTxt') && termSrc.includes('extBadgeRow') && termSrc.includes('extCapHi'));
   check('피보나치 확장 팔레트 라이트/다크 분기 · 범례 방향 스크롤·줌 갱신 · 범위 밖 목록 차트 스케일 기준 · 집중 뷰 공용 drawChart', (termSrc.match(/fibExtAccent:'#/g) || []).length === 2 && (termSrc.match(/fibExtLine:'rgba/g) || []).length === 2 && (termSrc.match(/fibExtLabelBg:'rgba/g) || []).length === 2 && termSrc.includes('if (ind.fibExt){') && termSrc.includes("querySelectorAll('#chartLegend [data-fibext-dir], #focusChartLegend [data-fibext-dir]')") && termSrc.includes("querySelectorAll('#chartLegend [data-fibext-off], #focusChartLegend [data-fibext-off]')") && termSrc.includes("fibExtOut.filter(fibExtVisible).map(function(l){ return l.label + ' ' + fmt(Math.round(l.price)); })"));
-  check('파동 위치 가이드 — indicators.js waveGuide 함수(UMD export) · 되돌림·확장 재사용', typeof IND.waveGuide === 'function' && indSrc.includes('function waveGuide(bars, startIdx, endIdx, currentPrice)') && indSrc.includes('williamsR: williamsR }') && indSrc.includes('waveGuide: waveGuide'));
+  check('파동 위치 가이드 — indicators.js waveGuide 함수(UMD export) · 되돌림·확장 재사용', typeof IND.waveGuide === 'function' && indSrc.includes('function waveGuide(bars, startIdx, endIdx, currentPrice)') && indSrc.includes('williamsR: williamsR, squeezeMomentum: squeezeMomentum') && indSrc.includes('waveGuide: waveGuide'));
   check('파동 위치 가이드 DOM — 기본 차트·집중 차트 양쪽 범례 아래 #waveGuideBar·#focusWaveGuideBar (기본 숨김)', (termSrc.match(/id="waveGuideBar"/g) || []).length === 1 && (termSrc.match(/id="focusWaveGuideBar"/g) || []).length === 1 && /id="chartLegend"[^>]*><\/div>\s*<div class="waveguide" id="waveGuideBar" hidden>/.test(termSrc) && /id="focusChartLegend"[^>]*><\/div>\s*<div class="waveguide" id="focusWaveGuideBar" hidden>/.test(termSrc));
   check('파동 위치 가이드 렌더 — fib 또는 fibExt 하나라도 ON일 때만 표시 · 뷰포트(start..end) + 현재가로 갱신 · 둘 다 OFF면 숨김', termSrc.includes('var on = !!(ind.fib || ind.fibExt);') && termSrc.includes('g = IND.waveGuide(all, vStart, vEnd, cur);') && termSrc.includes("['waveGuideBar', 'focusWaveGuideBar'].forEach") && termSrc.includes('el.hidden = true; el.innerHTML = \'\'; el.className = \'waveguide\';') && termSrc.includes("el.className = 'waveguide wg-' + (g.tone || 'neutral');") && termSrc.includes('function updateWaveGuide()') && termSrc.includes('updateWaveGuide();'));
   check('파동 위치 가이드 갱신 시점 — 스크롤·줌(afterViewChange→refreshRangeLegend)·기간·종목·테마 전환(renderChartPanel→updateWaveGuide)', (() => { const n = (termSrc.match(/updateWaveGuide\(\);/g) || []).length; return n >= 2 && /function refreshRangeLegend\(\)[\s\S]*updateWaveGuide\(\);\s*\}/.test(termSrc) && /\$\('chartLegend'\)\.innerHTML = lgHtml;[\s\S]*updateWaveGuide\(\);/.test(termSrc) && termSrc.includes("addEventListener('fp-theme-change'") && termSrc.includes('renderChartPanel();'); })(), { calls: (termSrc.match(/updateWaveGuide\(\);/g) || []).length });
@@ -188,7 +232,7 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   check('확대/축소 버튼 − / + / 최신', termSrc.includes('data-zoom="out"') && termSrc.includes('data-zoom="in"') && termSrc.includes('data-zoom="latest"') && termSrc.includes("zk === 'latest'") && termSrc.includes('function zoomView(newCount, xFrac)') && termSrc.includes('function gotoLatest()'));
   /* ── 트레이딩뷰 스타일 지표 4종(CCI·OBV·RSI·슈퍼트렌드) 정적 검사 ── */
   check('CCI·OBV·RSI·슈퍼트렌드 — 모달 항목 · 기본 OFF · localStorage fp_chart_indicators 저장 대상', ['cci', 'obv', 'rsi', 'st'].every(k => (termSrc.match(new RegExp('data-ind="' + k + '"', 'g')) || []).length >= 2) && ['>CCI</b>', '>OBV</b>', '>RSI</b>', '>슈퍼트렌드</b>'].every(t => termSrc.includes(t)) && termSrc.includes("key:'cci'") && termSrc.includes("key:'obv'") && termSrc.includes("key:'rsi'") && termSrc.includes("key:'st'") && termSrc.includes('saveIndicators(); syncIndicatorChips(); renderChartPanel();'));
-  check('지표 모듈 — cci·obv·rsi·supertrend 함수(UMD export) · 시그니처', typeof IND.cci === 'function' && typeof IND.obv === 'function' && typeof IND.rsi === 'function' && typeof IND.supertrend === 'function' && ['function cci(bars, period)', 'function obv(bars, signalPeriod)', 'function rsi(bars, period)', 'function supertrend(bars, period, multiplier)'].every(s => indSrc.includes(s)) && indSrc.includes('cci: cci, obv: obv, rsi: rsi, supertrend: supertrend, parabolicSar: parabolicSar, adx: adx, macd: macd, cmf: cmf, williamsR: williamsR }'));
+  check('지표 모듈 — cci·obv·rsi·supertrend 함수(UMD export) · 시그니처', typeof IND.cci === 'function' && typeof IND.obv === 'function' && typeof IND.rsi === 'function' && typeof IND.supertrend === 'function' && ['function cci(bars, period)', 'function obv(bars, signalPeriod)', 'function rsi(bars, period)', 'function supertrend(bars, period, multiplier)'].every(s => indSrc.includes(s)) && indSrc.includes('cci: cci, obv: obv, rsi: rsi, supertrend: supertrend, parabolicSar: parabolicSar, adx: adx, macd: macd, cmf: cmf, williamsR: williamsR, squeezeMomentum: squeezeMomentum'));
   check('CCI·OBV·RSI 서브차트 — ON인 것만 볼륨 아래 적층 · 컴팩트 높이(메인 68/78px · 집중 88/100px) · --subh로 래퍼 확장 · 모두 OFF면 숨김', termSrc.includes('IND.cci(all, 20)') && termSrc.includes('IND.obv(all, 20)') && termSrc.includes('IND.rsi(all, 14)') && termSrc.includes('var subH = isFocus ? (subNarrow0 ? 88 : 100) : (subNarrow0 ? 68 : 78);') && termSrc.includes('var subBlock = subCount ? subCount * (subH + subGap) : 0;') && termSrc.includes("wrap.style.setProperty('--subh', subVar)") && termSrc.includes('var totalH = H - padT - padB - subBlock;') && termCss.includes('height:calc(384px + var(--subh,0px))') && termCss.includes('height:calc(350px + var(--subh,0px))') && termCss.includes('height:calc(340px + var(--subh,0px))'));
   check('서브차트 라벨·기준선·음영 — 좌상단 지표명+현재값(CCI(20)·OBV·RSI(14)) · ±100/0 · 70/50/30 · 과매수/과매도 음영 · OBV 신호 SMA20', termSrc.includes("sbTitle('CCI(20) ' + fmtSubVal(sbCciLast, 1), P.cciLine, sbTop);") && termSrc.includes("sbTitle('OBV ' + fmtObv(sbObvLast), P.obvLine, sbTop);") && termSrc.includes("sbTitle('RSI(14) ' + fmtSubVal(sbRsiLast, 1), P.rsiLine, sbTop);") && termSrc.includes("var sbCLines = [[100, '+100', [4, 3], 0.9], [0, '0', [2, 4], 0.55], [-100, '-100', [4, 3], 0.9]];") && termSrc.includes("var sbRLines = [[70, '70', [4, 3], 0.9], [50, '50', [2, 4], 0.5], [30, '30', [4, 3], 0.9]];") && termSrc.includes('P.obZoneFill') && termSrc.includes('P.osZoneFill') && termSrc.includes('sbSeries(obvRes.signal, sbTop, subH, sbOlo, sbOhi, P.obvSignal, [3, 3], 1.1);') && termSrc.includes('function fmtObv(v)'));
   check('슈퍼트렌드 — 메인 차트 오버레이(상승 추세 빨강 · 하락 추세 파랑) · 전환봉 ▲ BUY / ▼ SELL 마커 · 추세선 스케일 반영', termSrc.includes('IND.supertrend(all, 10, 3)') && termSrc.includes('extendLoHi(stRes.line[ks])') && termSrc.includes("ctx.strokeStyle = stPt.dir === 1 ? P.stUp : P.stDown;") && termSrc.includes("var smTxt = smBuy ? '▲ BUY' : '▼ SELL';") && termSrc.includes('P.stUpBg') && termSrc.includes('P.stDownBg'));
@@ -197,7 +241,7 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   check('신규 지표 칩 도트 색 — CCI·OBV·RSI·슈퍼트렌드 (라이트/다크)', termCss.includes('.ichip[data-ind="cci"].on .idot{background:#30B0C7}') && termCss.includes('html[data-theme="dark"] .ichip[data-ind="cci"].on .idot{background:#40C8E0}') && termCss.includes('.ichip[data-ind="obv"].on .idot{background:#FF9500}') && termCss.includes('.ichip[data-ind="rsi"].on .idot{background:#AF52DE}') && termCss.includes('.ichip[data-ind="st"].on .idot{background:#FF3B30}') && termCss.includes('html[data-theme="dark"] .ichip[data-ind="st"].on .idot{background:#FF453A}'));
   check('지표는 전체 로드 데이터로 계산 후 뷰포트 구간만 잘라 그리기', termSrc.includes('var baseIdx = viewStart();') && termSrc.includes('var viewStop = baseIdx + n;') && termSrc.includes('for (var k = baseIdx; k < viewStop; k++)') && termSrc.includes('IND.ichimoku(all)') && termSrc.includes('IND.bollinger(closes, 20, 2)') && termSrc.includes('all.slice(0, S.viewEnd + 1).filter'));
   /* ── 지표 5종 추가(PSAR·ADX/DMI·MACD·CMF·Williams %R) + 카테고리 설정 모달 정적 검사 ── */
-  check('지표 설정 모달 DOM — #indSettingsModal · 검색창 #indSearchInput · 3개 카테고리(main·sub·wave) · 초기화/적용 · 15개 체크박스', termSrc.includes('id="indSettingsModal"') && termSrc.includes('role="dialog"') && termSrc.includes('aria-modal="true"') && termSrc.includes('id="indSearchInput"') && ['main', 'sub', 'wave'].every(c => termSrc.includes('<section class="indgroup" data-cat="' + c + '">')) && termSrc.includes('id="indResetBtn">초기화<') && termSrc.includes('id="indApplyBtn">적용<') && (termSrc.match(/class="indcheck"/g) || []).length === 15 && termSrc.includes('<h4>메인 지표</h4>') && termSrc.includes('<h4>보조 지표</h4>') && termSrc.includes('<h4>파동 · 매매신호</h4>') && termSrc.includes('ON 시 파동 가이드 + <b class="wa-buy">▲ 2·3파</b> / <b class="wa-sell">▼ 5파</b> / <b class="wa-resist">◆ 반등 저항</b> 자동 표시') && termSrc.includes('data-ind="psar"') && termSrc.includes('data-ind="adx"') && termSrc.includes('data-ind="macd"') && termSrc.includes('data-ind="cmf"') && termSrc.includes('data-ind="wr"'));
+  check('지표 설정 모달 DOM — #indSettingsModal · 검색창 #indSearchInput · 3개 카테고리(main·sub·wave) · 초기화/적용 · 18개 체크박스(TOP3 vwap·sqz·ut 포함)', termSrc.includes('id="indSettingsModal"') && termSrc.includes('role="dialog"') && termSrc.includes('aria-modal="true"') && termSrc.includes('id="indSearchInput"') && ['main', 'sub', 'wave'].every(c => termSrc.includes('<section class="indgroup" data-cat="' + c + '">')) && termSrc.includes('id="indResetBtn">초기화<') && termSrc.includes('id="indApplyBtn">적용<') && (termSrc.match(/class="indcheck"/g) || []).length === 18 && termSrc.includes('<h4>메인 지표</h4>') && termSrc.includes('<h4>보조 지표</h4>') && termSrc.includes('<h4>파동 · 매매신호</h4>') && termSrc.includes('ON 시 파동 가이드 + <b class="wa-buy">▲ 2·3파</b> / <b class="wa-sell">▼ 5파</b> / <b class="wa-resist">◆ 반등 저항</b> 자동 표시') && termSrc.includes('data-ind="psar"') && termSrc.includes('data-ind="adx"') && termSrc.includes('data-ind="macd"') && termSrc.includes('data-ind="cmf"') && termSrc.includes('data-ind="wr"') && termSrc.includes('data-ind="vwap"') && termSrc.includes('data-ind="sqz"') && termSrc.includes('data-ind="ut"'));
   check('지표 설정 모달 — 카테고리별 항목과 한 줄 설명(ADX(14) · 추세 세기 (25↑ 추세장) 등) · 검색용 한글/영문/약어', termSrc.includes('<b class="indrow-name">Parabolic SAR</b><small class="indrow-desc">추세 전환 점 · 캔들 위(파랑)/아래(빨강)</small>') && termSrc.includes('<b class="indrow-name">ADX/DMI</b><small class="indrow-desc">ADX(14) · 추세 세기 (25↑ 추세장)</small>') && termSrc.includes('<b class="indrow-name">MACD</b>') && termSrc.includes('<b class="indrow-name">CMF</b>') && termSrc.includes('<b class="indrow-name">Williams %R</b>') && termSrc.includes('<b class="indrow-name">피보나치 되돌림</b>') && ['psar', 'adx', 'macd', 'cmf', 'wr'].every(k => new RegExp('data-search="[^"]*' + k + '[^"]*"').test(termSrc)) && termSrc.includes('data-search="ichi ichimoku 일목균형표 일목 구름"') && termSrc.includes('data-search="wr williams %r 윌리엄스"'));
   check('지표 설정 모달 동작 — 열기/닫기(배경·✕·적용) · 체크 즉시 반영 · 초기화(기본값 복원) · 검색 실시간 필터 · ESC 먼저 닫기', termSrc.includes('function openIndSettings()') && termSrc.includes('function closeIndSettings()') && termSrc.includes('function setIndicator(key, on)') && termSrc.includes('function resetIndicators()') && termSrc.includes('function syncIndModal()') && termSrc.includes('function filterIndModal(q)') && termSrc.includes("e.target.closest('.indsetbtn')") && termSrc.includes("e.target.closest('[data-ind-close]')") && termSrc.includes("t.id === 'indResetBtn'") && termSrc.includes("t.id === 'indApplyBtn'") && termSrc.includes('setIndicator(t.getAttribute(\'data-ind\'), t.checked);') && termSrc.includes("indSearchEl.addEventListener('input', function(){ filterIndModal(this.value); });") && termSrc.includes('if (S.indModalOpen){ closeIndSettings(); return; }') && termSrc.includes('modal.hidden = false;') && termSrc.includes('row.hidden = !hit;') && termSrc.includes('g.querySelectorAll(\'.indrow:not([hidden])\').length === 0'));
   check('지표 5종 모듈 — parabolicSar·adx·macd·cmf·williamsR(UMD export) · 시그니처', typeof IND.parabolicSar === 'function' && typeof IND.adx === 'function' && typeof IND.macd === 'function' && typeof IND.cmf === 'function' && typeof IND.williamsR === 'function' && ['function parabolicSar(bars, step, maxStep)', 'function adx(bars, period)', 'function macd(bars, fast, slow, signal)', 'function cmf(bars, period)', 'function williamsR(bars, period)'].every(s => indSrc.includes(s)) && indSrc.includes('parabolicSar: parabolicSar, adx: adx, macd: macd, cmf: cmf, williamsR: williamsR'));
@@ -206,7 +250,18 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   check('MACD 서브차트 — 0선 기준 히스토그램(양수 빨강/음수 파랑) · MACD선 · Signal선', termSrc.includes('IND.macd(all, 12, 26, 9)') && termSrc.includes("subKeys.push('macd')") && termSrc.includes('ctx.fillStyle = hv >= 0 ? P.macdHistUp : P.macdHistDown;') && termSrc.includes('sbSeries(macdRes.macd, sbTop, subH, sbMlo, sbMhi, P.macdLine') && termSrc.includes('sbSeries(macdRes.signal, sbTop, subH, sbMlo, sbMhi, P.macdSignal, [3, 3]') && termSrc.includes("sbTitle('MACD(12,26,9) '") && termSrc.includes("macdLine:'#64D2FF', macdSignal:'#FF9F0A'") && termSrc.includes("macdLine:'#0071A4', macdSignal:'#FF9500'"));
   check('CMF 서브차트 — 0선 기준 양수 매집(빨강)/음수 분산(파랑) 음영 · CMF선', termSrc.includes('IND.cmf(all, 20)') && termSrc.includes("subKeys.push('cmf')") && termSrc.includes('ctx.fillStyle = ccv >= 0 ? P.cmfPosFill : P.cmfNegFill;') && termSrc.includes('sbSeries(cmfArr, sbTop, subH, -sbCmfAbs, sbCmfAbs, P.cmfLine') && termSrc.includes("sbTitle('CMF(20) '") && termSrc.includes("cmfPosFill:'rgba(255,69,58,0.22)', cmfNegFill:'rgba(10,132,255,0.24)'") && termSrc.includes("cmfPosFill:'rgba(255,59,48,0.18)', cmfNegFill:'rgba(0,122,255,0.18)'"));
   check('Williams %R 서브차트 — -20 / -50 / -80 기준선 · 과매수/과매도 음영', termSrc.includes('IND.williamsR(all, 14)') && termSrc.includes("subKeys.push('wr')") && termSrc.includes("var sbWLines = [[-20, '-20', [4, 3], 0.9], [-50, '-50', [2, 4], 0.5], [-80, '-80', [4, 3], 0.9]];") && termSrc.includes('sbSeries(wrArr, sbTop, subH, -100, 0, P.wrLine') && termSrc.includes("sbTitle('W%R(14) '") && termSrc.includes('P.obZoneFill') && termSrc.includes('P.osZoneFill') && termSrc.includes("wrLine:'#FF375F'") && termSrc.includes("wrLine:'#D70036'"));
-  check('서브차트 적층 순서 cci→obv→rsi→adx→macd→cmf→wr · 집중 뷰 높이 안에서 압축 · --subh 동적 확장 유지', (() => { const o = ['cci', 'obv', 'rsi', 'adx', 'macd', 'cmf', 'wr'].map(k => termSrc.indexOf("subKeys.push('" + k + "')")); return o.every((v, i) => v > 0 && (i === 0 || v > o[i - 1])) && termSrc.includes('var focusSubMax = Math.floor((focusAvailH * 0.64) / subCount) - subGap;') && termSrc.includes('if (subH > focusSubMax) subH = Math.max(40, focusSubMax);'); })());
+  check('서브차트 적층 순서 cci→obv→rsi→adx→macd→cmf→wr→sqz · 집중 뷰 높이 안에서 압축 · --subh 동적 확장 유지', (() => { const o = ['cci', 'obv', 'rsi', 'adx', 'macd', 'cmf', 'wr', 'sqz'].map(k => termSrc.indexOf("subKeys.push('" + k + "')")); return o.every((v, i) => v > 0 && (i === 0 || v > o[i - 1])) && termSrc.includes('var focusSubMax = Math.floor((focusAvailH * 0.64) / subCount) - subGap;') && termSrc.includes('if (subH > focusSubMax) subH = Math.max(40, focusSubMax);'); })());
+  /* ── 트레이딩뷰 TOP 지표 3종(Squeeze Momentum·VWAP·UT Bot Alerts) + 분봉 UI 정적 검사 ── */
+  check('TOP3 모달 편입 — VWAP(vwap·메인) · Squeeze Momentum(sqz·보조) · UT Bot Alerts(ut·파동·매매신호) · 기본 OFF · 검색어 한글/영문', ['vwap', 'sqz', 'ut'].every(k => (termSrc.match(new RegExp('data-ind="' + k + '"', 'g')) || []).length >= 2) && termSrc.includes("{ key:'vwap', name:'VWAP',           cat:'main' }") && termSrc.includes("{ key:'sqz',  name:'Squeeze Momentum', cat:'sub' }") && termSrc.includes("{ key:'ut',     name:'UT Bot Alerts',  cat:'wave' }") && ['>VWAP</b>', '>Squeeze Momentum</b>', '>UT Bot Alerts</b>'].every(t => termSrc.includes(t)) && ['vwap', 'sqz', 'ut'].every(k => new RegExp('data-search="[^"]*' + k + '[^"]*"').test(termSrc)) && /IND_DEFAULT = \{[^}]*vwap:false[^}]*sqz:false[^}]*ut:false \}/.test(termSrc))
+  ;
+  check('VWAP 렌더 — 분봉 세션(resetByDay=true)·일봉 뷰포트 앵커(resetByDay=false) · 메인 캔버스 굵은 점선 오버레이(티얼) · 스케일 반영', termSrc.includes('IND.vwap(all, true)') && termSrc.includes('IND.vwap(disp, false)') && termSrc.includes('vwapView') && termSrc.includes('P.vwapLine') && termSrc.includes('ctx.setLineDash([6, 4])') && termSrc.includes('extendLoHi(vwapView[kvp])') && termSrc.includes("vwapLine:'#2DD4BF'") && termSrc.includes("vwapLine:'#00897B'") && termSrc.includes('VWAP <span class="mut">'));
+  check('Squeeze Momentum 렌더 — 하단 4색 막대(한국 증시 관례: 상승 빨강·하락 파랑) · 0선 응축/해제 점 · 제목 pill · 라이트/다크 팔레트', termSrc.includes('IND.squeezeMomentum(all)') && termSrc.includes("subKeys.push('sqz')") && termSrc.includes("scz === 'lime' ? P.sqzUpFast") && termSrc.includes("scz === 'red' ? P.sqzDownFast") && termSrc.includes('P.sqzOnDot') && termSrc.includes('P.sqzOffDot') && termSrc.includes("sbTitle('Squeeze '") && termSrc.includes('응축 ON') && termSrc.includes("sqzUpFast:'#FF453A', sqzUpSlow:'#FF8A80', sqzDownFast:'#0A5BD6', sqzDownSlow:'#5EA9FF'") && termSrc.includes("sqzUpFast:'#FF3B30', sqzUpSlow:'#FF9E99', sqzDownFast:'#0050C8', sqzDownSlow:'#7FB6FF'") && termSrc.includes("sqzOnDot:'#FF9F0A'") && termSrc.includes("sqzOnDot:'#1D1D1F'"));
+  check('UT Bot 렌더 — 트레일링 스톱 점선(포지션별 빨강/파랑) · ▲ UT(빨강)/▼ UT(파랑) 마커 · 파동·ST 마커와 겹침 방지(markerBoxes) · 스케일 반영', termSrc.includes('IND.utBot(all, 1, 10)') && termSrc.includes('utRes.stop') && termSrc.includes('extendLoHi(utRes.stop[kut])') && termSrc.includes('var markerBoxes = [];') && termSrc.includes("var umTxt = umBuy ? '▲ UT' : '▼ UT';") && termSrc.includes('markerBoxes.push') && termSrc.includes('P.utUpBg') && termSrc.includes('P.utDownBg') && termSrc.includes("utUp:'#FF453A', utDown:'#0A84FF'") && termSrc.includes("utUp:'#FF3B30', utDown:'#007AFF'") && termCss.includes('--ut-up:#FF3B30') && termCss.includes('--ut-up:#FF453A'));
+  check('TOP3 범례·읽기줄 · 칩 도트 색(라이트/다크)', termSrc.includes('if (ind.vwap){') && termSrc.includes('if (ind.sqz){') && termSrc.includes('if (ind.ut){') && termSrc.includes("bits.push('VWAP ' + fmt(Math.round(md.sub.vwap[i])));") && termSrc.includes("bits.push('SQZ ' + fmtSubVal(md.sub.sqz.val[gI], 1)") && termSrc.includes("bits.push('UT ' + (md.sub.ut.pos[gI] === 1 ? '롱' : (md.sub.ut.pos[gI] === -1 ? '숏' : '대기')));") && ['vwap', 'sqz', 'ut'].every(k => termCss.includes('.ichip[data-ind="' + k + '"].on .idot') && termCss.includes('html[data-theme="dark"] .ichip[data-ind="' + k + '"].on .idot')));
+  check('분봉 선택 UI — 기본·집중 차트 기간 줄에 `분봉 ▾` 버튼(2개) + 2행 8주기(1·3·5·10·15·30·45·60분) 메뉴 · Apple HIG', (termSrc.match(/class="minutebtn"/g) || []).length === 2 && termSrc.includes('id="btnMinuteMain"') && termSrc.includes('id="btnMinuteFocus"') && termSrc.includes('id="minuteMenu"') && termSrc.includes("var MINUTE_TF_LABEL = { '1m':'1분', '3m':'3분', '5m':'5분', '10m':'10분', '15m':'15분', '30m':'30분', '45m':'45분', '60m':'60분' };") && ['1m', '3m', '5m', '10m', '15m', '30m', '45m', '60m'].every(k => termSrc.includes('data-minute="' + k + '"')) && termSrc.includes('role="menuitemradio"') && (termSrc.match(/<span class="mt-lbl">분봉<\/span><span class="mt-caret"/g) || []).length === 2 && termCss.includes('.minutebtn{') && termCss.includes('.minutemenu{') && termCss.includes('grid-template-columns:repeat(4,minmax(0,1fr))') && termCss.includes('.minutemenu[hidden]{display:none!important}'));
+  check('분봉 동작 — 열기/닫기·주기 전환·바깥 클릭·ESC·메뉴 위치 재계산 · 기간 버튼 누르면 일봉 복귀', termSrc.includes('function toggleMinuteMenu(btn)') && termSrc.includes('function openMinuteMenu(btn)') && termSrc.includes('function closeMinuteMenu()') && termSrc.includes('function setTimeframe(tf)') && termSrc.includes('function switchToDailyRange(rk)') && termSrc.includes("e.target.closest('#minuteMenu [data-minute]')") && termSrc.includes('setTimeframe(minOpt.getAttribute(\'data-minute\'));') && termSrc.includes('if (S.minuteMenuOpen){ closeMinuteMenu(); return; }') && termSrc.includes('positionMinuteMenu(S.minuteMenuBtn)') && termSrc.includes("if (chartTf() !== '1d'){ switchToDailyRange(rk); return; }"));
+  check('분봉 조회·표시 — tf 쿼리(일봉 하루 로드 유지) · 코드+tf 메모리 캐시 · X축 MM-DD HH:mm · 읽기줄 YYYY-MM-DD HH:mm · 적정가 오버레이 기존 로직 재사용', termSrc.includes("('api/chart/' + code + '?tf=' + encodeURIComponent(tf))") && termSrc.includes("chartMemKey(code, tf)") && termSrc.includes(':tf:') && termSrc.includes('String(b.date).slice(isIntraday ? 5 : 2)') && termSrc.includes('var isIntraday = !!(S.chart && S.chart.isIntraday);') && termSrc.includes('currentFairLines()') && termSrc.includes('function chartInitialRange(tf)') && termSrc.includes("tf === '1d' ? (S.lastDailyRange || S.rangeKey || '3M') : 'ALL'") && termSrc.includes("var chartKindTxt = S.chart.isIntraday"));
+  check('모바일 390px 분봉 메뉴 — max-width calc(100vw − 16px) · 4열 2행 그리드 · 560px 이하 압축', termCss.includes('max-width:calc(100vw - 16px)') && termCss.includes('.minutemenu-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}') && termCss.includes('@media (max-width:560px){') && termCss.includes('.minutemenu-grid button{height:32px;font-size:11.5px}'));
   check('신규 지표 범례·읽기줄 · 집중 뷰/다크모드 즉시 연동(공통 renderChartPanel·drawChart)', termSrc.includes('if (ind.psar){') && termSrc.includes('if (ind.adx){') && termSrc.includes('if (ind.macd){') && termSrc.includes('if (ind.cmf){') && termSrc.includes('if (ind.wr){') && termSrc.includes("bits.push('PSAR ' + (psdv === 1 ? '상승' : (psdv === -1 ? '하락' : '—')));") && termSrc.includes("if (indR.adx && md.sub.adx) bits.push('ADX ' + fmtSubVal(md.sub.adx.adx[gI], 1));") && termSrc.includes("if (indR.macd && md.sub.macd) bits.push('MACD ' + fmtSubVal(md.sub.macd.macd[gI], 1));") && termSrc.includes("if (indR.cmf && md.sub.cmf) bits.push('CMF ' + fmtSubVal(md.sub.cmf[gI], 2));") && termSrc.includes("if (indR.wr && md.sub.wr) bits.push('W%R ' + fmtSubVal(md.sub.wr[gI], 1));") && termSrc.includes("addEventListener('fp-theme-change'"));
   check('신규 지표 칩 도트 색 CSS — psar·adx·macd·cmf·wr (라이트/다크)', ['psar', 'adx', 'macd', 'cmf', 'wr'].every(k => termCss.includes('.ichip[data-ind="' + k + '"].on .idot') && termCss.includes('html[data-theme="dark"] .ichip[data-ind="' + k + '"].on .idot')));
   check('지표 설정 모달 CSS — Apple HIG 카드(라운드 22px·배경딤) · 토글 스위치 · 600px 이하 바텀시트 · 가로 넘침 방지(min-width:0)', termCss.includes('.indmodal[hidden]{display:none!important}') && termCss.includes('.indmodal{position:fixed;inset:0;z-index:1300;') && termCss.includes('.indmodal-card{') && termCss.includes('border-radius:22px;') && termCss.includes('.indrow .indcheck:checked{background:var(--green);border-color:var(--green)}') && termCss.includes('@media (max-width:600px){') && termCss.includes('.indmodal{align-items:flex-end;padding:0}') && termCss.includes('border-radius:22px 22px 0 0;') && termCss.includes('.indrow-txt{display:flex;flex-direction:column;gap:1px;flex:1 1 auto;min-width:0}') && termCss.includes('.indgroup[hidden]{display:none}') && termCss.includes('.indrow[hidden]{display:none}') && termCss.includes('body.ind-modal-open{overscroll-behavior:none}'));
@@ -656,6 +711,79 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
     check('Williams %R — 기본 period=14 · 빈 배열·짧은 배열·결측 방어 · 실제 120봉 −100~0 범위', JSON.stringify(IND.williamsR(CHART_ROWS)) === JSON.stringify(IND.williamsR(CHART_ROWS, 14)) && JSON.stringify(IND.williamsR([])) === JSON.stringify([]) && IND.williamsR(CHART_ROWS.slice(0, 10)).every(v => v === null) && IND.williamsR([{ high: 110, low: 100, close: null }], 1)[0] === null && (() => { const r = IND.williamsR(CHART_ROWS); return r.slice(0, 13).every(v => v === null) && r.slice(13).every(v => typeof v === 'number' && isFinite(v) && v >= -100 && v <= 0); })());
   }
 
+  /* ══════════════ 1d. 트레이딩뷰 TOP 지표 3종(Squeeze Momentum·VWAP·UT Bot) 단위 검사 ══════════════ */
+  console.log('\n[1d] 차트 지표 계산 — Squeeze Momentum·VWAP·UT Bot Alerts');
+  {
+    // ── Squeeze Momentum ──
+    check('Squeeze Momentum — 모듈 export · 시그니처', typeof IND.squeezeMomentum === 'function' && indSrc.includes('function squeezeMomentum(bars, bbLen, bbMult, kcLen, kcMult)') && indSrc.includes('squeezeMomentum: squeezeMomentum'));
+    const flatBars = Array.from({ length: 60 }, (_, i) => ({ date: `2026-12-18 09:${String(i).padStart(2, '0')}`, open: 100, high: 101, low: 99, close: 100, volume: 10 }));
+    const sqFlat = IND.squeezeMomentum(flatBars);
+    check('Squeeze — 초기 구간 null/false, 첫 val은 index 38(2×20−2)', sqFlat.val.slice(0, 38).every(v => v === null) && sqFlat.val[38] !== null && sqFlat.color.slice(0, 38).every(c => c === null) && sqFlat.sqzOn.slice(0, 19).every(v => v === false), sqFlat.val.findIndex(v => v !== null));
+    check('Squeeze — 평탄 시세(σ=0, TR=2): BB가 KC 안쪽 → sqzOn true · val≈0 · color green', near(sqFlat.val[59], 0, 1e-9) && sqFlat.sqzOn[59] === true && sqFlat.sqzOff[59] === false && sqFlat.noSqz[59] === false && sqFlat.color[59] === 'green', { v: sqFlat.val[59], on: sqFlat.sqzOn[59], c: sqFlat.color[59] });
+    const linBars = Array.from({ length: 60 }, (_, i) => ({ open: 100 + i, high: 100 + i, low: 100 + i, close: 100 + i, volume: 10 }));
+    const sqLin = IND.squeezeMomentum(linBars);
+    check('Squeeze — 선형 상승(TR=0, KC=SMA): BB가 KC 바깥 → sqzOff true · val = close−avg(avg(HH,LL),SMA20) 회귀값 9.5', near(sqLin.val[59], 9.5, 1e-6) && sqLin.sqzOff[59] === true && sqLin.sqzOn[59] === false && sqLin.noSqz[59] === false, sqLin.val[59]);
+    const sineBars = Array.from({ length: 120 }, (_, i) => { const c = 100 + 50 * Math.sin(2 * Math.PI * i / 40); return { open: c, high: c + 1, low: c - 1, close: c, volume: 100 }; });
+    const sqSine = IND.squeezeMomentum(sineBars);
+    const sqColors = new Set(sqSine.color.filter(Boolean));
+    let sqOneFlag = true;
+    for (let i = 38; i < 120; i++) { if ((sqSine.sqzOn[i] ? 1 : 0) + (sqSine.sqzOff[i] ? 1 : 0) + (sqSine.noSqz[i] ? 1 : 0) !== 1) sqOneFlag = false; }
+    check('Squeeze — 4색 모두 생성(lime/green/red/maroon) · sqzOn/sqzOff/noSqz 중 정확히 하나만 true', ['lime', 'green', 'red', 'maroon'].every(c => sqColors.has(c)) && sqOneFlag, [...sqColors]);
+    check('Squeeze — color 규칙(양수 상승=lime · 양수 둔화=green · 음수 하락 가속=red · 음수 둔화=maroon)', (() => {
+      let ok = true;
+      for (let i = 39; i < 120; i++) {
+        const v = sqSine.val[i], pv = sqSine.val[i - 1], c = sqSine.color[i];
+        if (v === null || pv === null) continue;
+        const want = v >= 0 ? (v > pv ? 'lime' : 'green') : (v < pv ? 'red' : 'maroon');
+        if (c !== want) ok = false;
+      }
+      return ok;
+    })());
+    check('Squeeze — 빈 배열·짧은 배열·결측 방어 (throw 없이 null/false)', (() => { const e = IND.squeezeMomentum([]); const s = IND.squeezeMomentum(CHART_ROWS.slice(0, 10)); const n = IND.squeezeMomentum([{ close: null, high: null, low: null }]); return Array.isArray(e.val) && e.val.length === 0 && s.val.every(v => v === null) && n.val[0] === null; })());
+    const sqReal = IND.squeezeMomentum(CHART_ROWS);
+    check('Squeeze — 실제 120봉: 마지막 val 유한값·color 4종 중 하나·플래그 1개', typeof sqReal.val[119] === 'number' && isFinite(sqReal.val[119]) && ['lime', 'green', 'red', 'maroon'].includes(sqReal.color[119]) && (sqReal.sqzOn[119] || sqReal.sqzOff[119] || sqReal.noSqz[119]));
+
+    // ── VWAP ──
+    check('VWAP — 모듈 export · 시그니처', typeof IND.vwap === 'function' && indSrc.includes('function vwap(bars, resetByDay)'));
+    const vwBars = [
+      { date: '2026-12-18 09:00', high: 110, low: 100, close: 105, volume: 100 },   // TP=105
+      { date: '2026-12-18 09:01', high: 120, low: 110, close: 115, volume: 200 },   // TP=115
+      { date: '2026-12-18 09:02', high: 130, low: 120, close: 125, volume: 100 },   // TP=125
+    ];
+    const vw = IND.vwap(vwBars);
+    check('VWAP — TP=(H+L+C)/3 · cum(TP×V)/cum(V) (기본 resetByDay=false)', near(vw[0], 105) && near(vw[1], (105 * 100 + 115 * 200) / 300) && near(vw[2], (105 * 100 + 115 * 200 + 125 * 100) / 400), vw);
+    const vwDays = [
+      { date: '2026-12-17 15:00', high: 210, low: 200, close: 205, volume: 500 },
+      { date: '2026-12-18 09:00', high: 110, low: 100, close: 105, volume: 100 },
+      { date: '2026-12-18 09:01', high: 120, low: 110, close: 115, volume: 300 },
+    ];
+    const vw2 = IND.vwap(vwDays, true);
+    check('VWAP — resetByDay=true: 날짜(YYYY-MM-DD) 바뀜마다 누적 초기화(세션 VWAP)', near(vw2[0], 205) && near(vw2[1], 105) && near(vw2[2], (105 * 100 + 115 * 300) / 400), vw2);
+    const vw3 = IND.vwap(vwDays, false);
+    check('VWAP — resetByDay=false: 전 기간 누적(앵커드)', near(vw3[2], (205 * 500 + 105 * 100 + 115 * 300) / 900), vw3);
+    check('VWAP — 거래량 0·결측·빈 배열 방어 (null, NaN 없음)', IND.vwap([]).length === 0 && IND.vwap([{ date: '2026-12-18 09:00', high: 110, low: 100, close: 105, volume: 0 }])[0] === null && IND.vwap([{ date: '2026-12-18 09:00', high: 110, low: null, close: 105, volume: 10 }])[0] === null && IND.vwap([{ date: '2026-12-18 09:00', high: 110, low: 100, close: 105, volume: 10 }]).every(v => v === null || isFinite(v)));
+    const vwReal = IND.vwap(CHART_ROWS, false);
+    check('VWAP — 실제 120봉: 전 구간 유한값, 고가~저가 범위 안', vwReal.every(v => typeof v === 'number' && isFinite(v) && v >= Math.min(...CHART_ROWS.map(r => r.low)) - 1 && v <= Math.max(...CHART_ROWS.map(r => r.high)) + 1));
+
+    // ── UT Bot Alerts ──
+    check('UT Bot — 모듈 export · 시그니처', typeof IND.utBot === 'function' && indSrc.includes('function utBot(bars, keyValue, atrPeriod)'));
+    const utShort = IND.utBot(CHART_ROWS.slice(0, 10));
+    check('UT Bot — 봉이 atrPeriod(10) 이하면 null/빈 signals', utShort.stop.every(v => v === null) && utShort.pos.every(v => v === null) && utShort.signals.length === 0);
+    const utWave = []; let upP = 100;
+    for (let i = 0; i < 120; i++) { upP += (i % 40 < 20 ? 1.2 : -1.5); utWave.push({ date: 'd' + i, open: upP - 0.3, high: upP + 1.0, low: upP - 1.0, close: upP, volume: 100 }); }
+    const utw = IND.utBot(utWave, 1, 10);
+    const utTrs = utWave.slice(0, 10).map((b, i) => i === 0 ? b.high - b.low : Math.max(b.high - b.low, Math.abs(b.high - utWave[i - 1].close), Math.abs(b.low - utWave[i - 1].close)));
+    const utAtr9 = utTrs.reduce((a, b) => a + b, 0) / 10;
+    check('UT Bot — 첫 유효 봉(index 9) 스톱 = close − keyValue×ATR(TR 단순평균 시드)', utw.stop[8] === null && utw.stop[9] !== null && near(utw.stop[9], utWave[9].close - utAtr9, 1e-6), { got: utw.stop[9], want: utWave[9].close - utAtr9 });
+    check('UT Bot — 상승/하락 파동에서 buy·sell 전환 신호가 번갈아 생성 · pos 1/−1', utw.signals.length >= 4 && utw.signals.every((s, i) => i === 0 || s.side !== utw.signals[i - 1].side) && utw.signals.every(s => s.side === 'buy' || s.side === 'sell') && utw.signals.every(s => utw.pos[s.idx] === (s.side === 'buy' ? 1 : -1)) && utw.signals.every(s => s.time === 'd' + s.idx && typeof s.price === 'number'), utw.signals);
+    check('UT Bot — 신호 조건: buy는 종가가 스톱을 상향 돌파(c > stop, 직전 종가 ≤ 직전 스톱), sell은 반대', utw.signals.every(s => { const i = s.idx; const prevS = utw.stop[i - 1], s2 = utw.stop[i]; return s.side === 'buy' ? (utWave[i].close > s2 && utWave[i - 1].close <= prevS) : (utWave[i].close < s2 && utWave[i - 1].close >= prevS); }));
+    const utFlat = IND.utBot(Array.from({ length: 30 }, () => ({ date: 'f', high: 100, low: 100, close: 100, volume: 1 })));
+    check('UT Bot — 평탄 시세(TR=0) NaN 없음 · 신호 없음', utFlat.stop.every(v => v === null || isFinite(v)) && utFlat.signals.length === 0);
+    const utReal = IND.utBot(CHART_ROWS, 1, 10);
+    check('UT Bot — 실제 120봉: stop/pos 유한값·스톱은 가격 스케일 안·신호 인덱스 정렬', utReal.stop.slice(9).every(v => typeof v === 'number' && isFinite(v)) && utReal.pos.slice(9).every(v => v === 0 || v === 1 || v === -1) && utReal.signals.every(s => s.idx >= 9 && s.idx < 120));
+    check('VWAP·Squeeze·UT Bot — indicators.js UMD export 목록에 포함', /squeezeMomentum: squeezeMomentum, vwap: vwap, utBot: utBot \};/.test(indSrc));
+  }
+
   /* ══════════════ 2. 서버 기동 + 업스트림 mock ══════════════ */
 
   console.log('\n[2] 서버 라우트·인증 규칙');
@@ -663,9 +791,9 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   const server = require('./server.js');
   const base = 'http://127.0.0.1:' + process.env.PORT;
 
-  const calls = { chartApi: 0, fchart: 0, htmlFallback: 0, index: 0, trend: 0 };
-  const lastChartUrl = { json: '', fchart: '' };
-  const mode = { chart: 'json', fchart: 'fail', htmlFail: false, indexFail: {}, trend: 'ok' };
+  const calls = { chartApi: 0, fchart: 0, htmlFallback: 0, index: 0, trend: 0, minute: 0 };
+  const lastChartUrl = { json: '', fchart: '', minute: '' };
+  const mode = { chart: 'json', fchart: 'fail', htmlFail: false, indexFail: {}, trend: 'ok', minute: 'ok' };
 
   globalThis.fetch = async (url, init) => {
     const u = String(url);
@@ -686,6 +814,13 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
         return textRes(200, lines.join('\n'));
       }
       return textRes(500, 'fchart error');
+    }
+    if (u.includes('/chart/domestic/item/') && u.includes('/minute')) {
+      calls.minute++;
+      lastChartUrl.minute = u;
+      if (mode.minute === 'fail') return textRes(500, 'minute error');
+      if (mode.minute === 'empty') return jsonRes(200, []);
+      return jsonRes(200, MINUTE_ROWS);
     }
     if (u.includes('finance.naver.com/item/sise_day.naver')) {
       calls.htmlFallback++;
@@ -753,7 +888,7 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
       check('소유자 전용 유지 — 인증 없이 ' + p + ' → 401', pr.status === 401, pr.status);
     }
     const h = await http('GET', '/api/health');
-    check('health features에 terminal·chartApi(최대 1500봉)·marketStrip·terminalFlow', h.status === 200 && h.json.features.terminal === true && h.json.features.chartApi === true && h.json.features.chartDaysMax === 1500 && h.json.features.marketStrip === true && h.json.features.terminalFlow === true && /2026-12-19/.test(h.json.build), h.json && h.json.features);
+    check('health features에 terminal·chartApi(최대 1500봉)·chartMinute·marketStrip·terminalFlow', h.status === 200 && h.json.features.terminal === true && h.json.features.chartApi === true && h.json.features.chartDaysMax === 1500 && h.json.features.chartMinute === true && Array.isArray(h.json.features.chartMinuteTimeframes) && h.json.features.chartMinuteTimeframes.length === 8 && h.json.features.marketStrip === true && h.json.features.terminalFlow === true && /2026-12-19/.test(h.json.build), h.json && h.json.features);
     check('shallow: 관심종목·장중 신호 공개 API는 그대로', (await http('GET', '/api/watchlist')).status === 200 && (await http('GET', '/api/intraday/signals')).status === 200);
   }
 
@@ -818,6 +953,83 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
     const f = await http('GET', '/api/chart/005930?days=30');
     check('차트·fchart·HTML 모두 실패 → 502 오류', f.status === 502 && f.json.error, { status: f.status, json: f.json });
     mode.chart = 'json'; mode.fchart = 'fail'; mode.htmlFail = false;
+  }
+
+  /* ══════════════ 3b. 분봉 — resampleMinuteBars 단위 검사 + GET /api/chart/:code?tf= ══════════════ */
+
+  console.log('\n[3b] 분봉 — resampleMinuteBars · GET /api/chart/:code?tf=30m|1m');
+  server.__clearCaches();
+  {
+    // ── resampleMinuteBars 단위 검사 (server.js 내보낸 함수) ──
+    check('resampleMinuteBars·parseNaverMinuteBars·getTerminalMinuteChart 모듈 export', typeof server.resampleMinuteBars === 'function' && typeof server.parseNaverMinuteBars === 'function' && typeof server.getTerminalMinuteChart === 'function' && server.MINUTE_TF && server.MINUTE_TF['30m'] === 30 && Object.keys(server.MINUTE_TF).length === 8);
+    const m1 = [
+      { date: '2026-12-18 09:00', open: 100, high: 105, low: 99, close: 104, volume: 10 },
+      { date: '2026-12-18 09:01', open: 104, high: 110, low: 103, close: 108, volume: 20 },
+      { date: '2026-12-18 09:29', open: 108, high: 112, low: 101, close: 102, volume: 30 },
+      { date: '2026-12-18 09:30', open: 102, high: 106, low: 100, close: 105, volume: 40 },
+      { date: '2026-12-18 09:59', open: 105, high: 107, low: 98, close: 99, volume: 50 },
+      { date: '2026-12-18 10:00', open: 99, high: 103, low: 97, close: 101, volume: 60 },
+    ];
+    const r30 = server.resampleMinuteBars(m1, 30);
+    check('resample 30분 — 버킷 시작시각 09:00·09:30·10:00 (자정 기준 내림)', r30.map(b => b.date).join(',') === '2026-12-18 09:00,2026-12-18 09:30,2026-12-18 10:00', r30.map(b => b.date));
+    check('resample 30분 — open=첫봉 시가·high=최고·low=최저·close=마지막 종가·volume=합', r30[0].open === 100 && r30[0].high === 112 && r30[0].low === 99 && r30[0].close === 102 && r30[0].volume === 60 && r30[1].open === 102 && r30[1].high === 107 && r30[1].low === 98 && r30[1].close === 99 && r30[1].volume === 90 && r30[2].close === 101 && r30[2].volume === 60, r30);
+    const r60 = server.resampleMinuteBars(m1, 60);
+    check('resample 60분 — 09:00 봉에 09:00~09:59 집계 · 10:00 봉 분리', r60.length === 2 && r60[0].date === '2026-12-18 09:00' && r60[0].open === 100 && r60[0].high === 112 && r60[0].low === 98 && r60[0].close === 99 && r60[0].volume === 150 && r60[1].date === '2026-12-18 10:00' && r60[1].open === 99 && r60[1].volume === 60, r60);
+    check('resample — 1분(원본과 동일)·5분·15분·45분 버킷 시작시각(09:00 정렬)', server.resampleMinuteBars(m1, 1).length === 6 && server.resampleMinuteBars(m1, 5)[0].date === '2026-12-18 09:00' && server.resampleMinuteBars(m1, 5)[0].volume === 30 && server.resampleMinuteBars(m1, 15).map(b => b.date).join(',') === '2026-12-18 09:00,2026-12-18 09:15,2026-12-18 09:30,2026-12-18 09:45,2026-12-18 10:00' && server.resampleMinuteBars(m1, 45).map(b => b.date).join(',') === '2026-12-18 09:00,2026-12-18 09:45' && server.resampleMinuteBars(m1, 45)[0].volume === 100 && server.resampleMinuteBars(m1, 45)[1].volume === 110, server.resampleMinuteBars(m1, 45));
+    check('resample — 정렬되지 않은 입력도 시간순 정렬 · 결측/빈 배열 방어', sameBars(server.resampleMinuteBars([m1[2], m1[0], m1[1]], 30), [server.resampleMinuteBars(m1, 30)[0]]) && server.resampleMinuteBars([], 30).length === 0 && server.resampleMinuteBars(m1, 0).length === 0 && server.resampleMinuteBars(null, 5).length === 0 && server.resampleMinuteBars([{ date: '2026-12-18 09:00', open: null, high: 1, low: 1, close: 1, volume: 1 }], 5).length === 0);
+    const parsed = server.parseNaverMinuteBars([{ localDateTime: '20261218090100', currentPrice: 1208000, openPrice: 1210000, highPrice: 1214000, lowPrice: 1206000, accumulatedTradingVolume: 34350 }]);
+    check('parseNaverMinuteBars — localDateTime → YYYY-MM-DD HH:mm · currentPrice=종가 · 거래량', parsed.length === 1 && parsed[0].date === '2026-12-18 09:01' && parsed[0].open === 1210000 && parsed[0].high === 1214000 && parsed[0].low === 1206000 && parsed[0].close === 1208000 && parsed[0].volume === 34350, parsed);
+
+    // ── 라우팅·집계 통합 검사 ──
+    const badTf = await http('GET', '/api/chart/005930?tf=7m');
+    check('지원하지 않는 tf → 400 (1d·1m·3m·5m·10m·15m·30m·45m·60m만 허용)', badTf.status === 400 && /tf/.test(badTf.json.error), badTf.json);
+
+    calls.minute = 0;
+    const r30api = await http('GET', '/api/chart/005930?tf=30m');
+    check('GET /api/chart/005930?tf=30m — 200 · timeframe 30m · isIntraday true · source naver-minute · code 005930', r30api.status === 200 && r30api.json.timeframe === '30m' && r30api.json.isIntraday === true && r30api.json.source === 'naver-minute' && r30api.json.code === '005930' && r30api.json.minutes === 30, { status: r30api.status, tf: r30api.json && r30api.json.timeframe });
+    const exp30 = expectedResample(MINUTE_ROWS, 30);
+    check('30분봉 봉 수 6개(2거래일 × 2h) · 버킷 시작시각 YYYY-MM-DD HH:mm', r30api.json.bars.length === 6 && r30api.json.bars.map(b => b.date).join(',') === exp30.map(b => b.date).join(','), r30api.json.bars.map(b => b.date));
+    check('30분봉 OHLCV 집계 정확(시=첫봉 시가·고=최고·저=최저·종=마지막 종가·거래량 합)', sameBars(r30api.json.bars, exp30), { got: r30api.json.bars[0], want: exp30[0] });
+    check('거래량은 누적이 아닌 1분봉 거래량의 합(첫 30분 = 1000+1001+…+1029)', r30api.json.bars[0].volume === Array.from({ length: 30 }, (_, i) => 1000 + i).reduce((a, b) => a + b, 0), r30api.json.bars[0].volume);
+    check('업스트림 네이버 분봉 1회 호출 · m.stock.naver.com …/minute?startDateTime=…&endDateTime=…', calls.minute === 1 && /^https:\/\/m\.stock\.naver\.com\/api\/chart\/domestic\/item\/005930\/minute\?startDateTime=\d{12}&endDateTime=\d{12}$/.test(lastChartUrl.minute), lastChartUrl.minute);
+
+    const r30c = await http('GET', '/api/chart/005930?tf=30m');
+    check('같은 분봉 요청은 45초 캐시(cached:true · 업스트림 재호출 없음)', r30c.status === 200 && r30c.json.cached === true && calls.minute === 1, { cached: r30c.json && r30c.json.cached, calls: calls.minute });
+    const r5 = await http('GET', '/api/chart/005930?tf=5m');
+    const exp5 = expectedResample(MINUTE_ROWS, 5);
+    check('tf=5m — 36봉 · 1분 원본 캐시 공유로 업스트림 재호출 없음 · 집계 일치', r5.status === 200 && r5.json.timeframe === '5m' && r5.json.bars.length === exp5.length && sameBars(r5.json.bars, exp5) && calls.minute === 1, { n: r5.json.bars && r5.json.bars.length, calls: calls.minute });
+    const r1 = await http('GET', '/api/chart/005930?tf=1m');
+    check('tf=1m — 네이버 1분봉 180개 그대로 · date YYYY-MM-DD HH:mm · 마지막 봉 = 마지막 1분봉', r1.status === 200 && r1.json.timeframe === '1m' && r1.json.isIntraday === true && r1.json.bars.length === 180 && r1.json.bars[0].date === '2026-12-17 09:00' && r1.json.bars[179].date === '2026-12-18 10:59' && r1.json.bars[179].close === MINUTE_ROWS[179].currentPrice && calls.minute === 1, { n: r1.json.bars && r1.json.bars.length });
+    const tfStatus = {};
+    for (const tf of ['3m', '10m', '15m', '45m', '60m']) {
+      const rr = await http('GET', '/api/chart/005930?tf=' + tf);
+      const exp = expectedResample(MINUTE_ROWS, server.MINUTE_TF[tf]);
+      tfStatus[tf] = rr.status === 200 && rr.json.timeframe === tf && rr.json.isIntraday === true && sameBars(rr.json.bars, exp);
+    }
+    check('tf=3m·10m·15m·45m·60m 모두 200 · 기대 버킷과 일치', Object.values(tfStatus).every(Boolean), tfStatus);
+    check('분봉 조회는 tf별 캐시와 1분 원본 캐시 모두 재호출 없음', calls.minute === 1, calls.minute);
+
+    // 일봉(tf=1d 생략/명시)은 기존 로직 그대로
+    server.__clearCaches();
+    calls.chartApi = 0;
+    const dDefault = await http('GET', '/api/chart/005930?days=66');
+    check('tf 생략 시 기존 일봉 로직 그대로(chart-api · isIntraday 없음)', dDefault.status === 200 && dDefault.json.source === 'chart-api' && dDefault.json.days === 66 && dDefault.json.bars.length === 66 && dDefault.json.isIntraday === undefined && dDefault.json.timeframe === undefined, { source: dDefault.json && dDefault.json.source });
+    server.__clearCaches();
+    calls.chartApi = 0;
+    const dExplicit = await http('GET', '/api/chart/005930?days=66&tf=1d');
+    check('tf=1d 명시 시에도 기존 일봉 로직(chart-api · 66봉)', dExplicit.status === 200 && dExplicit.json.source === 'chart-api' && dExplicit.json.bars.length === 66 && calls.chartApi === 1, { source: dExplicit.json && dExplicit.json.source });
+
+    // 실패·빈 응답 → 502 (가짜 봉 만들지 않음)
+    server.__clearCaches();
+    mode.minute = 'fail';
+    const mFail = await http('GET', '/api/chart/005930?tf=30m');
+    check('분봉 업스트림 실패(m·api 모두) → 502 오류', mFail.status === 502 && !!mFail.json.error, { status: mFail.status, err: mFail.json && mFail.json.error });
+    server.__clearCaches();
+    mode.minute = 'empty';
+    const mEmpty = await http('GET', '/api/chart/005930?tf=30m');
+    check('분봉 업스트림 빈 배열 → 502 오류', mEmpty.status === 502 && !!mEmpty.json.error, { status: mEmpty.status });
+    mode.minute = 'ok';
+    server.__clearCaches();
   }
 
   /* ══════════════ 4. GET /api/market-strip ══════════════ */

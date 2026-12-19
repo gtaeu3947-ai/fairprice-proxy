@@ -61,6 +61,7 @@
             <button type="button" data-range="1Y" data-bars="245" role="tab">1Y</button>
             <button type="button" data-range="ALL" data-bars="all" role="tab">전체</button>
           </div>
+          <button type="button" class="minutebtn" id="btnMinuteMain" data-minute-toggle aria-haspopup="true" aria-expanded="false" aria-controls="minuteMenu" title="분봉 주기 선택 (1~60분)"><span class="mt-lbl">분봉</span><span class="mt-caret" aria-hidden="true">▾</span></button>
           <div class="zoomctl" id="chartZoom" role="group" aria-label="차트 확대·축소">
             <button class="mini" type="button" data-zoom="out" aria-label="차트 축소" title="축소">−</button>
             <button class="mini" type="button" data-zoom="in" aria-label="차트 확대" title="확대">+</button>
@@ -144,6 +145,7 @@
       <button type="button" data-range="1Y" data-bars="245" role="tab">1Y</button>
       <button type="button" data-range="ALL" data-bars="all" role="tab">전체</button>
     </div>
+    <button type="button" class="minutebtn" id="btnMinuteFocus" data-minute-toggle aria-haspopup="true" aria-expanded="false" aria-controls="minuteMenu" title="분봉 주기 선택 (1~60분)"><span class="mt-lbl">분봉</span><span class="mt-caret" aria-hidden="true">▾</span></button>
     <div class="zoomctl" id="focusZoom" role="group" aria-label="차트 확대·축소">
       <button class="mini" type="button" data-zoom="out" aria-label="차트 축소" title="축소">−</button>
       <button class="mini" type="button" data-zoom="in" aria-label="차트 확대" title="확대">+</button>
@@ -182,6 +184,7 @@
         <label class="indrow" data-ind="vp" data-search="vp volume profile 매물대 거래량"><span class="indrow-txt"><b class="indrow-name">매물대</b><small class="indrow-desc">가격대별 거래량 12구간</small></span><input type="checkbox" class="indcheck" data-ind="vp" aria-label="매물대"></label>
         <label class="indrow" data-ind="st" data-search="st supertrend 슈퍼트렌드 추세"><span class="indrow-txt"><b class="indrow-name">슈퍼트렌드</b><small class="indrow-desc">ATR 추세선(10, 3) · ▲ BUY / ▼ SELL</small></span><input type="checkbox" class="indcheck" data-ind="st" aria-label="슈퍼트렌드"></label>
         <label class="indrow" data-ind="psar" data-search="psar sar parabolic 포물선 파라볼릭"><span class="indrow-txt"><b class="indrow-name">Parabolic SAR</b><small class="indrow-desc">추세 전환 점 · 캔들 위(파랑)/아래(빨강)</small></span><input type="checkbox" class="indcheck" data-ind="psar" aria-label="Parabolic SAR"></label>
+        <label class="indrow" data-ind="vwap" data-search="vwap vwap volume weighted average price 거래량 가중 평균가 세션 앵커드"><span class="indrow-txt"><b class="indrow-name">VWAP</b><small class="indrow-desc">거래량 가중 평균가 · 분봉 세션 / 일봉 뷰포트 기준</small></span><input type="checkbox" class="indcheck" data-ind="vwap" aria-label="VWAP"></label>
       </section>
       <section class="indgroup" data-cat="sub">
         <div class="indgroup-h"><h4>보조 지표</h4><span>하단 패널</span></div>
@@ -192,12 +195,14 @@
         <label class="indrow" data-ind="macd" data-search="macd ema 수렴 발산 모멘텀"><span class="indrow-txt"><b class="indrow-name">MACD</b><small class="indrow-desc">MACD(12,26,9) · 추세 모멘텀 수렴·발산</small></span><input type="checkbox" class="indcheck" data-ind="macd" aria-label="MACD"></label>
         <label class="indrow" data-ind="cmf" data-search="cmf chaikin money flow 채킨 자금 흐름 매집 분산"><span class="indrow-txt"><b class="indrow-name">CMF</b><small class="indrow-desc">Chaikin MF(20) · 자금 유입(+)/유출(−)</small></span><input type="checkbox" class="indcheck" data-ind="cmf" aria-label="CMF"></label>
         <label class="indrow" data-ind="wr" data-search="wr williams %r 윌리엄스"><span class="indrow-txt"><b class="indrow-name">Williams %R</b><small class="indrow-desc">W%R(14) · -20 과매수 / -80 과매도</small></span><input type="checkbox" class="indcheck" data-ind="wr" aria-label="Williams %R"></label>
+        <label class="indrow" data-ind="sqz" data-search="sqz squeeze momentum 스퀴즈 모멘텀 볼린저 켈트너 응축"><span class="indrow-txt"><b class="indrow-name">Squeeze Momentum</b><small class="indrow-desc">BB·KC 응축/해제 + 모멘텀 히스토그램</small></span><input type="checkbox" class="indcheck" data-ind="sqz" aria-label="Squeeze Momentum"></label>
       </section>
       <section class="indgroup" data-cat="wave">
         <div class="indgroup-h"><h4>파동 · 매매신호</h4><span>참고용</span></div>
         <p class="indgroup-note">ON 시 파동 가이드 + <b class="wa-buy">▲ 2·3파</b> / <b class="wa-sell">▼ 5파</b> / <b class="wa-resist">◆ 반등 저항</b> 자동 표시</p>
         <label class="indrow" data-ind="fib" data-search="fib fibonacci 피보나치 되돌림 retracement"><span class="indrow-txt"><b class="indrow-name">피보나치 되돌림</b><small class="indrow-desc">자동 되돌림 · 0.618 황금비 강조</small></span><input type="checkbox" class="indcheck" data-ind="fib" aria-label="피보나치 되돌림"></label>
         <label class="indrow" data-ind="fibExt" data-search="fibext fibonacci extension 피보나치 확장"><span class="indrow-txt"><b class="indrow-name">피보나치 확장</b><small class="indrow-desc">A→B→C 확장 · 161.8% 목표</small></span><input type="checkbox" class="indcheck" data-ind="fibExt" aria-label="피보나치 확장"></label>
+        <label class="indrow" data-ind="ut" data-search="ut utbot ut bot alerts 유티봇 유티 ATR 트레일링 스톱 매매신호"><span class="indrow-txt"><b class="indrow-name">UT Bot Alerts</b><small class="indrow-desc">ATR 트레일링 스톱 · ▲ UT / ▼ UT 전환</small></span><input type="checkbox" class="indcheck" data-ind="ut" aria-label="UT Bot Alerts"></label>
       </section>
       <div class="indempty" id="indNoResult" hidden>검색 결과가 없습니다.</div>
     </div>
@@ -205,6 +210,21 @@
       <button type="button" class="indbtn ghost" id="indResetBtn">초기화</button>
       <button type="button" class="indbtn primary" id="indApplyBtn">적용</button>
     </div>
+  </div>
+</div>
+
+<!-- ══════════ 분봉 주기 선택 메뉴 (1~60분 · 2행 컴팩트) ══════════ -->
+<div id="minuteMenu" class="minutemenu" hidden role="menu" aria-label="분봉 주기 선택">
+  <div class="minutemenu-head"><b>분봉 주기</b><span>1분 ~ 60분 · 최근 거래일</span></div>
+  <div class="minutemenu-grid">
+    <button type="button" role="menuitemradio" aria-checked="false" data-minute="1m">1분</button>
+    <button type="button" role="menuitemradio" aria-checked="false" data-minute="3m">3분</button>
+    <button type="button" role="menuitemradio" aria-checked="false" data-minute="5m">5분</button>
+    <button type="button" role="menuitemradio" aria-checked="false" data-minute="10m">10분</button>
+    <button type="button" role="menuitemradio" aria-checked="false" data-minute="15m">15분</button>
+    <button type="button" role="menuitemradio" aria-checked="false" data-minute="30m">30분</button>
+    <button type="button" role="menuitemradio" aria-checked="false" data-minute="45m">45분</button>
+    <button type="button" role="menuitemradio" aria-checked="false" data-minute="60m">60분</button>
   </div>
 </div>
 
@@ -221,7 +241,7 @@
 
   /* ─────────── 차트 지표 토글 상태 (localStorage fp_chart_indicators) ─────────── */
   var IND_KEY = 'fp_chart_indicators';
-  var IND_DEFAULT = { sma:true, ichi:false, bb:false, vp:false, st:false, psar:false, cci:false, obv:false, rsi:false, adx:false, macd:false, cmf:false, wr:false, fib:false, fibExt:false };
+  var IND_DEFAULT = { sma:true, ichi:false, bb:false, vp:false, st:false, psar:false, vwap:false, cci:false, obv:false, rsi:false, adx:false, macd:false, cmf:false, wr:false, sqz:false, fib:false, fibExt:false, ut:false };
   /* 지표 정의 — 카테고리 순서(메인 → 보조 → 파동)가 칩 노출 순서이자 모달 섹션 순서다 */
   var IND_ITEMS = [
     { key:'sma',  name:'이동평균선',     cat:'main' },
@@ -230,6 +250,7 @@
     { key:'vp',   name:'매물대',         cat:'main' },
     { key:'st',   name:'슈퍼트렌드',     cat:'main' },
     { key:'psar', name:'Parabolic SAR', cat:'main' },
+    { key:'vwap', name:'VWAP',           cat:'main' },
     { key:'cci',  name:'CCI',            cat:'sub'  },
     { key:'obv',  name:'OBV',            cat:'sub'  },
     { key:'rsi',  name:'RSI',            cat:'sub'  },
@@ -237,9 +258,13 @@
     { key:'macd', name:'MACD',           cat:'sub'  },
     { key:'cmf',  name:'CMF',            cat:'sub'  },
     { key:'wr',   name:'Williams %R',    cat:'sub'  },
+    { key:'sqz',  name:'Squeeze Momentum', cat:'sub' },
     { key:'fib',    name:'피보나치 되돌림', cat:'wave' },
-    { key:'fibExt', name:'피보나치 확장',   cat:'wave' }
+    { key:'fibExt', name:'피보나치 확장',   cat:'wave' },
+    { key:'ut',     name:'UT Bot Alerts',  cat:'wave' }
   ];
+  /* 분봉 주기 — 1~60분. tf=1d(기본)는 기존 일봉 로직을 그대로 쓴다. */
+  var MINUTE_TF_LABEL = { '1m':'1분', '3m':'3분', '5m':'5분', '10m':'10분', '15m':'15분', '30m':'30분', '45m':'45분', '60m':'60분' };
   function readIndicators(){
     var out = {};
     IND_ITEMS.forEach(function(it){ out[it.key] = !!IND_DEFAULT[it.key]; });
@@ -347,6 +372,75 @@
     saveIndicators(); syncIndicatorChips(); syncIndModal(); renderChartPanel();
   }
 
+  /* ─────────── 분봉 주기 선택 (분봉 ▾ 버튼 + 2행 컴팩트 메뉴) ─────────── */
+  function chartTf(){ return S.timeframe || '1d'; }
+  function isIntradayChart(){ return !!(S.chart && S.chart.isIntraday); }
+  function chartMemKey(code, tf){ return tf === '1d' ? (code + ':' + CHART_FETCH_DAYS) : (code + ':tf:' + tf); }
+  function syncTimeframeButtons(){
+    var tf = chartTf();
+    var lblTxt = tf === '1d' ? '분봉' : (MINUTE_TF_LABEL[tf] || '분봉');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-minute-toggle]'), function(b){
+      b.classList.toggle('on', tf !== '1d');
+      var lb = b.querySelector('.mt-lbl'); if (lb) lb.textContent = lblTxt;
+      b.setAttribute('aria-expanded', S.minuteMenuOpen ? 'true' : 'false');
+      b.setAttribute('aria-label', tf === '1d' ? '분봉 주기 선택' : ('분봉 주기 선택, 현재 ' + lblTxt));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('#minuteMenu [data-minute]'), function(b){
+      var on = b.getAttribute('data-minute') === tf;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+    });
+  }
+  function positionMinuteMenu(btn){
+    var m = $('minuteMenu'); if (!m || !btn) return;
+    var r = btn.getBoundingClientRect();
+    var vw = window.innerWidth || 390;
+    var mw = Math.min(304, vw - 16);
+    m.style.width = mw + 'px';
+    var left = Math.min(vw - mw - 8, Math.max(8, r.left));
+    var top = Math.round(r.bottom + 6);
+    m.style.left = Math.round(left) + 'px';
+    m.style.top = top + 'px';
+  }
+  function openMinuteMenu(btn){
+    var m = $('minuteMenu'); if (!m) return;
+    S.minuteMenuOpen = true; S.minuteMenuBtn = btn;
+    syncTimeframeButtons();
+    m.hidden = false;
+    positionMinuteMenu(btn);
+    var act = m.querySelector('[data-minute].on');
+    if (act && act.focus){ try { act.focus(); } catch (e) {} }
+  }
+  function closeMinuteMenu(){
+    var m = $('minuteMenu'); if (!m || !S.minuteMenuOpen) return;
+    S.minuteMenuOpen = false; S.minuteMenuBtn = null;
+    m.hidden = true;
+    syncTimeframeButtons();
+  }
+  function toggleMinuteMenu(btn){
+    if (S.minuteMenuOpen && S.minuteMenuBtn === btn){ closeMinuteMenu(); return; }
+    openMinuteMenu(btn);
+  }
+  function setTimeframe(tf){
+    if (tf !== '1d' && !MINUTE_TF_LABEL[tf]) tf = '1d';
+    var prev = chartTf();
+    if (prev === tf){ closeMinuteMenu(); return; }
+    S.timeframe = tf;
+    S.rangeKey = tf === '1d' ? (S.lastDailyRange || '3M') : 'ALL';
+    S.viewEnd = null; S.hoverIdx = null; S.focusHoverIdx = null;
+    syncTimeframeButtons();
+    closeMinuteMenu();
+    loadChart(false);
+  }
+  function switchToDailyRange(rk){
+    S.timeframe = '1d';
+    S.rangeKey = rk; S.lastDailyRange = rk;
+    S.viewEnd = null; S.hoverIdx = null; S.focusHoverIdx = null;
+    syncTimeframeButtons();
+    closeMinuteMenu();
+    loadChart(false);
+  }
+
   /* ─────────── 상수 ─────────── */
   var FVREG = (FV && FV.REGIME) || { up:{kAdj:-0.5,w:0.9}, flat:{kAdj:0,w:0.8}, down:{kAdj:2.0,w:0.6} };
   var REGIME_META = [
@@ -378,7 +472,8 @@
     selected:null, selectedName:'',
     fund:null, fundErr:null, fundLoading:false,
     chart:null, chartErr:null, chartLoading:false, chartMode:'line', hoverIdx:null, chartMeta:null,
-    viewEnd:null, viewCount:65, rangeKey:'3M', focusOpen:false, focusHoverIdx:null, focusChartMeta:null, focusPrevOverflow:'',
+    viewEnd:null, viewCount:65, rangeKey:'3M', lastDailyRange:'3M', timeframe:'1d', minuteMenuOpen:false, minuteMenuBtn:null,
+    focusOpen:false, focusHoverIdx:null, focusChartMeta:null, focusPrevOverflow:'',
     ind:null, indModalOpen:false, indModalPrevOverflow:'',
     flow:null, flowErr:null, flowLoading:false, flowDays:10,
     lab:{ regime:'up', kbasePct:4.64, kAdj:Number(FVREG.up.kAdj), w:Number(FVREG.up.w) },
@@ -559,6 +654,7 @@
   function prevChartClose(){
     if (!S.chart || !Array.isArray(S.chart.bars) || S.chart.bars.length < 2) return null;
     if (S.chart.code && S.chart.code !== S.selected) return null;
+    if (S.chart.isIntraday) return null;   // 분봉에서는 직전 1분봉을 전일 종가로 쓰지 않는다
     var b = S.chart.bars[S.chart.bars.length - 2];
     return b ? num(b.close) : null;
   }
@@ -886,13 +982,15 @@
   function syncRangeButtons(){
     var len = chartAll().length;
     var atLatest = !len || S.viewEnd === len - 1;
+    var daily = chartTf() === '1d';   // 기간 프리셋은 일봉 모드에서만 활성 표시(분봉은 분봉 ▾ 버튼이 활성)
     Array.prototype.forEach.call(document.querySelectorAll('#rangeTabs button, #focusRangeTabs button'), function(b){
       var key = b.getAttribute('data-range');
       var n = key === 'ALL' ? len : Number(RANGE_PRESETS[key] || b.getAttribute('data-bars'));
-      var on = !!len && atLatest && n === S.viewCount;
+      var on = daily && !!len && atLatest && n === S.viewCount;
       b.classList.toggle('on', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
     });
+    syncTimeframeButtons();
   }
   function syncModeButtons(){
     var mode = S.chartMode === 'candle' ? 'candle' : 'line';
@@ -906,6 +1004,7 @@
     var len = chartAll().length;
     if (!Object.prototype.hasOwnProperty.call(RANGE_PRESETS, key)) key = '3M';
     S.rangeKey = key;
+    if (chartTf() === '1d') S.lastDailyRange = key;
     var preset = RANGE_PRESETS[key];
     if (!len){ S.viewCount = preset || 65; S.viewEnd = null; syncRangeButtons(); return; }
     S.viewCount = (key === 'ALL' || !preset) ? len : Math.min(len, preset);
@@ -1044,6 +1143,9 @@
     if (ind.psar){
       lg.push('<span class="lg"><span class="sw" style="background:' + P.psarUp + '"></span>PSAR 상승(아래 점) <span class="sw" style="background:' + P.psarDown + '"></span>하락(위 점)</span>');
     }
+    if (ind.vwap){
+      lg.push('<span class="lg"><span class="ln dashes" style="border-color:' + P.vwapLine + '"></span>VWAP <span class="mut">' + (isIntradayChart() ? '세션' : '뷰포트 앵커') + '</span></span>');
+    }
     if (ind.vp){
       lg.push('<span class="lg"><span class="sw" style="background:' + P.vpBarHi + '"></span>매물대 12구간</span>');
     }
@@ -1097,6 +1199,20 @@
     if (ind.wr){
       lg.push('<span class="lg"><span class="ln" style="border-color:' + P.wrLine + '"></span>Williams %R(14) <span class="mut">-20 / -50 / -80</span></span>');
     }
+    if (ind.sqz){
+      lg.push('<span class="lg"><span class="ln" style="border-color:' + P.sqzLabel + '"></span>Squeeze Momentum <span class="sw" style="background:' + P.sqzUpFast + '"></span>+가속 <span class="sw" style="background:' + P.sqzUpSlow + '"></span>+둔화 <span class="sw" style="background:' + P.sqzDownFast + '"></span>−가속 <span class="sw" style="background:' + P.sqzDownSlow + '"></span>−둔화 <span class="sw" style="background:' + P.sqzOnDot + ';border-radius:50%"></span>응축 <span class="sw" style="background:' + P.sqzOffDot + ';border-radius:50%"></span>해제</span>');
+    }
+    if (ind.ut){
+      var utLgRes = (IND && IND.utBot && all.length) ? IND.utBot(all, 1, 10) : null;
+      var utLgPos = 0;
+      if (utLgRes && utLgRes.pos){
+        for (var uli = utLgRes.pos.length - 1; uli >= 0; uli--){ if (utLgRes.pos[uli] === 1 || utLgRes.pos[uli] === -1){ utLgPos = utLgRes.pos[uli]; break; } }
+      }
+      var utStatusTxt = utLgPos === 1 ? 'UT 롱' : (utLgPos === -1 ? 'UT 숏' : 'UT 대기');
+      var utStatusCol = utLgPos === 1 ? P.utUp : (utLgPos === -1 ? P.utDown : P.axis);
+      lg.push('<span class="lg"><span class="ln dashes" style="border-color:' + utStatusCol + '"></span>UT Bot <b class="ut-status" style="color:' + utStatusCol + '">' + utStatusTxt + '</b></span>');
+      lg.push('<span class="lg"><b class="ut-buy">▲ UT</b> 매수 전환 · <b class="ut-sell">▼ UT</b> 매도 전환 <span class="mut">(1, 10)</span></span>');
+    }
     currentFairLines().forEach(function(f){
       lg.push('<span class="lg" style="color:' + f.color + '"><span class="ln dash" style="border-color:' + f.color + '"></span>' + esc(f.label) + ' 적정가 ' + fmt(f.value) + '</span>');
     });
@@ -1143,7 +1259,7 @@
     document.body.classList.add('focus-open');
     S.focusPrevOverflow = document.body.style.overflow || '';
     document.body.style.overflow = 'hidden';   // 배경 페이지 스크롤 잠금
-    syncIndicatorChips(); syncModeButtons(); syncRangeButtons();
+    syncIndicatorChips(); syncModeButtons(); syncRangeButtons(); syncTimeframeButtons();
     renderChartPanel();
     var b = $('focusClose'); if (b && b.focus){ try { b.focus(); } catch (e) {} }
   }
@@ -1188,6 +1304,9 @@
       if (indR.macd && md.sub.macd) bits.push('MACD ' + fmtSubVal(md.sub.macd.macd[gI], 1));
       if (indR.cmf && md.sub.cmf) bits.push('CMF ' + fmtSubVal(md.sub.cmf[gI], 2));
       if (indR.wr && md.sub.wr) bits.push('W%R ' + fmtSubVal(md.sub.wr[gI], 1));
+      if (indR.vwap && md.sub.vwap && md.sub.vwap[i] !== null && md.sub.vwap[i] !== undefined) bits.push('VWAP ' + fmt(Math.round(md.sub.vwap[i])));
+      if (indR.sqz && md.sub.sqz && md.sub.sqz.val[gI] !== null && md.sub.sqz.val[gI] !== undefined) bits.push('SQZ ' + fmtSubVal(md.sub.sqz.val[gI], 1) + (md.sub.sqz.sqzOn[gI] ? ' 응축' : ''));
+      if (indR.ut && md.sub.ut && md.sub.ut.pos) bits.push('UT ' + (md.sub.ut.pos[gI] === 1 ? '롱' : (md.sub.ut.pos[gI] === -1 ? '숏' : '대기')));
       if (bits.length) el.innerHTML += ' · <span class="mut">' + bits.join(' · ') + '</span>';
     }
   }
@@ -1243,6 +1362,11 @@
       macdLine:'#64D2FF', macdSignal:'#FF9F0A', macdHistUp:'rgba(255,69,58,0.62)', macdHistDown:'rgba(10,132,255,0.62)',
       cmfLine:'#5E5CE6', cmfPosFill:'rgba(255,69,58,0.22)', cmfNegFill:'rgba(10,132,255,0.24)',
       wrLine:'#FF375F',
+      /* TOP3 — VWAP · Squeeze Momentum · UT Bot Alerts (다크 · 한국 증시 관례: 상승 빨강 / 하락 파랑) */
+      vwapLine:'#2DD4BF', sqzLabel:'#64D2FF',
+      sqzUpFast:'#FF453A', sqzUpSlow:'#FF8A80', sqzDownFast:'#0A5BD6', sqzDownSlow:'#5EA9FF',
+      sqzOnDot:'#FF9F0A', sqzOffDot:'#636366',
+      utUp:'#FF453A', utDown:'#0A84FF', utUpBg:'rgba(255,69,58,0.18)', utDownBg:'rgba(10,132,255,0.20)',
       subPanelBg:'rgba(255,255,255,0.028)', subTitle:'rgba(235,235,245,0.86)',
       obZoneFill:'rgba(255,69,58,0.10)', osZoneFill:'rgba(10,132,255,0.10)',
       axisBg:'rgba(28,28,30,0.78)'
@@ -1285,6 +1409,11 @@
       macdLine:'#0071A4', macdSignal:'#FF9500', macdHistUp:'rgba(255,59,48,0.55)', macdHistDown:'rgba(0,122,255,0.55)',
       cmfLine:'#5856D6', cmfPosFill:'rgba(255,59,48,0.18)', cmfNegFill:'rgba(0,122,255,0.18)',
       wrLine:'#D70036',
+      /* TOP3 — VWAP · Squeeze Momentum · UT Bot Alerts (라이트 · 한국 증시 관례: 상승 빨강 / 하락 파랑) */
+      vwapLine:'#00897B', sqzLabel:'#0071A4',
+      sqzUpFast:'#FF3B30', sqzUpSlow:'#FF9E99', sqzDownFast:'#0050C8', sqzDownSlow:'#7FB6FF',
+      sqzOnDot:'#1D1D1F', sqzOffDot:'#AEAEB2',
+      utUp:'#FF3B30', utDown:'#007AFF', utUpBg:'rgba(255,59,48,0.12)', utDownBg:'rgba(0,122,255,0.12)',
       subPanelBg:'rgba(0,0,0,0.022)', subTitle:'rgba(29,29,31,0.84)',
       obZoneFill:'rgba(255,59,48,0.08)', osZoneFill:'rgba(0,122,255,0.08)',
       axisBg:'rgba(255,255,255,0.80)'
@@ -1335,6 +1464,7 @@
     if (ind.macd && IND && IND.macd) subKeys.push('macd');
     if (ind.cmf && IND && IND.cmf) subKeys.push('cmf');
     if (ind.wr && IND && IND.williamsR) subKeys.push('wr');
+    if (ind.sqz && IND && IND.squeezeMomentum) subKeys.push('sqz');
     var W0 = Math.max(260, Math.floor(rect.width));
     var subNarrow0 = W0 < 560;
     var subH = isFocus ? (subNarrow0 ? 88 : 100) : (subNarrow0 ? 68 : 78);
@@ -1398,6 +1528,21 @@
     var macdRes = (macdOn && IND && IND.macd) ? IND.macd(all, 12, 26, 9) : null;
     var cmfArr = (cmfOn && IND && IND.cmf) ? IND.cmf(all, 20) : null;
     var wrArr = (wrOn && IND && IND.williamsR) ? IND.williamsR(all, 14) : null;
+    /* TOP3 — VWAP(메인) · UT Bot Alerts(메인) · Squeeze Momentum(서브차트) */
+    var isIntraday = !!(S.chart && S.chart.isIntraday);
+    var vwapOn = !!ind.vwap, sqzOn = !!ind.sqz, utOn = !!ind.ut;
+    var vwapArr = null, vwapView = null, vwapAnchor = false;
+    if (vwapOn && IND && IND.vwap){
+      if (isIntraday){ vwapArr = IND.vwap(all, true); }        // 분봉: 날짜 바뀜마다 초기화(세션 VWAP)
+      else { vwapArr = IND.vwap(disp, false); vwapAnchor = true; }   // 일봉: 뷰포트 시작점 기준 Anchored VWAP
+      vwapView = new Array(n).fill(null);
+      for (var vq = 0; vq < n; vq++){
+        var vraw = vwapAnchor ? vwapArr[vq] : vwapArr[baseIdx + vq];
+        if (vraw !== null && vraw !== undefined && isFinite(vraw)) vwapView[vq] = vraw;
+      }
+    }
+    var sqzRes = (sqzOn && IND && IND.squeezeMomentum) ? IND.squeezeMomentum(all) : null;
+    var utRes = (utOn && IND && IND.utBot) ? IND.utBot(all, 1, 10) : null;
     if (!cciArr) cciOn = false;
     if (!obvRes) obvOn = false;
     if (!rsiArr) rsiOn = false;
@@ -1407,6 +1552,9 @@
     if (!macdRes) macdOn = false;
     if (!cmfArr) cmfOn = false;
     if (!wrArr) wrOn = false;
+    if (!sqzRes) sqzOn = false;
+    if (!vwapView) vwapOn = false;
+    if (!utRes) utOn = false;
 
     var lo = Infinity, hi = -Infinity;
     for (var i = 0; i < n; i++){
@@ -1435,6 +1583,12 @@
     }
     if (psarRes && psarRes.sar){
       for (var kps = baseIdx; kps < viewStop; kps++) extendLoHi(psarRes.sar[kps]);
+    }
+    if (utRes && utRes.stop){
+      for (var kut = baseIdx; kut < viewStop; kut++) extendLoHi(utRes.stop[kut]);
+    }
+    if (vwapView){
+      for (var kvp = 0; kvp < n; kvp++) extendLoHi(vwapView[kvp]);
     }
     if (!isFinite(lo) || !isFinite(hi)) return;
     if (hi === lo){ hi = lo * 1.01 + 1; lo = lo * 0.99; }
@@ -1527,7 +1681,7 @@
       ctx.fillStyle = P.axis;
       var MIN_GAP = 8;
       var boxes = [], used = {};
-      function labelOf(idx){ var b = disp[idx]; return (b && b.date) ? String(b.date).slice(2) : ''; }
+      function labelOf(idx){ var b = disp[idx]; return (b && b.date) ? String(b.date).slice(isIntraday ? 5 : 2) : ''; }   // 분봉 X축 MM-DD HH:mm
       function fits(x0, x1){
         for (var q = 0; q < boxes.length; q++){
           if (x1 + MIN_GAP > boxes[q].x0 && x0 - MIN_GAP < boxes[q].x1) return false;
@@ -1913,6 +2067,24 @@
       drawLine(s60, P.sma60);
     }
 
+    /* ── VWAP — 굵은 점선 오버레이(티얼) · 분봉 세션 리셋 / 일봉 뷰포트 앵커 ── */
+    if (vwapOn && vwapView){
+      ctx.save();
+      ctx.beginPath(); ctx.rect(padL, priceTop, plotW, priceH); ctx.clip();
+      ctx.strokeStyle = P.vwapLine; ctx.lineWidth = isFocus ? 2.7 : 2.2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      var vwStart = false;
+      for (var vwi = 0; vwi < n; vwi++){
+        var vwv = vwapView[vwi];
+        if (vwv === null || vwv === undefined || !isFinite(vwv)){ vwStart = false; continue; }
+        var vwx = xC(vwi), vwy = yP(vwv);
+        if (!vwStart){ ctx.moveTo(vwx, vwy); vwStart = true; } else ctx.lineTo(vwx, vwy);
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     /* 일목균형표 선 — 전환선 9 · 기준선 26 · 후행스팬 26(점선) */
     if (ichi){
       function drawIchiLine(arr, color, dash, lw, alpha){
@@ -1966,6 +2138,27 @@
         ctx.fillStyle = psd === -1 ? P.psarDown : P.psarUp;   // 캔들 위(하락 추세)=파랑 · 아래(상승 추세)=빨강
         ctx.fill();
       }
+      ctx.restore();
+    }
+
+    /* ── UT Bot Alerts 트레일링 스톱선(점선) — 포지션에 따라 상승(빨강)/하락(파랑), 가격 영역 안에만 ── */
+    if (utRes && utRes.stop){
+      ctx.save();
+      ctx.beginPath(); ctx.rect(padL, priceTop, plotW, priceH); ctx.clip();
+      ctx.lineWidth = isFocus ? 1.9 : 1.5; ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+      ctx.setLineDash([3, 4]);
+      var utPrevPt = null;
+      for (var utti = 0; utti < n; utti++){
+        var utv = utRes.stop[baseIdx + utti];
+        if (utv === null || utv === undefined || !isFinite(utv)){ utPrevPt = null; continue; }
+        var utPt = { x: xC(utti), y: yP(utv), pos: utRes.pos[baseIdx + utti] };
+        if (utPrevPt){
+          ctx.strokeStyle = utPt.pos === -1 ? P.utDown : P.utUp;
+          ctx.beginPath(); ctx.moveTo(utPrevPt.x, utPrevPt.y); ctx.lineTo(utPt.x, utPt.y); ctx.stroke();
+        }
+        utPrevPt = utPt;
+      }
+      ctx.setLineDash([]);
       ctx.restore();
     }
 
@@ -2063,6 +2256,9 @@
       ctx.fillText(gTxt, padL + 3, gya - axisFont - 1);
     }
 
+    /* 파동·슈퍼트렌드·UT Bot 전환 마커가 서로 겹치지 않도록 이미 놓은 마커 사각형을 모은다 */
+    var markerBoxes = [];
+
     /* ── 피보나치 파동 매수(빨간 ▲)·익절 매도(파란 ▼)·반등 저항·지지 이탈 참고 마커 — fib 또는 fibExt 하나라도 ON일 때만 ── */
     var waveOn = !!(ind.fib || ind.fibExt);
     var waveSigs = (waveOn && IND && IND.waveSignals) ? IND.waveSignals(all, baseIdx, viewStop - 1) : [];
@@ -2110,6 +2306,7 @@
         if (wTop < wMinTop) wTop = wMinTop;
         if (wTop > wMaxTop) wTop = wMaxTop;
         wPlaced.push({ x: wsx, top: wTop });
+        markerBoxes.push({ x: wsx - 17, y: wTop, w: 34, h: wGroupH });
         var wLblCx = Math.max(padL + wLblW / 2, Math.min(W - padR - wLblW / 2, wsx));
         var wLblY, wTriTip, wTriBase;
         if (wsBelow){
@@ -2181,12 +2378,50 @@
         }
         smY = Math.max(priceTop + 1, Math.min(priceBot - smH - 1, smY));
         smPlaced.push({ x: smX, y: smY, w: smW, h: smH });
+        markerBoxes.push({ x: smX - 2, y: smY - 2, w: smW + 4, h: smH + 4 });
         roundRect(ctx, smX, smY, smW, smH, smH / 2);
         ctx.fillStyle = smBuy ? P.stUpBg : P.stDownBg; ctx.fill();
         ctx.strokeStyle = smBuy ? P.stUp : P.stDown; ctx.lineWidth = 1; ctx.stroke();
         ctx.fillStyle = smBuy ? P.stUp : P.stDown;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(smTxt, smX + smW / 2, smY + smH / 2 + 0.5);
+      }
+    }
+
+    /* ── UT Bot Alerts 전환 신호 마커 — 매수 ▲ UT(빨강) · 매도 ▼ UT(파랑), 파동·ST 마커와 겹치면 바깥쪽으로 밀어낸다 ── */
+    if (utRes && utRes.signals && utRes.signals.length){
+      var umFontPx = isFocus ? 10 : 9;
+      var umH = isFocus ? 16 : 14;
+      for (var umi = 0; umi < utRes.signals.length; umi++){
+        var umg = utRes.signals[umi];
+        var umIdx = umg.idx - baseIdx;
+        if (umIdx < 0 || umIdx >= n) continue;
+        var umBar = disp[umIdx];
+        var umBuy = umg.side === 'buy';
+        var umTxt = umBuy ? '▲ UT' : '▼ UT';
+        ctx.font = '700 ' + umFontPx + 'px ' + P.font;
+        var umW = Math.ceil(ctx.measureText(umTxt).width) + 14;
+        var umMinX = padL + (narrow ? 40 : 44);   // 좌측 Y축 가격 라벨 pill을 가리지 않게
+        var umX = Math.max(umMinX, Math.min(W - padR - umW - 1, xC(umIdx) - umW / 2));
+        var umY = umBuy ? (yP(umBar.low) + 6) : (yP(umBar.high) - 6 - umH);
+        for (var umT = 0; umT < 10; umT++){
+          var umHit = false;
+          for (var umP = 0; umP < markerBoxes.length; umP++){
+            var mbox = markerBoxes[umP];
+            if (umX < mbox.x + mbox.w + 2 && umX + umW + 2 > mbox.x && umY < mbox.y + mbox.h + 2 && umY + umH + 2 > mbox.y){ umHit = true; break; }
+          }
+          if (!umHit) break;
+          umY += umBuy ? (umH + 4) : -(umH + 4);
+          umY = Math.max(priceTop + 1, Math.min(priceBot - umH - 1, umY));
+        }
+        umY = Math.max(priceTop + 1, Math.min(priceBot - umH - 1, umY));
+        markerBoxes.push({ x: umX - 2, y: umY - 2, w: umW + 4, h: umH + 4 });
+        roundRect(ctx, umX, umY, umW, umH, umH / 2);
+        ctx.fillStyle = umBuy ? P.utUpBg : P.utDownBg; ctx.fill();
+        ctx.strokeStyle = umBuy ? P.utUp : P.utDown; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = umBuy ? P.utUp : P.utDown;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(umTxt, umX + umW / 2, umY + umH / 2 + 0.5);
       }
     }
 
@@ -2436,11 +2671,54 @@
           }
           sbSeries(wrArr, sbTop, subH, -100, 0, P.wrLine, [], isFocus ? 1.9 : 1.6);
           sbTitle('W%R(14) ' + fmtSubVal(sbWrLast, 1), P.wrLine, sbTop);
+        } else if (sbKey === 'sqz' && sqzRes){
+          /* Squeeze Momentum — 0선 기준 4색 모멘텀 막대(한국 증시 관례: 상승 빨강 · 하락 파랑) + 0선 응축/해제 점 */
+          var sbSlo = 0, sbShi = 0, sbSqzLast = null;
+          for (var sbSi = 0; sbSi < n; sbSi++){
+            var sbSv = sqzRes.val[baseIdx + sbSi];
+            if (sbSv === null || sbSv === undefined || !isFinite(sbSv)) continue;
+            if (sbSv < sbSlo) sbSlo = sbSv;
+            if (sbSv > sbShi) sbShi = sbSv;
+            sbSqzLast = sbSv;
+          }
+          if (sbShi === sbSlo){ var sbSpad0 = Math.abs(sbShi) * 0.02 || 1; sbSlo -= sbSpad0; sbShi += sbSpad0; }
+          else { var sbSpad = (sbShi - sbSlo) * 0.10; sbSlo -= sbSpad; sbShi += sbSpad; }
+          var sbYsqz = function(v){ return (sbTop + subH - 5) - ((v - sbSlo) / (sbShi - sbSlo)) * (subH - 10); };
+          var sbSz0 = Math.round(sbYsqz(0)) + 0.5;
+          var sbSbarW = Math.max(1, Math.min(6, slot * 0.62));
+          ctx.save(); roundRect(ctx, padL, sbTop, plotW, subH, 8); ctx.clip();
+          for (var sbSk = 0; sbSk < n; sbSk++){
+            var gsq = baseIdx + sbSk;
+            var svz = sqzRes.val[gsq];
+            if (svz === null || svz === undefined || !isFinite(svz)) continue;
+            var syz = sbYsqz(svz);
+            var sxz = xC(sbSk) - sbSbarW / 2;
+            var scz = sqzRes.color[gsq];
+            ctx.fillStyle = scz === 'lime' ? P.sqzUpFast : (scz === 'green' ? P.sqzUpSlow : (scz === 'red' ? P.sqzDownFast : P.sqzDownSlow));
+            ctx.fillRect(Math.max(padL, sxz), Math.min(sbSz0, syz), sbSbarW, Math.max(0.5, Math.abs(syz - sbSz0)));
+          }
+          ctx.restore();
+          ctx.strokeStyle = P.axis; ctx.globalAlpha = 0.55; ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
+          ctx.beginPath(); ctx.moveTo(padL, sbSz0); ctx.lineTo(W - padR, sbSz0); ctx.stroke();
+          ctx.setLineDash([]); ctx.globalAlpha = 1;
+          sbYLabel('0', sbSz0);
+          /* 0선 스퀴즈 점 — 응축 ON(라이트 검정 / 다크 주황) · 해제(회색) */
+          for (var sbSd = 0; sbSd < n; sbSd++){
+            var gqd = baseIdx + sbSd;
+            var onS = !!sqzRes.sqzOn[gqd];
+            var offS = !!sqzRes.sqzOff[gqd] || !!sqzRes.noSqz[gqd];
+            if (!onS && !offS) continue;
+            ctx.beginPath(); ctx.arc(xC(sbSd), sbSz0, onS ? (isFocus ? 2.8 : 2.3) : (isFocus ? 1.8 : 1.5), 0, Math.PI * 2);
+            ctx.fillStyle = onS ? P.sqzOnDot : P.sqzOffDot;
+            ctx.fill();
+          }
+          var sbSqzLastOn = !!sqzRes.sqzOn[baseIdx + n - 1];
+          sbTitle('Squeeze ' + fmtSubVal(sbSqzLast, 1) + (sbSqzLast === null ? '' : (sbSqzLastOn ? ' · 응축 ON' : ' · 해제')), P.sqzLabel, sbTop);
         }
       }
     }
 
-    var meta = { padL: padL, plotW: plotW, slot: slot, n: n, baseIdx: baseIdx, xC: xC, yP: yP, priceTop: priceTop, priceBot: priceBot, volTop: volTop, volBot: volBot, W: W, disp: disp, lo: lo, hi: hi, subBlock: subBlock, subKeys: subKeys, sub: { cci: cciArr, obv: obvRes, rsi: rsiArr, st: stRes, psar: psarRes, adx: adxRes, macd: macdRes, cmf: cmfArr, wr: wrArr } };
+    var meta = { padL: padL, plotW: plotW, slot: slot, n: n, baseIdx: baseIdx, xC: xC, yP: yP, priceTop: priceTop, priceBot: priceBot, volTop: volTop, volBot: volBot, W: W, disp: disp, lo: lo, hi: hi, subBlock: subBlock, subKeys: subKeys, sub: { cci: cciArr, obv: obvRes, rsi: rsiArr, st: stRes, psar: psarRes, adx: adxRes, macd: macdRes, cmf: cmfArr, wr: wrArr, vwap: vwapView, sqz: sqzRes, ut: utRes } };
     S[T.meta] = meta;
 
     /* 호버 크로스헤어 */
@@ -2826,7 +3104,8 @@
       rows.push(['재무', '<span class="r">조회 실패 — ' + esc(S.fundErr) + '</span>']);
     }
     if (S.chart){
-      rows.push(['차트', '일봉 <b>' + (S.chart.bars || []).length + '봉</b> · 출처 ' + esc(S.chart.source || '—') + ' · 조회 ' + esc(fmtTime(S.chart.fetchedAt)) + (S.chart.cached ? ' · 캐시' : '')]);
+      var chartKindTxt = S.chart.isIntraday ? (esc(String(S.chart.timeframe || '').toUpperCase()) + ' 분봉') : '일봉';
+      rows.push(['차트', chartKindTxt + ' <b>' + (S.chart.bars || []).length + '봉</b> · 출처 ' + esc(S.chart.source || '—') + ' · 조회 ' + esc(fmtTime(S.chart.fetchedAt)) + (S.chart.cached ? ' · 캐시' : '')]);
     } else if (S.chartErr){
       rows.push(['차트', '<span class="r">없음 — ' + esc(S.chartErr) + '</span>']);
     }
@@ -2901,30 +3180,37 @@
     });
   }
 
+  function chartInitialRange(tf){
+    // 일봉은 기억해 둔 기간 프리셋(기본 3M), 분봉은 받은 봉 전체(ALL)
+    applyRangePreset(tf === '1d' ? (S.lastDailyRange || S.rangeKey || '3M') : 'ALL');
+  }
   function loadChart(force){
     var code = S.selected; if (!code) return;
     var my = ++chartSeq;
+    var tf = chartTf();
     // 종목 선택 시 장기 일봉(1200봉 ≈ 5년)을 한 번 받아 메모리에 두고, 기간 전환·과거 스크롤은 재호출 없이 처리한다.
+    // 분봉은 코드+tf 별로 메모리 캐시한다.
     var fetchDays = CHART_FETCH_DAYS;
-    var memKey = code + ':' + fetchDays;
+    var memKey = chartMemKey(code, tf);
     if (!force && chartMem.has(memKey)){
       S.chart = chartMem.get(memKey); S.chartErr = null; S.chartLoading = false; S.hoverIdx = null; S.focusHoverIdx = null;
-      if (S.viewEnd === null) applyRangePreset(S.rangeKey || '3M'); else clampView();
+      if (S.viewEnd === null) chartInitialRange(tf); else clampView();
       renderChartPanel(); renderHeader(); renderDiag();
       return;
     }
     S.chartLoading = true;
-    if (!S.chart || S.chart.code !== code){ S.chart = null; }
+    if (!S.chart || S.chart.code !== code || ((S.chart.timeframe || '1d') !== tf)){ S.chart = null; }
     S.chartErr = null; S.hoverIdx = null; S.focusHoverIdx = null;
     renderChartPanel();
-    fetchJson('api/chart/' + code + '?days=' + fetchDays).then(function(j){
-      if (my !== chartSeq || code !== S.selected) return;
-      if (!j || !Array.isArray(j.bars) || !j.bars.length) throw new Error('일봉 데이터 없음');
+    var chartUrl = tf === '1d' ? ('api/chart/' + code + '?days=' + fetchDays) : ('api/chart/' + code + '?tf=' + encodeURIComponent(tf));
+    fetchJson(chartUrl).then(function(j){
+      if (my !== chartSeq || code !== S.selected || tf !== chartTf()) return;
+      if (!j || !Array.isArray(j.bars) || !j.bars.length) throw new Error(tf === '1d' ? '일봉 데이터 없음' : '분봉 데이터 없음');
       chartMem.set(memKey, j);
       S.chart = j; S.chartErr = null;
-      if (S.viewEnd === null) applyRangePreset(S.rangeKey || '3M'); else clampView();
+      if (S.viewEnd === null) chartInitialRange(tf); else clampView();
     }).catch(function(e){
-      if (my !== chartSeq || code !== S.selected) return;
+      if (my !== chartSeq || code !== S.selected || tf !== chartTf()) return;
       S.chart = null; S.chartErr = errMsg(e);
     }).then(function(){
       if (my !== chartSeq) return;
@@ -3019,6 +3305,12 @@
     // 카테고리 탭 / 관심종목 행 / 신호 행 / 검색 제안 (동적 요소는 위임)
     document.addEventListener('click', function(e){
       var t = e.target && e.target.closest ? e.target.closest('button') : null;
+      /* 분봉 메뉴 — 바깥 클릭이면 닫고, `분봉 ▾` 버튼이면 토글, 주기 버튼이면 전환 */
+      if (S.minuteMenuOpen && !(e.target && e.target.closest && (e.target.closest('#minuteMenu') || e.target.closest('[data-minute-toggle]')))) closeMinuteMenu();
+      var minToggle = e.target && e.target.closest ? e.target.closest('[data-minute-toggle]') : null;
+      if (minToggle){ toggleMinuteMenu(minToggle); return; }
+      var minOpt = e.target && e.target.closest ? e.target.closest('#minuteMenu [data-minute]') : null;
+      if (minOpt){ setTimeframe(minOpt.getAttribute('data-minute')); return; }
       if (t && t.getAttribute && t.getAttribute('data-cat') !== null && t.classList.contains('ctab')){
         S.catId = t.getAttribute('data-cat'); renderWatch(); return;
       }
@@ -3064,6 +3356,8 @@
           var bn = rgBtn.getAttribute('data-bars');
           rk = bn === 'all' ? 'ALL' : Object.keys(RANGE_PRESETS).filter(function(k2){ return String(RANGE_PRESETS[k2]) === String(bn); })[0] || '3M';
         }
+        // 분봉을 보다가 기간 버튼을 누르면 일봉으로 돌아가 그 기간을 적용한다
+        if (chartTf() !== '1d'){ switchToDailyRange(rk); return; }
         applyRangePreset(rk);
         S.hoverIdx = null; S.focusHoverIdx = null;
         renderChartPanel(); return;
@@ -3187,10 +3481,18 @@
     // 집중 차트 뷰: ESC 닫기 (모달이 열려 있으면 모달을 먼저 닫는다)
     document.addEventListener('keydown', function(e){
       if (e.key === 'Escape' || e.key === 'Esc'){
+        if (S.minuteMenuOpen){ closeMinuteMenu(); return; }
         if (S.indModalOpen){ closeIndSettings(); return; }
         if (S.focusOpen){ closeChartFocus(); }
       }
     });
+    // 분봉 메뉴는 버튼 위치에 붙는 팝오버 — 스크롤·리사이즈 때 닫고, 열려 있으면 버튼 위치를 다시 맞춘다
+    window.addEventListener('resize', function(){
+      if (S.minuteMenuOpen){ if (S.minuteMenuBtn) positionMinuteMenu(S.minuteMenuBtn); else closeMinuteMenu(); }
+    });
+    document.addEventListener('scroll', function(){
+      if (S.minuteMenuOpen && S.minuteMenuBtn) positionMinuteMenu(S.minuteMenuBtn);
+    }, true);
 
     // 테마 전환 시 차트·범례·국면 색 즉시 다시 그리기
     window.addEventListener('fp-theme-change', function(){
@@ -3215,6 +3517,7 @@
     S.ind = readIndicators();
     syncIndicatorChips();
     syncModeButtons();
+    syncTimeframeButtons();
     buildLab();
     wireEvents();
     pullLight().then(function(){

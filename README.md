@@ -274,11 +274,17 @@ rain-proxy 때와 같은 방식입니다.
 
 | 엔드포인트 | 설명 |
 | --- | --- |
-| `GET /api/chart/:code?days=120` | 일봉 OHLCV(`[{date, open, high, low, close, volume}]`, 오름차순). 네이버 차트 API(`api.finance.naver.com/siseJson.naver`)를 먼저 쓰고 실패하면 기존 일별시세 HTML로 대체합니다. `days`는 20~260으로 제한, **10분 캐시**. |
+| `GET /api/chart/:code?days=120` | 일봉 OHLCV(`[{date, open, high, low, close, volume}]`, 오름차순). 네이버 차트 API(`api.finance.naver.com/siseJson.naver`)를 먼저 쓰고 실패하면 fchart XML → 일별시세 HTML로 대체합니다. `days`는 20~1500, **10분 캐시**. |
+| `GET /api/chart/:code?tf=30m` | **분봉**(`tf=1m`·`3m`·`5m`·`10m`·`15m`·`30m`·`45m`·`60m`, 기본 `1d`는 일봉 그대로). 네이버 모바일 분봉 공개 API(`m.stock.naver.com/api/chart/domestic/item/{code}/minute?startDateTime=…&endDateTime=…`, 최대 3755봉 ≈ 6거래일)의 1분봉을 `resampleMinuteBars(bars, minutes)`로 OHLCV 집계합니다(시=첫 봉 시가·고=최고·저=최저·종=마지막 종가·거래량 합·date=버킷 시작시각 `YYYY-MM-DD HH:mm`, 자정 기준 내림). 응답에 `timeframe`·`isIntraday:true`·`source:'naver-minute'`·`bars` 포함, **45초 캐시**(tf별 + 1분 원본 공유). 장마감·주말에는 최근 거래일 분봉을 돌려줍니다. |
 | `GET /api/market-strip` | KOSPI·KOSDAQ 지수 — 네이버 모바일 지수 API(`m.stock.naver.com/api/index/{KOSPI,KOSDAQ}/basic`)에서 `value`·`change`·`changePct`·`marketStatus`·`tradedAt`을 뽑습니다. 둘 다 성공했을 때만 **5분 캐시**. 한쪽이 실패하면 그 항목만 `ok:false`+`error`로 내려가고 터미널은 `데이터 없음`을 표시합니다. |
 | `GET /api/terminal/flow/:code?days=10` | 종목 하나의 최근 5~20거래일 기관·외국인 순매수·거래량(`fetchInvestorFlow` 재사용, **5분 캐시**). `hasData:false`면 응답에 수급 값이 없다는 뜻입니다. `sourceUrl`은 실제로 조회한 네이버 주소를 그대로 노출합니다. |
 
-`node test-terminal.js`로 차트 파싱·캐시·HTML 대체 경로·지수 부분 실패·수급 데이터 없음·인증 규칙 유지·터미널 페이지 정적 검사를 확인할 수 있습니다(업스트림은 모두 mock).
+`node test-terminal.js`로 차트 파싱·캐시·HTML 대체 경로·분봉 리샘플(`resampleMinuteBars`)·트레이딩뷰 TOP 지표 3종(`squeezeMomentum`·`vwap`·`utBot`)·지수 부분 실패·수급 데이터 없음·인증 규칙 유지·터미널 페이지 정적 검사를 확인할 수 있습니다(업스트림은 모두 mock).
+
+### 터미널 분봉 선택 · TOP 지표 3종
+
+- 기간 버튼 줄의 **`분봉 ▾`** 버튼을 누르면 2행 컴팩트 메뉴(`1분 · 3분 · 5분 · 10분 · 15분 · 30분 · 45분 · 60분`)가 열립니다. 분봉에서는 X축이 `MM-DD HH:mm`, 읽기줄이 `YYYY-MM-DD HH:mm · 시/고/저/종/거래량`으로 표시되고, 1M~전체 기간 버튼을 누르면 일봉으로 돌아갑니다.
+- 지표 설정 모달(`#indSettingsModal`)에 **VWAP**(메인 · 분봉 세션 리셋 / 일봉 뷰포트 앵커), **Squeeze Momentum**(보조 서브차트 · BB vs KC 응축 + 모멘텀 회귀 · 한국 증시 관례 4색 막대), **UT Bot Alerts**(파동 · 매매신호 · ATR 트레일링 스톱 + ▲ UT/▼ UT 전환 마커)가 추가됐습니다. 모두 기본 OFF이며 `fp_chart_indicators`에 저장됩니다.
 
 ### 환경변수 (`.env.example` 참고)
 

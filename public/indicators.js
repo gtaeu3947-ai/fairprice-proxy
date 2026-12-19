@@ -18,6 +18,9 @@
  *  - macd(bars, fast, slow, signal)     EMA 기반 MACD(12, 26, 9) — MACD선 · 신호선 · 히스토그램
  *  - cmf(bars, period)                  Chaikin Money Flow(20) — 자금 유입(+)·유출(-)
  *  - williamsR(bars, period)            Williams %R(14) — -20 과매수 / -80 과매도
+ *  - squeezeMomentum(bars, bbLen, bbMult, kcLen, kcMult) LazyBear Squeeze Momentum — BB vs KC 응축 + 모멘텀 선형회귀
+ *  - vwap(bars, resetByDay)             거래량 가중 평균가 — 분봉은 날짜 바뀜마다 초기화(세션 VWAP), 일봉은 뷰포트 시작 기준
+ *  - utBot(bars, keyValue, atrPeriod)   TradingView UT Bot Alerts — ATR 트레일링 스톱 + ▲ BUY / ▼ SELL 전환
  *
  * 모든 값은 실제 일봉(OHLCV) 배열에서만 계산한다. 데이터가 모자라면 null을 남기고
  * 임의 값으로 채우지 않는다. UMD로 감싸 브라우저(terminal.html)와 테스트(Node)가
@@ -1053,5 +1056,221 @@
     return out;
   }
 
-  return { sma: sma, bollinger: bollinger, ichimoku: ichimoku, volumeProfile: volumeProfile, fibonacciRetracement: fibonacciRetracement, fibonacciExtension: fibonacciExtension, waveGuide: waveGuide, waveSignals: waveSignals, cci: cci, obv: obv, rsi: rsi, supertrend: supertrend, parabolicSar: parabolicSar, adx: adx, macd: macd, cmf: cmf, williamsR: williamsR };
+  /**
+   * 거래량 가중 평균가(VWAP)
+   *   Typical Price = (고가 + 저가 + 종가) / 3
+   *   VWAP = cum(TP × 거래량) / cum(거래량)
+   *   resetByDay=true  — date의 'YYYY-MM-DD'가 바뀔 때마다 누적을 초기화(분봉 세션 VWAP)
+   *   resetByDay=false — 첫 봉부터 누적(일봉은 화면이 뷰포트 구간만 잘라 넘겨 Anchored VWAP로 쓴다)
+   *   반환: 배열(길이 bars.length, 워밍업·결측 null)
+   */
+  function vwap(bars, resetByDay) {
+    var list = Array.isArray(bars) ? bars : [];
+    var len = list.length;
+    var out = new Array(len).fill(null);
+    var reset = !!resetByDay;
+    var cumPV = 0, cumV = 0, curDay = null;
+    for (var i = 0; i < len; i++) {
+      var b = list[i] || {};
+      var day = (typeof b.date === 'string' && b.date.length >= 10) ? b.date.slice(0, 10) : '';
+      if (reset && day !== curDay) { curDay = day; cumPV = 0; cumV = 0; }
+      var h = num(b.high), l = num(b.low), c = num(b.close), v = num(b.volume);
+      if (h === null || l === null || c === null || v === null || v < 0) continue;
+      var tp = (h + l + c) / 3;
+      cumPV += tp * v;
+      cumV += v;
+      if (cumV > 0) out[i] = cumPV / cumV;
+    }
+    return out;
+  }
+
+  /** 최소제곱 선형회귀 — arr[endIdx-n+1..endIdx] 구간의 x=0..n-1 추세선에서 x=n-1(마지막) 값 */
+  function linregEnd(arr, endIdx, n) {
+    var sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+    for (var x = 0; x < n; x++) {
+      var y = arr[endIdx - n + 1 + x];
+      if (y === null || y === undefined || !isFinite(y)) return null;
+      sumX += x; sumY += y; sumXY += x * y; sumXX += x * x;
+    }
+    var denom = n * sumXX - sumX * sumX;
+    var slope = denom === 0 ? 0 : (n * sumXY - sumX * sumY) / denom;
+    var intercept = (sumY - slope * sumX) / n;
+    return intercept + slope * (n - 1);
+  }
+
+  /**
+   * Squeeze Momentum (LazyBear 표준)
+   *   Bollinger Bands  = SMA(bbLen) ± bbMult × 모표준편차(bbLen)
+   *   Keltner Channel  = SMA(kcLen) ± kcMult × ATR(kcLen)   (ATR = TR의 kcLen 단순평균)
+   *   sqzOn  = BB가 KC 안쪽 (bbLower > kcLower && bbUpper < kcUpper)
+   *   sqzOff = BB가 KC 바깥 (bbLower < kcLower && bbUpper > kcUpper)
+   *   noSqz  = 둘 다 아님
+   *   val    = close − avg( avg(HH(kcLen), LL(kcLen)), SMA(bbLen) ) 의 선형회귀(kcLen) 끝값
+   *   color  = 'lime'(양수·상승 가속) | 'green'(양수·상승 둔화) | 'red'(음수·하락 가속) | 'maroon'(음수·하락 둔화)
+   *   반환: { val[], sqzOn[], sqzOff[], noSqz[], color[] } — 봉별 배열, 워밍업 null/false
+   */
+  function squeezeMomentum(bars, bbLen, bbMult, kcLen, kcMult) {
+    var list = Array.isArray(bars) ? bars : [];
+    var len = list.length;
+    var nBB = (bbLen === undefined || bbLen === null) ? 20 : Math.round(Number(bbLen));
+    var nKC = (kcLen === undefined || kcLen === null) ? 20 : Math.round(Number(kcLen));
+    var mBB = (bbMult === undefined || bbMult === null) ? 2 : Number(bbMult);
+    var mKC = (kcMult === undefined || kcMult === null) ? 1.5 : Number(kcMult);
+    var out = {
+      val: new Array(len).fill(null),
+      sqzOn: new Array(len).fill(false),
+      sqzOff: new Array(len).fill(false),
+      noSqz: new Array(len).fill(false),
+      color: new Array(len).fill(null)
+    };
+    if (!(nBB > 0) || !(nKC > 0) || len < Math.max(nBB, nKC)) return out;
+    var closes = list.map(function (b) { return b ? num(b.close) : null; });
+    var smaBB = sma(closes, nBB);
+    var smaKC = sma(closes, nKC);
+    /* TR — 첫 봉·이전 종가 결측은 고가−저가 */
+    var tr = new Array(len).fill(null);
+    for (var i = 0; i < len; i++) {
+      var b = list[i] || {};
+      var h = num(b.high), l = num(b.low), c = num(b.close);
+      if (h === null || l === null || c === null) continue;
+      if (i === 0 || closes[i - 1] === null) { tr[i] = h - l; continue; }
+      var pc = closes[i - 1];
+      tr[i] = Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc));
+    }
+    /* ATR(단순평균) — Keltner Channel 폭 */
+    var atr = new Array(len).fill(null);
+    for (var a = nKC - 1; a < len; a++) {
+      var sum = 0, ok = true;
+      for (var j = a - nKC + 1; j <= a; j++) {
+        if (tr[j] === null) { ok = false; break; }
+        sum += tr[j];
+      }
+      if (ok) atr[a] = sum / nKC;
+    }
+    /* Bollinger Bands */
+    var upperBB = new Array(len).fill(null), lowerBB = new Array(len).fill(null);
+    for (var u = nBB - 1; u < len; u++) {
+      var mid = smaBB[u];
+      if (mid === null) continue;
+      var acc = 0, bad = false;
+      for (var k = u - nBB + 1; k <= u; k++) {
+        if (closes[k] === null) { bad = true; break; }
+        var d = closes[k] - mid;
+        acc += d * d;
+      }
+      if (bad) continue;
+      var sd = Math.sqrt(acc / nBB);
+      upperBB[u] = mid + mBB * sd;
+      lowerBB[u] = mid - mBB * sd;
+    }
+    /* Keltner Channel */
+    var upperKC = new Array(len).fill(null), lowerKC = new Array(len).fill(null);
+    for (var w = nKC - 1; w < len; w++) {
+      if (smaKC[w] === null || atr[w] === null) continue;
+      upperKC[w] = smaKC[w] + mKC * atr[w];
+      lowerKC[w] = smaKC[w] - mKC * atr[w];
+    }
+    /* 스퀴즈 상태 — BB가 KC 안쪽이면 응축 ON */
+    for (var q = Math.max(nBB, nKC) - 1; q < len; q++) {
+      if (upperBB[q] === null || lowerBB[q] === null || upperKC[q] === null || lowerKC[q] === null) continue;
+      var on = lowerBB[q] > lowerKC[q] && upperBB[q] < upperKC[q];
+      var off = lowerBB[q] < lowerKC[q] && upperBB[q] > upperKC[q];
+      out.sqzOn[q] = on;
+      out.sqzOff[q] = off;
+      out.noSqz[q] = !on && !off;
+    }
+    /* 모멘텀 입력 m = close − avg( avg(HH, LL), SMA ) → 선형회귀(kcLen) 끝값 */
+    var m = new Array(len).fill(null);
+    for (var r = nKC - 1; r < len; r++) {
+      if (closes[r] === null || smaBB[r] === null) continue;
+      var hh = -Infinity, ll = Infinity, okHH = true;
+      for (var x2 = r - nKC + 1; x2 <= r; x2++) {
+        var xb = list[x2] || {};
+        var xh = num(xb.high), xl = num(xb.low);
+        if (xh === null || xl === null) { okHH = false; break; }
+        if (xh > hh) hh = xh;
+        if (xl < ll) ll = xl;
+      }
+      if (!okHH) continue;
+      m[r] = closes[r] - (((hh + ll) / 2) + smaBB[r]) / 2;
+    }
+    for (var idx = nKC - 1; idx < len; idx++) {
+      var val = linregEnd(m, idx, nKC);
+      if (val === null) continue;
+      out.val[idx] = val;
+      var prev = idx > 0 && out.val[idx - 1] !== null ? out.val[idx - 1] : val;
+      if (val >= 0) out.color[idx] = val > prev ? 'lime' : 'green';
+      else out.color[idx] = val < prev ? 'red' : 'maroon';
+    }
+    return out;
+  }
+
+  /**
+   * UT Bot Alerts (TradingView · QuantNomad 표준)
+   *   xATR = Wilder ATR(atrPeriod) 구간이동평균, nLoss = keyValue × xATR
+   *   xATRTrailingStop — 직전 스톱 위/아래에 따라 max·min·±nLoss 상태 머신
+   *   pos — 종가가 스톱을 상향 돌파하면 1(롱), 하향 돌파하면 −1(숏)
+   *   buy  = 종가 > 스톱 && crossover(종가, 스톱)   (빨간 ▲ UT)
+   *   sell = 종가 < 스톱 && crossover(스톱, 종가)   (파란 ▼ UT)
+   *   반환: { stop[], pos[], signals:[{ idx, time, price, side:'buy'|'sell' }] }
+   */
+  function utBot(bars, keyValue, atrPeriod) {
+    var list = Array.isArray(bars) ? bars : [];
+    var len = list.length;
+    var kv = (keyValue === undefined || keyValue === null) ? 1 : Number(keyValue);
+    var p = (atrPeriod === undefined || atrPeriod === null) ? 10 : Math.round(Number(atrPeriod));
+    var out = { stop: new Array(len).fill(null), pos: new Array(len).fill(null), signals: [] };
+    if (!(p > 0) || !(kv > 0) || len <= p) return out;
+    var closes = list.map(function (b) { return b ? num(b.close) : null; });
+    var tr = new Array(len).fill(null);
+    for (var i = 0; i < len; i++) {
+      var b = list[i] || {};
+      var h = num(b.high), l = num(b.low), c = num(b.close);
+      if (h === null || l === null || c === null) continue;
+      if (i === 0 || closes[i - 1] === null) { tr[i] = h - l; continue; }
+      var pc0 = closes[i - 1];
+      tr[i] = Math.max(h - l, Math.abs(h - pc0), Math.abs(l - pc0));
+    }
+    /* Wilder ATR (RMA) — 첫 값은 TR p개의 단순평균 */
+    var atr = new Array(len).fill(null);
+    for (var a = p - 1; a < len; a++) {
+      if (a === p - 1) {
+        var sum = 0, ok = true;
+        for (var j = 0; j < p; j++) { if (tr[j] === null) { ok = false; break; } sum += tr[j]; }
+        if (ok) atr[a] = sum / p;
+      } else if (atr[a - 1] !== null && tr[a] !== null) {
+        atr[a] = (atr[a - 1] * (p - 1) + tr[a]) / p;
+      }
+    }
+    var start = -1;
+    for (var s = 0; s < len; s++) { if (atr[s] !== null && closes[s] !== null) { start = s; break; } }
+    if (start < 0) return out;
+    var stop = closes[start] > 0 ? closes[start] - kv * atr[start] : closes[start] + kv * atr[start];
+    var pos = 0;
+    out.stop[start] = stop;
+    out.pos[start] = 0;
+    for (var t = start + 1; t < len; t++) {
+      var c = closes[t], nL = kv * atr[t];
+      if (c === null || nL === null) continue;
+      var pc = closes[t - 1];
+      var prevStop = stop;
+      var newStop;
+      if (c > prevStop && pc > prevStop) newStop = Math.max(prevStop, c - nL);
+      else if (c < prevStop && pc < prevStop) newStop = Math.min(prevStop, c + nL);
+      else if (c > prevStop) newStop = c - nL;
+      else newStop = c + nL;
+      if (pc < prevStop && c > prevStop) pos = 1;
+      else if (pc > prevStop && c < prevStop) pos = -1;
+      var buy = c > newStop && pc <= prevStop;
+      var sell = c < newStop && prevStop <= pc;
+      stop = newStop;
+      out.stop[t] = stop;
+      out.pos[t] = pos;
+      if (buy) out.signals.push({ idx: t, time: list[t].date || list[t].time || null, price: c, side: 'buy' });
+      else if (sell) out.signals.push({ idx: t, time: list[t].date || list[t].time || null, price: c, side: 'sell' });
+    }
+    return out;
+  }
+
+  return { sma: sma, bollinger: bollinger, ichimoku: ichimoku, volumeProfile: volumeProfile, fibonacciRetracement: fibonacciRetracement, fibonacciExtension: fibonacciExtension, waveGuide: waveGuide, waveSignals: waveSignals, cci: cci, obv: obv, rsi: rsi, supertrend: supertrend, parabolicSar: parabolicSar, adx: adx, macd: macd, cmf: cmf, williamsR: williamsR, squeezeMomentum: squeezeMomentum, vwap: vwap, utBot: utBot };
 });

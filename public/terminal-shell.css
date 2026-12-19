@@ -62,6 +62,7 @@
   --wave-buy:#FF3B30; --wave-sell:#007AFF; --wave-resist:#C93400; --wave-invalid:#8E8E93;
   /* 슈퍼트렌드 추세 색 (라이트) — 상승·BUY=빨강, 하락·SELL=파랑 */
   --st-up:#FF3B30; --st-down:#007AFF;
+  --ut-up:#FF3B30; --ut-down:#007AFF;
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Apple SD Gothic Neo","Pretendard",sans-serif;
   --mono:var(--font);
 }
@@ -122,6 +123,7 @@ html[data-theme="dark"]{
   --wave-buy:#FF453A; --wave-sell:#0A84FF; --wave-resist:#FF9F0A; --wave-invalid:#98989D;
   /* 슈퍼트렌드 추세 색 (다크) — 상승·BUY=빨강, 하락·SELL=파랑 */
   --st-up:#FF453A; --st-down:#0A84FF;
+  --ut-up:#FF453A; --ut-down:#0A84FF;
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -400,10 +402,10 @@ a{color:inherit}
 .metric em{font-style:normal;font-size:10.5px;color:var(--ink3)}
 
 /* ── 차트 ── */
-.chartctl{display:flex;align-items:center;gap:8px}
-.ranges{display:inline-flex;align-items:center;gap:2px;background:var(--seg-track);border:0;border-radius:10px;padding:3px;overflow:visible}
+.chartctl{display:flex;align-items:center;flex-wrap:wrap;gap:8px;row-gap:6px}
+.ranges{display:inline-flex;align-items:center;gap:2px;background:var(--seg-track);border:0;border-radius:10px;padding:3px;overflow:visible;flex:0 0 auto}
 .ranges button{
-  padding:5px 12px;background:transparent;border:0;border-radius:8px;
+  padding:5px 12px;background:transparent;border:0;border-radius:8px;white-space:nowrap;flex:0 0 auto;
   color:var(--ink2);font:500 11.5px/1.2 var(--font);letter-spacing:0;cursor:pointer;
   transition:background .15s,color .15s,box-shadow .15s;
 }
@@ -524,6 +526,55 @@ html[data-theme="dark"] .ichip[data-ind="macd"].on .idot{background:#64D2FF}
 html[data-theme="dark"] .ichip[data-ind="cmf"].on .idot{background:#5E5CE6}
 .ichip[data-ind="wr"].on .idot{background:#D70036}
 html[data-theme="dark"] .ichip[data-ind="wr"].on .idot{background:#FF375F}
+/* TOP3 지표 칩 — VWAP(티얼) · Squeeze Momentum(빨강/파랑 분할) · UT Bot Alerts(빨강/파랑 분할) */
+.ichip[data-ind="vwap"].on .idot{background:#00897B}
+html[data-theme="dark"] .ichip[data-ind="vwap"].on .idot{background:#2DD4BF}
+.ichip[data-ind="sqz"].on .idot{background:linear-gradient(135deg,#FF3B30 0 50%,#0050C8 50% 100%)}
+html[data-theme="dark"] .ichip[data-ind="sqz"].on .idot{background:linear-gradient(135deg,#FF453A 0 50%,#0A5BD6 50% 100%)}
+.ichip[data-ind="ut"].on .idot{background:linear-gradient(135deg,#FF3B30 0 50%,#007AFF 50% 100%)}
+html[data-theme="dark"] .ichip[data-ind="ut"].on .idot{background:linear-gradient(135deg,#FF453A 0 50%,#0A84FF 50% 100%)}
+/* UT Bot 전환 마커 색 (한국 증시 관례: 매수 빨강 · 매도 파랑) */
+.ut-buy{color:var(--ut-up);font-weight:800}
+.ut-sell{color:var(--ut-down);font-weight:800}
+.ut-status{font-weight:700}
+
+/* ── 분봉 ▾ 버튼 + 2행 컴팩트 주기 선택 메뉴 (Apple HIG) ── */
+.minutebtn{
+  display:inline-flex;align-items:center;gap:4px;height:29px;padding:0 11px;border-radius:10px;
+  border:1px solid var(--line2);background:var(--surface3);color:var(--ink2);
+  font:600 11.5px/1 var(--font);letter-spacing:0;cursor:pointer;white-space:nowrap;
+  transition:background .15s,color .15s,border-color .15s;
+}
+.minutebtn:hover{background:var(--hover);color:var(--ink)}
+.minutebtn.on{background:var(--sel-bg);border-color:var(--sel-bd);color:var(--accent-ink)}
+.minutebtn .mt-caret{font-size:9px;opacity:.8;transform:translateY(0.5px)}
+.minutebtn:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
+.minutemenu[hidden]{display:none!important}
+.minutemenu{
+  position:fixed;z-index:1500;box-sizing:border-box;max-width:calc(100vw - 16px);
+  padding:10px;border-radius:16px;border:1px solid var(--line2);
+  background:var(--panel);color:var(--ink);
+  box-shadow:0 10px 30px rgba(0,0,0,0.18),0 1px 2px rgba(0,0,0,0.08);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
+}
+.minutemenu-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;padding:0 4px 8px}
+.minutemenu-head b{font:700 12px/1.2 var(--font);letter-spacing:-.01em}
+.minutemenu-head span{font:500 10.5px/1.2 var(--font);color:var(--ink3);white-space:nowrap}
+.minutemenu-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.minutemenu-grid button{
+  height:34px;padding:0 4px;border:1px solid transparent;border-radius:10px;
+  background:var(--surface3);color:var(--ink2);font:600 12px/1 var(--font);letter-spacing:0;
+  font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap;
+  transition:background .15s,color .15s,border-color .15s;
+}
+.minutemenu-grid button:hover{background:var(--hover);color:var(--ink)}
+.minutemenu-grid button.on{background:var(--sel-bg);border-color:var(--sel-bd);color:var(--accent-ink);font-weight:700}
+.minutemenu-grid button:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
+@media (max-width:560px){
+  .minutebtn{height:28px;padding:0 10px;font-size:11px}
+  .minutemenu{padding:9px;border-radius:16px}
+  .minutemenu-grid button{height:32px;font-size:11.5px}
+}
 /* ══ 지표 설정 모달 / 바텀시트 (Apple HIG) ══ */
 .indmodal[hidden]{display:none!important}
 .indmodal{position:fixed;inset:0;z-index:1300;display:flex;align-items:center;justify-content:center;padding:20px}
