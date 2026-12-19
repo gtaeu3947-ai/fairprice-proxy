@@ -1024,15 +1024,6 @@
     var ichi = (ichiOn && IND) ? IND.ichimoku(all) : null;
     var boll = (bollOn && IND) ? IND.bollinger(closes, 20, 2) : null;
 
-    var padL = isFocus ? 10 : 8, padR = isFocus ? 112 : 100, padT = isFocus ? 20 : 16, padB = isFocus ? 28 : 24;
-    var plotW = W - padL - padR;
-    var totalH = H - padT - padB;
-    var volH = Math.max(isFocus ? 30 : 24, Math.floor(totalH * 0.14));
-    var gapH = isFocus ? 12 : 10;
-    var priceTop = padT, priceBot = padT + (totalH - volH - gapH);
-    var priceH = priceBot - priceTop;
-    var volTop = priceBot + gapH, volBot = H - padB;
-
     var lo = Infinity, hi = -Infinity;
     for (var i = 0; i < n; i++){
       lo = Math.min(lo, disp[i].low); hi = Math.max(hi, disp[i].high);
@@ -1064,9 +1055,25 @@
       if (f.value >= lo - span0 * 0.22 && f.value <= hi + span0 * 0.32){ inRange.push(f); lo = Math.min(lo, f.value); hi = Math.max(hi, f.value); }
       else offRange.push(f);
     });
+    var hiClass = hi; // 패딩 전 뷰포트 상단 — 범위 밖 적정가의 위/아래 분류 기준
     var pad = (hi - lo) * 0.05;
     lo -= pad; hi += pad;
     var range = hi - lo;
+
+    /* 뷰포트 위/아래로 벗어난 적정가 배지는 플롯 바깥 전용 여백에 그려 캔들·기준선·거래량을 가리지 않는다 */
+    var aboveN = 0, belowN = 0;
+    offRange.forEach(function(f){ if (f.value > hiClass) aboveN++; else belowN++; });
+    var badgeGap = isFocus ? 22 : 20;
+    var basePadT = isFocus ? 20 : 16, baseGap = isFocus ? 12 : 10;
+    var padL = isFocus ? 10 : 8, padR = isFocus ? 112 : 100, padB = isFocus ? 28 : 24;
+    var padT = basePadT + aboveN * badgeGap;
+    var plotW = W - padL - padR;
+    var totalH = H - padT - padB;
+    var volH = Math.max(isFocus ? 30 : 24, Math.floor(totalH * 0.14));
+    var gapH = baseGap + belowN * badgeGap;
+    var priceTop = padT, priceBot = padT + (totalH - volH - gapH);
+    var priceH = priceBot - priceTop;
+    var volTop = priceBot + gapH, volBot = H - padB;
     var yP = function(v){ return priceBot - ((v - lo) / range) * priceH; };
     var slot = plotW / n;
     var xC = function(idx){ return padL + slot * (idx + 0.5); };
@@ -1184,9 +1191,9 @@
     /* 범위 밖 적정가: 상단/하단 pill (우측 축과 가로로 겹치지 않는다) */
     var aboveI = 0, belowI = 0;
     offRange.forEach(function(f){
-      var above = f.value > hi;
+      var above = f.value > hiClass;
       var oi = above ? aboveI++ : belowI++;
-      var ty = above ? priceTop + 11 + oi * 21 : priceBot - 11 - oi * 21;
+      var ty = above ? (basePadT + badgeGap / 2 + oi * badgeGap) : (priceBot + badgeGap / 2 + oi * badgeGap);
       var curP = currentPrice();
       var pct = curP !== null ? ((curP / f.value - 1) * 100) : null;
       var txt = (above ? '▲ ' : '▼ ') + f.label + ' 적정가 ' + fmt(Math.round(f.value)) + (pct === null ? '' : ' (' + fmtSigned(pct, 0, '%') + ')') + (above ? ' · 위로 벗어남' : ' · 아래로 벗어남');

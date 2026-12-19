@@ -588,7 +588,7 @@ body.focus-open #chartCanvas{touch-action:none}
   .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
   .metric:nth-child(4){border-left:0}
   .metric:nth-child(n+4){border-top:1px solid var(--line)}
-  .chartwrap{height:308px}
+  .chartwrap{height:350px}
   .lb1{letter-spacing:.02em}
   .brandtxt small{display:none}
   .listscroll{max-height:280px}
@@ -604,7 +604,7 @@ body.focus-open #chartCanvas{touch-action:none}
   .labgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .labout{grid-template-columns:repeat(2,minmax(0,1fr))}
   .labsens{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .chartwrap{height:280px}
+  .chartwrap{height:340px}
   .focus-head{padding:10px 12px 8px}
   .focus-title .fname{font-size:16px}
   .focus-title .fprice{font-size:17px}
