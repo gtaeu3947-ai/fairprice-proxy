@@ -1223,14 +1223,8 @@
       var gv = lo + range * (g / (GRID + 1));
       var gy = Math.round(yP(gv)) + 0.5;
       ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(W - padR, gy); ctx.stroke();
-      var gTxt = fmt(Math.round(gv));
-      var gTw = ctx.measureText(gTxt).width;
+      var gTw = ctx.measureText(fmt(Math.round(gv))).width;
       if (gTw > leftAxisMaxW) leftAxisMaxW = gTw;
-      /* 좌측 Y축 숫자 뒤에 옅은 배경 pill — 파란 가격선·지표선이 숫자를 가리지 않게 */
-      roundRect(ctx, padL + 1, gy - axisFont - 1 - axisFont / 2 - 2, Math.ceil(gTw) + 4, axisFont + 4, 4);
-      ctx.fillStyle = P.axisBg; ctx.fill();
-      ctx.fillStyle = P.axis; ctx.textAlign = 'left';
-      ctx.fillText(gTxt, padL + 3, gy - axisFont - 1);
     }
     ctx.setLineDash([]);
 
@@ -1728,7 +1722,21 @@
       }
     }
 
-    /* ── 피보나치 파동 매수(빨간 ▲)·매도(파란 ▼) 참고 화살표 — fib 또는 fibExt 하나라도 ON일 때만 ── */
+    /* ── 좌측 Y축 가격 숫자 — 가격선·지표선·피보 라벨 위에 옅은 배경 pill과 함께 다시 그려 겹침을 줄인다 ── */
+    ctx.font = '400 ' + axisFont + 'px ' + P.font;
+    ctx.textBaseline = 'middle';
+    for (var ga = 1; ga <= GRID; ga++){
+      var gva = lo + range * (ga / (GRID + 1));
+      var gya = Math.round(yP(gva)) + 0.5;
+      var gTxt = fmt(Math.round(gva));
+      var gTw2 = ctx.measureText(gTxt).width;
+      roundRect(ctx, padL + 1, gya - axisFont - 1 - axisFont / 2 - 2, Math.ceil(gTw2) + 4, axisFont + 4, 4);
+      ctx.fillStyle = P.axisBg; ctx.fill();
+      ctx.fillStyle = P.axis; ctx.textAlign = 'left';
+      ctx.fillText(gTxt, padL + 3, gya - axisFont - 1);
+    }
+
+    /* ── 피보나치 파동 매수(빨간 ▲)·익절 매도(파란 ▼)·반등 저항·지지 이탈 참고 마커 — fib 또는 fibExt 하나라도 ON일 때만 ── */
     var waveOn = !!(ind.fib || ind.fibExt);
     var waveSigs = (waveOn && IND && IND.waveSignals) ? IND.waveSignals(all, baseIdx, viewStop - 1) : [];
     if (waveSigs.length){
