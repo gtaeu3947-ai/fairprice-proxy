@@ -1948,6 +1948,7 @@
     if (stRes && stRes.signals && stRes.signals.length){
       var smFontPx = isFocus ? 10 : 9;
       var smH = isFocus ? 16 : 14;
+      var smPlaced = [];
       for (var smi = 0; smi < stRes.signals.length; smi++){
         var smg = stRes.signals[smi];
         var smIdx = smg.idx - baseIdx;
@@ -1960,7 +1961,19 @@
         var smMinX = padL + (narrow ? 40 : 44);   // 좌측 Y축 가격 라벨 pill을 가리지 않게
         var smX = Math.max(smMinX, Math.min(W - padR - smW - 1, xC(smIdx) - smW / 2));
         var smY = smBuy ? (yP(smBar.low) + 6) : (yP(smBar.high) - 6 - smH);
+        /* 이미 놓은 마커와 겹치면 바깥쪽(매수 아래·매도 위)으로 밀어낸다 */
+        for (var smT = 0; smT < 4; smT++){
+          var smHit = false;
+          for (var smP = 0; smP < smPlaced.length; smP++){
+            var spl = smPlaced[smP];
+            if (smX < spl.x + spl.w + 2 && smX + smW + 2 > spl.x && smY < spl.y + spl.h + 2 && smY + smH + 2 > spl.y){ smHit = true; break; }
+          }
+          if (!smHit) break;
+          smY += smBuy ? (smH + 4) : -(smH + 4);
+          smY = Math.max(priceTop + 1, Math.min(priceBot - smH - 1, smY));
+        }
         smY = Math.max(priceTop + 1, Math.min(priceBot - smH - 1, smY));
+        smPlaced.push({ x: smX, y: smY, w: smW, h: smH });
         roundRect(ctx, smX, smY, smW, smH, smH / 2);
         ctx.fillStyle = smBuy ? P.stUpBg : P.stDownBg; ctx.fill();
         ctx.strokeStyle = smBuy ? P.stUp : P.stDown; ctx.lineWidth = 1; ctx.stroke();
