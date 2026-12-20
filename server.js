@@ -15,6 +15,8 @@
  *   PUT /api/watchlist                관심종목 수정 (Basic Auth, 소유자 전용)
  *   GET /api/intraday/signals         전 종목 장중 스캔 신호 (공개, 개인 보유주식 정보 없음)
  *   PUT /api/intraday/signals         장중 스캔 상태 업로드 (Basic Auth, Lightsail 크론 전용)
+ *   GET /optimal.html, /api/optimal-signals  종합 최적화 모델 (가치·수급·파동·Squeeze·추세, 공개 15분 캐시)
+ *   GET /api/chart/:code?tf=1m..60m   분봉 차트 — data/minute-archive 누적 분봉 + 네이버 최신 분봉 병합
  */
 
 const fs = require('fs');
@@ -27,6 +29,8 @@ const { fairValue, gapPct } = require('./public/fairvalue-core.js');
 const MC = require('./public/momentum-core.js');
 const US = require('./us-market.js');
 const BT = require('./backtest.js');
+const CompositeSignal = require('./composite-signal.js');
+const MinuteArchive = require('./minute-archive.js');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -84,6 +88,12 @@ app.get('/us-momentum.html', checkStatsAuth, (req, res) => {
 app.get('/terminal.html', (req, res) => {
   res.set('Cache-Control', 'no-store, must-revalidate');
   res.sendFile(path.join(__dirname, 'public', 'terminal.html'));
+});
+
+// 종합 최적화 모델 — S-RIM 가치 + 수급·파동·Squeeze·추세 전환을 하나의 점수로 보는 공개 화면.
+app.get('/optimal.html', (req, res) => {
+  res.set('Cache-Control', 'no-store, must-revalidate');
+  res.sendFile(path.join(__dirname, 'public', 'optimal.html'));
 });
 
 // 시작 화면(/)은 터미널을 바로 연다. 302 리다이렉트 대신 직접 sendFile해서
@@ -4078,7 +4088,26 @@ async function fetchNaverMinuteBars(code) {
   throw lastErr || new Error('분봉 데이터를 가져오지 못했습니다.');
 }
 
-/** 분봉 차트 — 1분봉 원본을 짧게 캐시하고 tf별로 resampleMinuteBars 로 집계한다(캐시 45초). */
+/* 분봉 누적 아카이브 — data/minute-archive/{code}.json(또는 Upstash)을 5분 메모리 캐시해 읽는다. */
+const minuteArchiveCache = new Map();
+const MINUTE_ARCHIVE_CACHE_MS = 5 * 60 * 1000;
+async function getMinuteArchiveForServer(code) {
+  const hit = minuteArchiveCache.get(code);
+  if (hit && Date.now() - hit.t < MINUTE_ARCHIVE_CACHE_MS) return hit.v;
+  let v = { code, updatedAt: null, bars: [], source: 'none' };
+  try {
+    const loaded = await MinuteArchive.readArchiveAny(code);
+    if (loaded && Array.isArray(loaded.bars)) v = loaded;
+  } catch { /* 아카이브 없음/장애 시 최신 분봉만 사용 */ }
+  minuteArchiveCache.set(code, { t: Date.now(), v });
+  if (minuteArchiveCache.size > 120) minuteArchiveCache.delete(minuteArchiveCache.keys().next().value);
+  return v;
+}
+
+/**
+ * 분봉 차트 — 1분봉 원본(누적 아카이브가 있으면 병합)을 짧게 캐시하고 tf별로 resampleMinuteBars 로 집계한다(캐시 45초).
+ * 응답에 archivedBars / archiveFrom 메타데이터를 함께 담는다(아카이브가 없으면 0 / null).
+ */
 async function getTerminalMinuteChart(code, tf) {
   const minutes = MINUTE_TF[tf];
   if (!minutes) throw new Error('지원하지 않는 분봉 주기: ' + tf);
@@ -4088,13 +4117,29 @@ async function getTerminalMinuteChart(code, tf) {
   const rawKey = 'min:' + code + ':raw';
   let raw = minuteCacheGet(rawKey);
   if (!raw) {
-    raw = await fetchNaverMinuteBars(code);
-    if (raw.length) minuteCacheSet(rawKey, raw);
+    let archiveBars = [];
+    try {
+      const arch = await getMinuteArchiveForServer(code);
+      archiveBars = arch && Array.isArray(arch.bars) ? arch.bars : [];
+    } catch { archiveBars = []; }
+    let latestBars = [];
+    let latestErr = null;
+    try { latestBars = await fetchNaverMinuteBars(code); } catch (e) { latestErr = e; }
+    if (!latestBars.length && !archiveBars.length) throw latestErr || new Error('분봉 데이터를 가져오지 못했습니다.');
+    const merged = MinuteArchive.mergeMinuteBars(archiveBars, latestBars);
+    raw = {
+      bars: merged,
+      archivedBars: archiveBars.length,
+      archiveFrom: archiveBars.length ? archiveBars[0].date : null,
+    };
+    if (raw.bars.length) minuteCacheSet(rawKey, raw);
   }
-  const bars = minutes === 1 ? raw.map(b => ({ ...b })) : resampleMinuteBars(raw, minutes);
+  const bars = minutes === 1 ? raw.bars.map(b => ({ ...b })) : resampleMinuteBars(raw.bars, minutes);
   const out = {
     code, timeframe: tf, minutes, isIntraday: true, source: 'naver-minute',
     bars,
+    archivedBars: raw.archivedBars || 0,
+    archiveFrom: raw.archiveFrom || null,
     lastDate: bars.length ? bars[bars.length - 1].date : null,
     fetchedAt: new Date().toISOString(),
   };
@@ -4197,12 +4242,203 @@ app.get('/api/terminal/flow/:code', async (req, res) => {
   }
 });
 
+/* ───────────────────────── 종합 최적화 모델 (/api/optimal-signals) ─────────────────────────
+ *
+ * GET /api/optimal-signals — 공개 스냅샷(intraday-state) + 관심종목(watchlist) + 저평가 후보 상위 종목
+ * (최대 30개)에 대해 일봉 180봉과 수급을 조회·계산해 종합 점수(0~100) 내림차순으로 돌려준다.
+ *  · 15분 메모리 캐시로 Render 메모리·응답시간을 보호하고, 종목 조회 병렬 동시성은 4로 제한한다.
+ *  · ?refresh=1 은 소유자(Basic/세션)이거나 마지막 빌드 후 3분 쿨다운이 지났을 때만 허용한다.
+ */
+const OPTIMAL_CACHE_MS = 15 * 60 * 1000;
+const OPTIMAL_REFRESH_COOLDOWN_MS = 3 * 60 * 1000;
+const OPTIMAL_MAX_STOCKS = 30;
+const OPTIMAL_BARS = 180;
+const OPTIMAL_CONCURRENCY = 4;
+let optimalCache = null;
+let optimalBuiltAt = 0;
+let optimalInFlight = null;
+
+function isOwnerRequest(req) {
+  const { user, pass } = statsCreds();
+  const hdr = req.headers.authorization || '';
+  const [scheme, encoded] = hdr.split(' ');
+  if (scheme === 'Basic' && encoded) {
+    const decoded = Buffer.from(encoded, 'base64').toString('utf8');
+    const sep = decoded.indexOf(':');
+    if (sep >= 0 && safeEqualStr(decoded.slice(0, sep), user) && safeEqualStr(decoded.slice(sep + 1), pass)) return true;
+  }
+  const cookie = parseCookies(req)[FP_SESSION_COOKIE];
+  if (cookie && verifySessionToken(cookie, Math.floor(Date.now() / 1000))) return true;
+  return false;
+}
+
+/** 동시 실행 수를 limit으로 제한하는 비동기 map. */
+async function mapLimit(items, limit, fn) {
+  const list = Array.isArray(items) ? items : [];
+  const out = new Array(list.length);
+  const maxWorkers = Math.max(1, Math.min(list.length || 1, Math.floor(Number(limit) || 1)));
+  let next = 0;
+  async function worker() {
+    while (true) {
+      const i = next++;
+      if (i >= list.length) return;
+      try { out[i] = await fn(list[i], i); }
+      catch (e) { out[i] = null; }
+    }
+  }
+  await Promise.all(Array.from({ length: maxWorkers }, worker));
+  return out;
+}
+
+function normalizeOptimalCode(raw) {
+  const s = String(raw == null ? '' : raw).trim();
+  return /^\d{1,6}$/.test(s) ? s.padStart(6, '0') : s;
+}
+
+/**
+ * 종합 스캔 대상 선택: 관심종목 → 저평가 신호(괴리율 큰 순) → 스냅샷 저평가 종목(괴리율 큰 순), 최대 max개.
+ * 공개 스냅샷에 없는 종목도 관심종목 코드면 포함하되, 적정가를 못 구하면 가치 항목만 실패 처리된다.
+ */
+function pickOptimalUniverse(watchSource, state, max) {
+  const cap = Math.max(1, Math.floor(Number(max) || OPTIMAL_MAX_STOCKS));
+  const out = [];
+  const seen = new Set();
+  const names = new Map();
+  const sig = (state && state.signals) || {};
+  for (const key of ['undervalued', 'newlyEntered', 'reachedFair']) {
+    for (const s of (Array.isArray(sig[key]) ? sig[key] : [])) {
+      if (!s || !s.code) continue;
+      const c = normalizeOptimalCode(s.code);
+      if (/^\d{6}$/.test(c) && s.name && !names.has(c)) names.set(c, String(s.name));
+    }
+  }
+  const add = (rawCode, rawName, origin) => {
+    const code = normalizeOptimalCode(rawCode);
+    if (!/^\d{6}$/.test(code) || seen.has(code) || out.length >= cap) return false;
+    seen.add(code);
+    out.push({ code, name: rawName ? String(rawName) : (names.get(code) || code), origin });
+    return true;
+  };
+  for (const cat of ((watchSource && watchSource.categories) || [])) {
+    for (const s of ((cat && cat.stocks) || [])) add(s && s.code, s && s.name, 'watchlist');
+  }
+  const undervalued = (Array.isArray(sig.undervalued) ? sig.undervalued : []).slice().sort((a, b) => {
+    const ga = Number(a && a.gapPct), gb = Number(b && b.gapPct);
+    const va = Number.isFinite(ga) ? ga : 999, vb = Number.isFinite(gb) ? gb : 999;
+    return (va - vb) || String((a && a.code) || '').localeCompare(String((b && b.code) || ''));
+  });
+  for (const s of undervalued) add(s && s.code, s && s.name, 'undervalued');
+  const snapEntries = Object.entries((state && state.snapshot) || {}).map(([code, v]) => {
+    const price = v && Number(v.price), fair = v && Number(v.fairPrice);
+    const g = (price > 0 && fair > 0) ? gapPct(price, fair) : null;
+    return { code, gap: g };
+  }).filter(x => x.gap != null && x.gap < 0)
+    .sort((a, b) => (a.gap - b.gap) || String(a.code).localeCompare(String(b.code)));
+  for (const e of snapEntries) add(e.code, names.get(normalizeOptimalCode(e.code)), 'snapshot');
+  return out;
+}
+
+async function buildOptimalSignals() {
+  const [watchSource, state] = await Promise.all([getWatchlistSource(), getIntradayState()]);
+  const universe = pickOptimalUniverse(watchSource, state);
+  const opts = (state && state.options) || {};
+  const regime = ['up', 'flat', 'down'].includes(opts.regime) ? opts.regime : 'up';
+  const kbasePct = Number.isFinite(Number(opts.kbasePct)) ? Number(opts.kbasePct) : 4.64;
+  const snapshot = (state && state.snapshot) || {};
+
+  const scanned = await mapLimit(universe, OPTIMAL_CONCURRENCY, async (item) => {
+    const snap = snapshot[item.code] && typeof snapshot[item.code] === 'object' ? snapshot[item.code] : null;
+    const [chartR, flowR] = await Promise.allSettled([
+      getTerminalChart(item.code, OPTIMAL_BARS),
+      fetchInvestorFlow(item.code, 5),
+    ]);
+    const chart = chartR.status === 'fulfilled' ? chartR.value : null;
+    const bars = chart && Array.isArray(chart.bars) ? chart.bars : [];
+    const flowRaw = flowR.status === 'fulfilled' ? flowR.value : null;
+    const flow = flowRaw && flowRaw.hasData
+      ? { flowStrength: flowRaw.flowStrength, volumeRatio: flowRaw.volumeRatio }
+      : null;
+    const lastClose = bars.length ? Number(bars[bars.length - 1].close) : null;
+    const snapPrice = snap ? Number(snap.price) : NaN;
+    const snapFair = snap ? Number(snap.fairPrice) : NaN;
+    const price = Number.isFinite(snapPrice) && snapPrice > 0 ? snapPrice : (Number.isFinite(lastClose) && lastClose > 0 ? lastClose : null);
+    const fairPrice = Number.isFinite(snapFair) && snapFair > 0 ? snapFair : null;
+    const res = CompositeSignal.evaluateSignal({
+      code: item.code,
+      name: snap && snap.name ? String(snap.name) : item.name,
+      price, fairPrice, flow, bars,
+    });
+    res.origin = item.origin;
+    if (chartR.status === 'rejected') {
+      res.note = '일봉 조회 실패: ' + (chartR.reason && chartR.reason.message ? chartR.reason.message : String(chartR.reason));
+    }
+    return res;
+  });
+
+  const results = scanned.filter(Boolean).sort((a, b) =>
+    (b.totalScore - a.totalScore) || (b.matchCount - a.matchCount) || String(a.code).localeCompare(String(b.code))
+  );
+  optimalBuiltAt = Date.now();
+  const payload = {
+    ok: true,
+    updatedAt: new Date().toISOString(),
+    sourceStateAt: (state && state.updatedAt) || null,
+    options: {
+      regime, kbasePct,
+      entryGapPct: Number.isFinite(Number(opts.entryGapPct)) ? Number(opts.entryGapPct) : 0,
+      reachBandPct: Number.isFinite(Number(opts.reachBandPct)) ? Number(opts.reachBandPct) : 0,
+    },
+    summary: {
+      universe: universe.length,
+      scanned: results.length,
+      matched5: results.filter(r => r.matchCount >= 5).length,
+      matched4: results.filter(r => r.matchCount >= 4).length,
+      matched3: results.filter(r => r.matchCount >= 3).length,
+    },
+    disclaimer: CompositeSignal.DISCLAIMER,
+    results,
+  };
+  optimalCache = { at: Date.now(), payload };
+  return payload;
+}
+
+app.get('/api/optimal-signals', async (req, res) => {
+  try {
+    const now = Date.now();
+    const refreshReq = String(req.query.refresh || '') === '1';
+    const owner = isOwnerRequest(req);
+    const cacheAge = optimalCache ? now - optimalCache.at : Infinity;
+    const cooldownRemainMs = Math.max(0, OPTIMAL_REFRESH_COOLDOWN_MS - (now - optimalBuiltAt));
+    const refreshAllowed = refreshReq && (owner || !optimalBuiltAt || cooldownRemainMs <= 0);
+    if (optimalCache && cacheAge < OPTIMAL_CACHE_MS && !refreshAllowed) {
+      res.set('Cache-Control', 'no-store, must-revalidate');
+      const body = { ...optimalCache.payload, cached: true, cacheAgeSec: Math.round(cacheAge / 1000) };
+      if (refreshReq && !owner && cooldownRemainMs > 0) {
+        body.refreshSkipped = 'cooldown';
+        body.cooldownRemainSec = Math.ceil(cooldownRemainMs / 1000);
+      }
+      return res.json(body);
+    }
+    if (optimalInFlight) {
+      const shared = await optimalInFlight;
+      res.set('Cache-Control', 'no-store, must-revalidate');
+      return res.json({ ...shared, cached: true, shared: true });
+    }
+    optimalInFlight = buildOptimalSignals().finally(() => { optimalInFlight = null; });
+    const payload = await optimalInFlight;
+    res.set('Cache-Control', 'no-store, must-revalidate');
+    res.json({ ...payload, cached: false });
+  } catch (e) {
+    res.status(502).json({ error: e.message });
+  }
+});
+
 /**
  * 배포 확인용 표식.
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-19g 분봉(1~60분) + Squeeze Momentum·VWAP·UT Bot Alerts';
+const BUILD = '2026-12-20a 종합 최적화 모델 · 지표 즐겨찾기 칩 · 분봉 누적 아카이브';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -4228,8 +4464,11 @@ app.get('/api/health', (_, res) => res.json({
     chartDaysMax: CHART_DAYS_MAX,   // /api/chart/:code?days= 최대 허용 봉 수 (1500)
     chartMinute: true,              // /api/chart/:code?tf=1m|3m|5m|10m|15m|30m|45m|60m 분봉 (공개, 45초 캐시)
     chartMinuteTimeframes: Object.keys(MINUTE_TF),
+    minuteArchive: true,            // data/minute-archive 누적 분봉 병합(archivedBars/archiveFrom 메타)
     marketStrip: true,              // /api/market-strip KOSPI·KOSDAQ 지수 (공개, 5분 캐시)
     terminalFlow: true,             // /api/terminal/flow/:code 종목별 수급 (공개, 5분 캐시)
+    optimalTab: true,               // /optimal.html '종합' 탭 (공개)
+    optimalSignals: true,           // /api/optimal-signals 종합 점수(15분 캐시, 동시성 4, refresh 쿨다운 3분)
   },
   universeSourceInUse: LAST_UNIVERSE_SOURCE,
   cache: cache.size,
@@ -4460,7 +4699,7 @@ function clearSessionCookie(req, res) {
 
 // 로그인 후 이동할 경로: '/'로 시작하는 상대 경로만 허용하고 '//'(프로토콜 상대 URL)는 막는다.
 function safeNext(next) {
-  const fallback = '/screener.html';
+  const fallback = '/terminal.html';
   if (typeof next !== 'string') return fallback;
   const n = next.trim();
   if (!n || n.length > 512) return fallback;
@@ -4585,13 +4824,25 @@ module.exports = {
   withRetry, fetchMarketCapPage, collectStocksFromJson, extractStocksFromText, extractStocksFromAnchors,
   normalizeWatchlistPayload, buildWatchlistView, publicSignalsPayload, statusForGap, getIntradayState, getWatchlistSource,
   getTerminalChart, fetchIndexBasic, getTerminalMinuteChart, fetchNaverMinuteBars, parseNaverMinuteBars, resampleMinuteBars, MINUTE_TF,
+  isOwnerRequest, mapLimit, pickOptimalUniverse, buildOptimalSignals, CompositeSignal, MinuteArchive,
+  OPTIMAL_MAX_STOCKS, OPTIMAL_CACHE_MS, OPTIMAL_REFRESH_COOLDOWN_MS, OPTIMAL_CONCURRENCY, OPTIMAL_BARS,
   // 테스트에서 캐시 상태를 리셋하기 위한 것. alsoLastGood=true면 '마지막 성공 목록'까지 지운다.
   __clearCaches(alsoLastGood) {
     cache.clear();
     histCache.clear();
     chartCache.clear();
     minuteCache.clear();
+    minuteArchiveCache.clear();
+    optimalCache = null;
+    optimalBuiltAt = 0;
+    optimalInFlight = null;
     if (alsoLastGood) LAST_GOOD_UNIVERSE.clear();
+  },
+  // 테스트에서 15분 캐시·3분 쿨다운 경과를 흉내 낼 때 사용
+  __ageOptimalCache(ms) {
+    const d = Math.max(0, Number(ms) || 0);
+    if (optimalCache) optimalCache.at -= d;
+    if (optimalBuiltAt) optimalBuiltAt -= d;
   },
   __resetWatchlistMemory() { watchlistMem = null; intradayStateMem = null; },
 };

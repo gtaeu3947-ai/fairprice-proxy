@@ -477,6 +477,12 @@ a{color:inherit}
 .ichip.on{background:var(--sel-bg);border-color:var(--sel-bd);color:var(--accent-ink)}
 .ichip .idot{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.45}
 .ichip.on .idot{opacity:1}
+/* 즐겨찾기(★)로 고정해 둔 OFF 지표 칩 — 흐린(muted) 아웃라인으로 남아 원탭으로 다시 ON */
+.ichip.fav-off{background:transparent;border-color:var(--line2);border-style:dashed;color:var(--ink3);opacity:.78}
+.ichip.fav-off:hover{opacity:1;color:var(--ink2);border-color:var(--line3);background:var(--hover)}
+.ichip.fav-off .idot{opacity:.3}
+.ichip .ifavmark{font-size:9px;line-height:1;color:#C93400;opacity:.9;margin-left:1px}
+html[data-theme="dark"] .ichip .ifavmark{color:#FFD60A}
 /* 피보나치 칩 — 켜지면 황금비 골드 도트 (라이트/다크) */
 .ichip[data-ind="fib"].on .idot{background:#B25000}
 html[data-theme="dark"] .ichip[data-ind="fib"].on .idot{background:#FFD60A}
@@ -615,6 +621,17 @@ html[data-theme="dark"] .indmodal-backdrop{background:rgba(0,0,0,0.62)}
 .indrow-txt{display:flex;flex-direction:column;gap:1px;flex:1 1 auto;min-width:0}
 .indrow-name{font:600 13px/1.3 var(--font);letter-spacing:-.01em;color:var(--ink)}
 .indrow-desc{font:500 11px/1.35 var(--font);color:var(--ink3);word-break:keep-all}
+/* 즐겨찾기 별(★/☆) 토글 — 체크박스 왼쪽에 배치 */
+.indrow .indfav{
+  flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+  width:30px;height:30px;padding:0;border:0;border-radius:50%;background:transparent;
+  color:var(--ink3);font:600 17px/1 var(--font);cursor:pointer;
+  transition:background .12s,color .12s;
+}
+.indrow .indfav:hover{background:var(--hover);color:var(--amber)}
+.indrow .indfav.on{color:#C93400}
+html[data-theme="dark"] .indrow .indfav.on{color:#FFD60A}
+.indrow .indfav:focus-visible{outline:2px solid var(--ring);outline-offset:1px}
 .indrow .indcheck{
   -webkit-appearance:none;appearance:none;flex:0 0 auto;position:relative;width:40px;height:24px;margin:0;
   border-radius:999px;border:1px solid var(--line2);background:var(--surface3);cursor:pointer;

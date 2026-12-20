@@ -420,7 +420,7 @@ function jsonRes(status, obj) {
   {
     const h = await httpJson('GET', '/api/health');
     check('health: build·features에 관심종목/장중신호 표시', h.status === 200 && h.json.ok === true
-      && /2026-12-19/.test(h.json.build) && h.json.features.tossWatchlist === true && h.json.features.intradaySignals === true,
+      && /2026-12-20/.test(h.json.build) && h.json.features.tossWatchlist === true && h.json.features.intradaySignals === true,
       { build: h.json && h.json.build, features: h.json && h.json.features });
   }
 

@@ -146,7 +146,7 @@ function independentToken(user, expOffsetSec, passOverride) {
     check('표준 form method=POST action=/login', /<form[^>]*method="POST"[^>]*action="\/login"/.test(r.text));
     check('username 입력: autocomplete="username" required', /<input[^>]*name="username"[^>]*autocomplete="username"[^>]*required/.test(r.text));
     check('password 입력: type="password" autocomplete="current-password" required', /<input[^>]*name="password"[^>]*type="password"[^>]*autocomplete="current-password"[^>]*required/.test(r.text));
-    check('hidden next 필드 존재(기본 /screener.html)', /<input type="hidden" name="next" value="\/screener\.html">/.test(r.text));
+    check('hidden next 필드 존재(기본 /terminal.html)', /<input type="hidden" name="next" value="\/terminal\.html">/.test(r.text));
     check('템플릿 자리표시자({{...}}) 미노출', !/\{\{/.test(r.text));
     check('기본 상태에서는 오류 배너 없음', !/class="err login-err"/.test(r.text) && !/올바르지 않습니다/.test(r.text));
 
@@ -157,7 +157,7 @@ function independentToken(user, expOffsetSec, passOverride) {
     check('?error=1 → 오류 안내 · next는 /stats 유지', /class="err login-err"/.test(bad.text) && /올바르지 않습니다/.test(bad.text) && /name="next" value="\/stats"/.test(bad.text));
 
     const evil = await http('GET', '/login?next=' + encodeURIComponent('//evil.com'), { headers: { Accept: HTML_ACCEPT } });
-    check('?next=//evil.com → hidden 값은 안전한 기본값(/screener.html)', /name="next" value="\/screener\.html"/.test(evil.text) && !/evil\.com/.test(evil.text));
+    check('?next=//evil.com → hidden 값은 안전한 기본값(/terminal.html)', /name="next" value="\/terminal\.html"/.test(evil.text) && !/evil\.com/.test(evil.text));
 
     const xss = await http('GET', '/login?next=' + encodeURIComponent('/screener.html"><script>alert(1)</script>'), { headers: { Accept: HTML_ACCEPT } });
     check('next에 HTML이 섞여도 이스케이프(반사 XSS 없음)', !/<script>alert\(1\)<\/script>/.test(xss.text) && /value="\/screener\.html&quot;&gt;&lt;script&gt;/.test(xss.text), xss.text.slice(0, 0));
@@ -211,9 +211,9 @@ function independentToken(user, expOffsetSec, passOverride) {
     const again = await http('GET', '/login?next=' + encodeURIComponent('/backtest.html'), { headers: Object.assign({ Accept: HTML_ACCEPT }, cookieHdr) });
     check('유효 세션으로 GET /login?next=/backtest.html → 302 /backtest.html', again.status === 302 && again.location === '/backtest.html', { s: again.status, loc: again.location });
     const againDefault = await http('GET', '/login', { headers: Object.assign({ Accept: HTML_ACCEPT }, cookieHdr) });
-    check('유효 세션으로 GET /login → 302 /screener.html', againDefault.status === 302 && againDefault.location === '/screener.html', againDefault.location);
+    check('유효 세션으로 GET /login → 302 /terminal.html', againDefault.status === 302 && againDefault.location === '/terminal.html', againDefault.location);
     const againEvil = await http('GET', '/login?next=' + encodeURIComponent('//evil.com'), { headers: Object.assign({ Accept: HTML_ACCEPT }, cookieHdr) });
-    check('유효 세션 + next=//evil.com → 302 /screener.html (오픈 리다이렉트 아님)', againEvil.status === 302 && againEvil.location === '/screener.html', againEvil.location);
+    check('유효 세션 + next=//evil.com → 302 /terminal.html (오픈 리다이렉트 아님)', againEvil.status === 302 && againEvil.location === '/terminal.html', againEvil.location);
 
     // 로그인 실패
     const badPw = await http('POST', '/login', { form: { username: USER, password: 'nope', next: '/stats' } });
@@ -231,15 +231,15 @@ function independentToken(user, expOffsetSec, passOverride) {
     const evilNexts = ['//evil.com', '//evil.com/screener.html', 'https://evil.com', 'http://evil.com', '\\\\evil.com', '/\\evil.com', 'javascript:alert(1)', 'evil.com', '', '   ', '/login', '/login?next=/stats', '/logout', '/screener.html\r\nSet-Cookie: x=1'];
     for (const nx of evilNexts) {
       const r = await http('POST', '/login', { form: { username: USER, password: PASS, next: nx } });
-      const ok = r.status === 302 && r.location === '/screener.html';
-      check('next=' + JSON.stringify(nx) + ' → 302 /screener.html (차단)', ok, { s: r.status, loc: r.location });
+      const ok = r.status === 302 && r.location === '/terminal.html';
+      check('next=' + JSON.stringify(nx) + ' → 302 /terminal.html (차단)', ok, { s: r.status, loc: r.location });
     }
     for (const good of ['/screener.html', '/stats', '/backtest.html?x=1', '/momentum.html']) {
       const r = await http('POST', '/login', { form: { username: USER, password: PASS, next: good } });
       check('안전한 상대 경로 next=' + good + ' → 그대로 이동', r.status === 302 && r.location === good, r.location);
     }
     const noNext = await http('POST', '/login', { form: { username: USER, password: PASS } });
-    check('next 없음 → 기본 /screener.html', noNext.status === 302 && noNext.location === '/screener.html', noNext.location);
+    check('next 없음 → 기본 /terminal.html', noNext.status === 302 && noNext.location === '/terminal.html', noNext.location);
   }
 
   /* ══════════════ 8. 변조·만료·타 사용자 쿠키 거부 ══════════════ */

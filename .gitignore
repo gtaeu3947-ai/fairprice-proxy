@@ -5,4 +5,5 @@ conditions.local.json
 data/intraday-state.json
 data/fairvalue-fundamentals.json
 data/toss-stocks.json
+data/minute-archive/
 data/*.tmp

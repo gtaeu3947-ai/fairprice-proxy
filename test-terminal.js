@@ -188,13 +188,13 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
     ['FLOW RADAR', 'FLOW RADAR'], ['DIAGNOSTICS / NOTES', 'DIAGNOSTICS / NOTES'],
   ].forEach(([label, needle]) => check('패널 헤더 ' + label, termSrc.includes(needle)));
 
-  // 전역 뷰 탭 (공통 셸이 8개 탭을 렌더링) — 소유자 탭 4번째는 '저평가'(screener.html)
-  ['터미널', '계산기', '관심종목', '시뮬레이터', '저평가', '모멘텀', '미국장', '백테스트'].forEach(nm => {
+  // 전역 뷰 탭 (공통 셸이 9개 탭을 렌더링) — 소유자 탭 4번째는 '저평가'(screener.html)
+  ['터미널', '종합', '계산기', '관심종목', '시뮬레이터', '저평가', '모멘텀', '미국장', '백테스트'].forEach(nm => {
     check('전역 뷰 탭에 ' + nm, shellJs.includes("label: '" + nm + "'") || shellJs.includes('>' + nm + '<') || shellJs.includes(nm + '<span'));
   });
   check('스크리너 탭 라벨 → 저평가(소유자) · 예전 라벨 제거', /key: 'screener',\s*href: 'screener\.html',\s*label: '저평가',\s*owner: true/.test(shellJs) && !/label: '스크리너'/.test(shellJs));
   check('소유자 전용 뷰 4개(저평가·모멘텀·미국장·백테스트)에 소유자 표시', (shellJs.match(/<span class="own">소유자<\/span>/g) || []).length === 1 && (shellJs.match(/owner: true/g) || []).length === 4);
-  check('전역 탭 링크 8개', (shellJs.match(/href: '[a-z-]+\.html'/g) || []).length === 8);
+  check('전역 탭 링크 9개 · 종합 탭은 터미널 바로 다음(공개)', (shellJs.match(/href: '[a-z-]+\.html'/g) || []).length === 9 && /\{ key: 'terminal',\s*href: 'terminal\.html',\s*label: '터미널' \},\s*\{ key: 'optimal',\s*href: 'optimal\.html',\s*label: '종합' \},\s*\{ key: 'calculator',/.test(shellJs));
 
   // 차트: 직접 렌더링, 외부 차트 라이브러리 없음
   check('차트 지표 칩 바 — `지표 설정 · N ▾` 버튼 + ON 칩 동적 노출 + localStorage fp_chart_indicators', termSrc.includes('id="chartIndicatorChips"') && termSrc.includes('id="focusIndicatorChips"') && ['sma', 'ichi', 'bb', 'vp', 'st', 'psar', 'cci', 'obv', 'rsi', 'adx', 'macd', 'cmf', 'wr', 'fib', 'fibExt'].every(k => (termSrc.match(new RegExp('data-ind="' + k + '"', 'g')) || []).length >= 2) && ['이동평균선', '일목균형표', '볼린저밴드', '매물대', '파동 · 매매신호', '피보나치 되돌림'].every(t => termSrc.includes('>' + t + '<')) && termSrc.includes("IND_KEY = 'fp_chart_indicators'") && termSrc.includes('localStorage.setItem(IND_KEY') && termSrc.includes('localStorage.getItem(IND_KEY') && termSrc.includes("class=\"indsetbtn\"") && termSrc.includes('data-ind-count') && termSrc.includes('indset-count'));
@@ -203,6 +203,11 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   check('지표 계산 모듈 indicators.js 로드 · FairPriceIndicators 사용', termSrc.includes('<script src="indicators.js"></script>') && termSrc.includes('window.FairPriceIndicators') && fs.existsSync(path.join(__dirname, 'public', 'indicators.js')));
   check('지표 계산/렌더 코드(일목 전환·기준·선행스팬·후행·구름, 볼린저 20 ±2σ, 매물대 12구간)', termSrc.includes('IND.ichimoku(all)') && termSrc.includes('IND.bollinger(closes, 20, 2)') && termSrc.includes('IND.volumeProfile(vpBars, lo, hi, VP_N)') && termSrc.includes('VP_N = 12') && termSrc.includes('ichi.tenkan') && termSrc.includes('ichi.kijun') && termSrc.includes('ichi.chikou') && termSrc.includes('ichi.cloudA') && termSrc.includes('cloudUpFill') && termSrc.includes('cloudDownFill'));
   check('지표 토글 클릭 → 상태 저장·칩 동기화·차트 재렌더', termSrc.includes("closest('#chartIndicatorChips button[data-ind]')") && termSrc.includes('saveIndicators(); syncIndicatorChips(); renderChartPanel();'));
+  /* ── 지표 즐겨찾기(★) 고정 칩 · 3.1 바텀시트 닫힘 방어 · 종합 프리셋 정적 검사 ── */
+  check('지표 즐겨찾기(★) — localStorage fp_chart_fav_indicators 기본 sma·st·sqz·fib · 모달 18행 ★/☆ 토글', termSrc.includes("FAV_KEY = 'fp_chart_fav_indicators'") && termSrc.includes("FAV_DEFAULT = ['sma', 'st', 'sqz', 'fib']") && termSrc.includes('window.localStorage.getItem(FAV_KEY)') && termSrc.includes('window.localStorage.setItem(FAV_KEY') && (termSrc.match(/class="indfav"/g) || []).length === 18 && ['sma', 'st', 'sqz', 'fib', 'ut'].every(k => termSrc.includes('data-fav-ind="' + k + '"')) && termSrc.includes("fb.textContent = fav ? '★' : '☆'") && termSrc.includes('function toggleFavIndicator(key)') && termSrc.includes("closest('.indfav[data-fav-ind]')"));
+  check('상단 칩 — ON ∪ 즐겨찾기 노출 · 즐겨찾기 OFF는 흐린 fav-off 아웃라인 · 비즐겨찾기 OFF는 숨김', termSrc.includes("var chipItems = IND_ITEMS.filter(function(it){ return !!(S.ind && S.ind[it.key]) || isFavIndicator(it.key); });") && termSrc.includes("b.className = 'ichip ' + (on ? 'on' : 'fav-off');") && termSrc.includes('if (fav && !on){') && termSrc.includes("b.title = it.name + (on ? ' 끄기' : ' 켜기');") && termCss.includes('.ichip.fav-off{') && termCss.includes('border-style:dashed') && termCss.includes('.ichip .ifavmark{') && termCss.includes('.indrow .indfav{') && termCss.includes('.indrow .indfav.on{color:#C93400}'));
+  check('3.1 바텀시트 닫힘 방어 — 적용·배경·✕ preventDefault+stopPropagation · 닫힌 뒤 250ms 고스트 탭 캡처 차단', termSrc.includes('IND_MODAL_GHOST_MS = 250') && termSrc.includes('indModalCloseGuardUntil:0') && termSrc.includes("if (indOpenBtn){ e.preventDefault(); e.stopPropagation(); openIndSettings(); return; }") && termSrc.includes("if (indCloseEl){ e.preventDefault(); e.stopPropagation(); closeIndSettings(); return; }") && termSrc.includes("if (t && t.id === 'indApplyBtn'){ e.preventDefault(); e.stopPropagation(); closeIndSettings(); return; }") && termSrc.includes('S.indModalCloseGuardUntil = Date.now() + IND_MODAL_GHOST_MS;') && termSrc.includes('Date.now() < (S.indModalCloseGuardUntil || 0)') && termSrc.includes('e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();') && termSrc.includes("gt.closest('#indSettingsModal')"));
+  check('preset=optimal 감지 — fib·sqz·st·ut·sma 지표 자동 ON', termSrc.includes("new URLSearchParams(location.search).get('preset')") && termSrc.includes("if (preset === 'optimal'){") && termSrc.includes("['fib', 'sqz', 'st', 'ut', 'sma'].forEach") && termSrc.includes('applyUrlPreset();') && termSrc.includes('S.favInd = readFavIndicators();'));
   check('지표 색상 라이트/다크 팔레트 분기(일목·볼린저·매물대·피보나치)', (termSrc.match(/tenkan:'#/g) || []).length === 2 && (termSrc.match(/cloudUpFill:'/g) || []).length === 2 && (termSrc.match(/cloudDownFill:'/g) || []).length === 2 && (termSrc.match(/bollLine:'#/g) || []).length === 2 && (termSrc.match(/vpBar:'/g) || []).length === 2 && (termSrc.match(/fibGold:'#/g) || []).length === 2 && (termSrc.match(/fibLine:'rgba/g) || []).length === 2 && (termSrc.match(/fibFill:'rgba/g) || []).length === 2 && (termSrc.match(/fibGoldFill:'rgba/g) || []).length === 2 && (termSrc.match(/fibLabelBg:'rgba/g) || []).length === 2);
   check('피보나치 렌더 — 뷰포트(baseIdx..viewStop-1) 기준 재계산 · 배경 채움·레벨선·0.618 골드 강조·추세 대각선·좌측 라벨', termSrc.includes('IND.fibonacciRetracement(all, baseIdx, viewStop - 1)') && termSrc.includes('fibOn = !!ind.fib') && termSrc.includes('fibLevels[fg].ratio') && termSrc.includes('P.fibGoldFill') && termSrc.includes('P.fibFill') && termSrc.includes('P.fibGold') && termSrc.includes('P.fibLine') && termSrc.includes('P.fibDiag') && termSrc.includes('fib.lowIdx - baseIdx') && termSrc.includes('fib.highIdx - baseIdx') && termSrc.includes("fnLv.label + ' (' + fmt(Math.round(fnLv.price)) + ')'") && termSrc.includes('P.fibLabelBg') && termSrc.includes("Math.abs(fLv.ratio - 0.618) < 1e-9") && termSrc.includes('data-fib-dir') && termSrc.includes("querySelectorAll('#chartLegend [data-fib-dir], #focusChartLegend [data-fib-dir]')"));
   check('피보나치 — 집중 차트 뷰·라인/캔들 모드 공용 drawChart + 범례 + 테마 전환 재렌더', termSrc.includes('function drawChart(target)') && termSrc.includes('if (ind.fib){') && termSrc.includes('피보나치 ') && termSrc.includes("addEventListener('fp-theme-change'") && termCss.includes('.ichip[data-ind="fib"].on .idot') && termCss.includes('html[data-theme="dark"] .ichip[data-ind="fib"].on .idot'));
@@ -888,8 +893,26 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
       check('소유자 전용 유지 — 인증 없이 ' + p + ' → 401', pr.status === 401, pr.status);
     }
     const h = await http('GET', '/api/health');
-    check('health features에 terminal·chartApi(최대 1500봉)·chartMinute·marketStrip·terminalFlow', h.status === 200 && h.json.features.terminal === true && h.json.features.chartApi === true && h.json.features.chartDaysMax === 1500 && h.json.features.chartMinute === true && Array.isArray(h.json.features.chartMinuteTimeframes) && h.json.features.chartMinuteTimeframes.length === 8 && h.json.features.marketStrip === true && h.json.features.terminalFlow === true && /2026-12-19/.test(h.json.build), h.json && h.json.features);
+    check('health features에 terminal·chartApi(최대 1500봉)·chartMinute·minuteArchive·marketStrip·terminalFlow·optimalSignals', h.status === 200 && h.json.features.terminal === true && h.json.features.chartApi === true && h.json.features.chartDaysMax === 1500 && h.json.features.chartMinute === true && Array.isArray(h.json.features.chartMinuteTimeframes) && h.json.features.chartMinuteTimeframes.length === 8 && h.json.features.minuteArchive === true && h.json.features.marketStrip === true && h.json.features.terminalFlow === true && h.json.features.optimalTab === true && h.json.features.optimalSignals === true && /2026-12-20/.test(h.json.build), h.json && h.json.features);
     check('shallow: 관심종목·장중 신호 공개 API는 그대로', (await http('GET', '/api/watchlist')).status === 200 && (await http('GET', '/api/intraday/signals')).status === 200);
+
+    /* 로그인 후 기본 이동 경로 = /terminal.html (safeNext fallback) + GET / 회귀 */
+    const srvSrc = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+    check('safeNext 기본 fallback = /terminal.html (구 /screener.html 제거)', srvSrc.includes("const fallback = '/terminal.html';") && !srvSrc.includes("const fallback = '/screener.html';"));
+    const loginPage = await http('GET', '/login');
+    check('GET /login hidden next 기본값 = /terminal.html', loginPage.status === 200 && /name="next" value="\/terminal\.html"/.test(loginPage.text), loginPage.status);
+    const loginPost = await realFetch(base + '/login', {
+      method: 'POST', redirect: 'manual',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'username=owner&password=testpass',
+    });
+    check('POST /login(next 없음) → 302 /terminal.html', loginPost.status === 302 && loginPost.headers.get('location') === '/terminal.html', { s: loginPost.status, loc: loginPost.headers.get('location') });
+    const explicitNext = await realFetch(base + '/login', {
+      method: 'POST', redirect: 'manual',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'username=owner&password=testpass&next=' + encodeURIComponent('/screener.html'),
+    });
+    check('POST /login(next=/screener.html) → 그대로 302 /screener.html', explicitNext.status === 302 && explicitNext.headers.get('location') === '/screener.html', explicitNext.headers.get('location'));
   }
 
   /* ══════════════ 3. GET /api/chart/:code ══════════════ */
@@ -1029,6 +1052,88 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
     const mEmpty = await http('GET', '/api/chart/005930?tf=30m');
     check('분봉 업스트림 빈 배열 → 502 오류', mEmpty.status === 502 && !!mEmpty.json.error, { status: mEmpty.status });
     mode.minute = 'ok';
+    server.__clearCaches();
+  }
+
+  /* ══════════════ 3c. 분봉 누적 아카이브 minute-archive.js + /api/chart 아카이브 병합 ══════════════ */
+
+  console.log('\n[3c] minute-archive.js — 병합/중복제거 단위 검사 · /api/chart?tf= 아카이브 메타데이터');
+  {
+    const MA = require('./minute-archive.js');
+    const mA = [
+      { date: '2026-12-18 09:01', open: 10, high: 12, low: 9, close: 11, volume: 100 },
+      { date: '2026-12-18 09:00', open: 10, high: 11, low: 9, close: 10, volume: 50 },
+    ];
+    const mB = [
+      { date: '2026-12-18 09:01', open: 10, high: 13, low: 9, close: 12, volume: 120 }, // 같은 시각 갱신 → 뒤 목록 우선
+      { date: '2026-12-18 09:02', open: 12, high: 14, low: 11, close: 13, volume: 70 },
+      { date: 'bad-date', open: 1, high: 1, low: 1, close: 1, volume: 1 },                // 잘못된 봉 무시
+      { date: '2026-12-18 09:03', open: null, high: 1, low: 1, close: 1, volume: 1 },     // 결측 OHLC 무시
+    ];
+    const merged = MA.mergeMinuteBars(mA, mB);
+    check('mergeMinuteBars — timestamp 오름차순 정렬 · 중복 제거(뒤 목록 우선) · 거래량 갱신', merged.length === 3 && merged.map(b => b.date).join(',') === '2026-12-18 09:00,2026-12-18 09:01,2026-12-18 09:02' && merged[1].close === 12 && merged[1].volume === 120 && merged[2].close === 13, merged);
+    check('mergeMinuteBars — 잘못된 봉·빈/null 입력 방어', MA.mergeMinuteBars(null, undefined).length === 0 && MA.mergeMinuteBars([], []).length === 0 && MA.mergeMinuteBars([{ date: 'x' }], null).length === 0);
+    const parsedNaver = MA.parseNaverMinuteJson([{ localDateTime: '20261218090100', currentPrice: 1208000, openPrice: 1210000, highPrice: 1214000, lowPrice: 1206000, accumulatedTradingVolume: 34350 }]);
+    check('parseNaverMinuteJson — Naver 분봉을 {date, OHLCV}로 정규화', parsedNaver.length === 1 && parsedNaver[0].date === '2026-12-18 09:01' && parsedNaver[0].close === 1208000 && parsedNaver[0].volume === 34350, parsedNaver);
+    const defCodes = MA.defaultCodes();
+    check('defaultCodes — watchlist 전 종목 + 시총 상위 핵심 종목, 최대 30개 이내', defCodes.length <= 30 && defCodes.includes('005930') && defCodes.includes('000660') && defCodes.includes('373220') && defCodes.includes('207940') && new Set(defCodes).size === defCodes.length, { n: defCodes.length, sample: defCodes.slice(0, 5) });
+    const args = MA.parseArgs(['--codes', '005930,000660', '--quiet', '--max', '12']);
+    check('parseArgs — --codes 005930,000660 · --quiet · --max', Array.isArray(args.codes) && args.codes.join(',') === '005930,000660' && args.quiet === true && args.max === 12, args);
+
+    // CLI 실행(runArchive)을 mock fetch로 2회 — 1회차 저장 → 2회차 겹치는 시각 갱신·병합
+    const unitDir = path.join(tmpDir, 'archive-unit');
+    const rowsOf = (list) => list.map(x => ({ localDateTime: x[0], currentPrice: x[1], openPrice: x[1] - 1, highPrice: x[1] + 1, lowPrice: x[1] - 2, accumulatedTradingVolume: x[2] }));
+    const run1Rows = rowsOf([['20261218090000', 100, 10], ['20261218090100', 101, 20]]);
+    const run2Rows = rowsOf([['20261218090100', 102, 25], ['20261218090200', 103, 30]]);
+    let mockRows = run1Rows;
+    const mockFetch = async () => textRes(200, JSON.stringify(mockRows));
+    const r1 = await MA.runArchive({ codes: ['005930'], dir: unitDir, fetchImpl: mockFetch, remote: false, now: new Date('2026-12-18T07:00:00Z'), log: () => {} });
+    const a1 = MA.readArchive('005930', unitDir);
+    check('runArchive 1회차 — data/minute-archive/{code}.json 생성 · 2봉 누적', r1.failed === 0 && r1.results[0].archived === 2 && a1.bars.length === 2 && a1.bars[0].date === '2026-12-18 09:00' && a1.bars[1].date === '2026-12-18 09:01', r1);
+    mockRows = run2Rows;
+    const r2 = await MA.runArchive({ codes: ['005930'], dir: unitDir, fetchImpl: mockFetch, remote: false, now: new Date('2026-12-18T07:05:00Z'), log: () => {} });
+    const a2 = MA.readArchive('005930', unitDir);
+    check('runArchive 2회차 — 겹치는 09:01 봉 갱신·새 09:02 봉 추가 → 3봉 누적', r2.failed === 0 && r2.results[0].added === 1 && r2.results[0].archived === 3 && a2.bars.length === 3 && a2.bars[1].close === 102 && a2.bars[1].volume === 25 && a2.bars[2].date === '2026-12-18 09:02', a2);
+    const savedRaw = JSON.parse(fs.readFileSync(MA.archiveFile('005930', unitDir), 'utf8'));
+    check('아카이브 파일 형식 — code·updatedAt·count·archiveFrom·archiveTo·bars', savedRaw.code === '005930' && savedRaw.count === 3 && savedRaw.archiveFrom === '2026-12-18 09:00' && savedRaw.archiveTo === '2026-12-18 09:02' && Array.isArray(savedRaw.bars) && savedRaw.bars.length === 3, savedRaw);
+
+    // 서버 /api/chart/:code?tf= 아카이브 병합 — 누적 파일 + 네이버 최신 분봉
+    const archBars = [
+      { date: '2026-12-16 09:00', open: 200, high: 202, low: 199, close: 201, volume: 10 },
+      { date: '2026-12-16 09:01', open: 201, high: 203, low: 200, close: 202, volume: 20 },
+      { date: '2026-12-18 09:00', open: 1, high: 1, low: 1, close: 1, volume: 1 }, // 최신 응답과 겹치는 낡은 값 → 최신 응답이 이겨야 함
+    ];
+    MA.writeArchive('005930', archBars);
+    server.__clearCaches();
+    calls.minute = 0;
+    const arch1m = await http('GET', '/api/chart/005930?tf=1m');
+    const dates1m = arch1m.json && Array.isArray(arch1m.json.bars) ? arch1m.json.bars.map(b => b.date) : [];
+    check('GET /api/chart/005930?tf=1m — 아카이브 3봉 + 최신 180봉 병합(182봉) · archivedBars 3 · archiveFrom', arch1m.status === 200 && arch1m.json.archivedBars === 3 && arch1m.json.archiveFrom === '2026-12-16 09:00' && arch1m.json.bars.length === 182 && dates1m[0] === '2026-12-16 09:00' && dates1m[1] === '2026-12-16 09:01' && dates1m[2] === '2026-12-17 09:00' && calls.minute === 1, { status: arch1m.status, archivedBars: arch1m.json && arch1m.json.archivedBars, n: dates1m.length, calls: calls.minute });
+    const overlapBar = arch1m.json && arch1m.json.bars ? arch1m.json.bars.find(b => b.date === '2026-12-18 09:00') : null;
+    check('겹치는 timestamp 중복 제거 — 최신 네이버 봉이 아카이브 낡은 봉을 덮어씀', overlapBar && overlapBar.close === MINUTE_ROWS[60].currentPrice && dates1m.filter(d => d === '2026-12-18 09:00').length === 1, overlapBar);
+    const arch30m = await http('GET', '/api/chart/005930?tf=30m');
+    check('tf=30m — 병합 원본을 리샘플링(아카이브 09:00 버킷 + 최신 6버킷 = 7봉) · 원본 캐시 공유로 재호출 없음', arch30m.status === 200 && arch30m.json.archivedBars === 3 && arch30m.json.bars.length === 7 && arch30m.json.bars[0].date === '2026-12-16 09:00' && arch30m.json.bars[0].volume === 30 && calls.minute === 1, { n: arch30m.json && arch30m.json.bars && arch30m.json.bars.length, calls: calls.minute });
+    const archCached = await http('GET', '/api/chart/005930?tf=1m');
+    check('아카이브 병합 결과도 45초 캐시(cached:true · 재호출 없음)', archCached.status === 200 && archCached.json.cached === true && calls.minute === 1, calls.minute);
+
+    // 최신 분봉 실패·빈 응답이어도 아카이브가 있으면 그걸로 응답
+    MA.writeArchive('000660', [
+      { date: '2026-12-16 09:00', open: 100, high: 101, low: 99, close: 100.5, volume: 5 },
+      { date: '2026-12-16 09:01', open: 100.5, high: 102, low: 100, close: 101.5, volume: 6 },
+    ]);
+    server.__clearCaches();
+    calls.minute = 0;
+    mode.minute = 'empty';
+    const archOnly = await http('GET', '/api/chart/000660?tf=1m');
+    check('최신 분봉 빈 응답이어도 누적 아카이브만으로 200 반환(archivedBars 2)', archOnly.status === 200 && archOnly.json.archivedBars === 2 && archOnly.json.archiveFrom === '2026-12-16 09:00' && archOnly.json.bars.length === 2 && archOnly.json.bars[1].close === 101.5, { status: archOnly.status, archivedBars: archOnly.json && archOnly.json.archivedBars, n: archOnly.json && archOnly.json.bars && archOnly.json.bars.length });
+    mode.minute = 'ok';
+
+    // 아카이브가 없는 종목은 기존 그대로(archivedBars 0 · archiveFrom null)
+    try { fs.rmSync(MA.archiveDir(), { recursive: true, force: true }); } catch {}
+    server.__clearCaches();
+    calls.minute = 0;
+    const noArch = await http('GET', '/api/chart/005930?tf=30m');
+    check('아카이브 없으면 기존대로 네이버 최신 분봉만 · archivedBars 0 · archiveFrom null', noArch.status === 200 && noArch.json.archivedBars === 0 && noArch.json.archiveFrom === null && noArch.json.bars.length === 6 && calls.minute === 1, { archivedBars: noArch.json && noArch.json.archivedBars, archiveFrom: noArch.json && noArch.json.archiveFrom });
     server.__clearCaches();
   }
 
