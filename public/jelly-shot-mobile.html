@@ -15,13 +15,29 @@ function fit() {
     if (h > 200) f.style.height = (h + 2) + 'px';
   } catch (e) {}
 }
-f.addEventListener('load', function () {
+function selectPeriod() {
+  if (!p) return;
   try {
     var d = f.contentDocument;
-    if (dark) { var t = d.querySelector('[data-theme-toggle]'); if (t) t.click(); }
-    if (p) { var b = d.querySelector('.jl-period[data-period="' + p + '"]'); if (b) b.click(); }
+    var cur = d.querySelector('.jl-period[aria-selected="true"]');
+    if (cur && cur.getAttribute('data-period') === p) return;
+    var b = d.querySelector('.jl-period[data-period="' + p + '"]');
+    if (b && !b.disabled) b.click();
   } catch (e) {}
-  setTimeout(fit, 2500); setInterval(fit, 2500);
+}
+function selectTheme() {
+  if (!dark) return;
+  try {
+    var d = f.contentDocument;
+    if (d.documentElement.getAttribute('data-theme') === 'dark') return;
+    var t = d.querySelector('[data-theme-toggle]');
+    if (t) t.click();
+  } catch (e) {}
+}
+f.addEventListener('load', function () {
+  setTimeout(function () { selectTheme(); selectPeriod(); fit(); }, 800);
+  setTimeout(function () { selectTheme(); selectPeriod(); fit(); }, 2500);
+  setInterval(function () { selectTheme(); selectPeriod(); fit(); }, 2000);
 });
 </script>
 </body></html>
