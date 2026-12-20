@@ -4438,7 +4438,7 @@ app.get('/api/optimal-signals', async (req, res) => {
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-20a 종합 최적화 모델 · 지표 즐겨찾기 칩 · 분봉 누적 아카이브';
+const BUILD = '2026-12-20b 종합 최적화 모델 · 지표 즐겨찾기 칩 · 분봉 누적 아카이브';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,

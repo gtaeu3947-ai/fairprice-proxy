@@ -53,6 +53,24 @@ function cleanEnv(raw) {
   return v;
 }
 
+/** 아주 작은 .env 로더 — cron 환경에서도 UPSTASH_URL/TOKEN·MINUTE_ARCHIVE_DIR을 읽게 한다(이미 있는 환경변수는 덮지 않음). */
+function loadDotEnv(file) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch { return; }
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq <= 0) continue;
+    const key = line.slice(0, eq).trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+    if (process.env[key] !== undefined && process.env[key] !== '') continue;
+    let val = line.slice(eq + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) val = val.slice(1, -1);
+    process.env[key] = val;
+  }
+}
+
 /* ───────────────────────── 경로 ───────────────────────── */
 
 function archiveDir(dirOverride) {
@@ -357,6 +375,7 @@ function parseArgs(argv) {
 }
 
 async function main(argv = process.argv.slice(2), overrides = {}) {
+  if (!overrides.skipDotEnv) loadDotEnv(path.join(__dirname, '.env'));
   const args = parseArgs(argv);
   if (args.help) { (overrides.log || console.log)(USAGE); return 0; }
   const quiet = overrides.quiet != null ? !!overrides.quiet : args.quiet;
@@ -380,6 +399,6 @@ module.exports = {
   ARCHIVE_MAX_DEFAULT, DEFAULT_DAYS, CORE_TOP,
   normCode, normMinuteBar, mergeMinuteBars, parseNaverMinuteJson,
   archiveDir, archiveFile, readArchive, writeArchive,
-  redisConf, writeRemoteArchive, readArchiveAny,
+  redisConf, writeRemoteArchive, readArchiveAny, loadDotEnv,
   fetchNaverMinuteRange, defaultCodes, runArchive, parseArgs, main,
 };
