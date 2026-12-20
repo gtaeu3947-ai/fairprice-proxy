@@ -349,11 +349,28 @@
   /* ───────────────────────── 백테스트 ───────────────────────── */
 
   /**
+   * 거래 달력 자르기 — 최근에서 periodOffset 거래일을 건너뛴 뒤 그 앞의 backtestDays 거래일을 검증 구간으로 고른다.
+   *  · periodOffset 0   → 최신 구간(기존 allDates.slice(-backtestDays)와 완전히 동일)
+   *  · offset 250, days 250 → 최근 1년 직전의 1년(직전 1년 구간)
+   *  · 지표(SMA60/120·ATR·SuperTrend 등)는 구간 이전 봉까지 포함한 전체 일봉으로 계산되므로
+   *    warmupBars(= start, 구간 시작 전에 확보된 거래일 수)가 워밍업 여유다.
+   */
+  function sliceCalendar(allDates, backtestDays, periodOffset) {
+    const len = Array.isArray(allDates) ? allDates.length : 0;
+    const days = Math.max(1, Math.round(num(backtestDays) || RULES.backtestDays));
+    const offset = Math.max(0, Math.round(num(periodOffset) || 0));
+    const end = Math.max(0, len - offset);
+    const start = Math.max(0, end - days);
+    return { calendar: allDates.slice(start, end), start, end, offset, days, warmupBars: start };
+  }
+
+  /**
    * backtestJellyPortfolio(seriesByCode, opts)
    *
    * seriesByCode: { '005930': { code, name, bars:[{date,open,high,low,close,volume}] }, ..., '069500': {...} }
    *               (배열을 바로 넣어도 된다)
-   * opts: { capital=1,000,000, backtestDays=250, benchmarkCode='069500' }
+   * opts: { capital=1,000,000, backtestDays=250, periodOffset=0, benchmarkCode='069500' }
+   *   periodOffset: 최신 봉에서 건너뛸 거래일 수(0=최근 구간, 250=직전 1년 구간)
    *
    * 미래 참조 없음:
    *   · 진입·SuperTrend 청산 신호는 i일 종가 확정 후 판단 → i+1일 시가 체결
@@ -389,12 +406,13 @@
       benchmarkSource.bars.forEach((b, i) => benchIdxByDate.set(b.date, i));
     }
 
-    // 거래 달력: 전체 종목(벤치마크 포함) 날짜 합집합의 마지막 backtestDays일
+    // 거래 달력: 전체 종목(벤치마크 포함) 날짜 합집합에서 periodOffset 건너뛴 뒤의 backtestDays일
     const dateSet = new Set();
     for (const st of stocks) for (const b of st.bars) dateSet.add(b.date);
     if (benchmarkSource) for (const b of benchmarkSource.bars) dateSet.add(b.date);
     const allDates = [...dateSet].sort();
-    const calendar = allDates.slice(-Math.min(backtestDays, allDates.length));
+    const cal = sliceCalendar(allDates, backtestDays, opts.periodOffset);
+    const calendar = cal.calendar;
     if (calendar.length < 2) return { ok: false, error: '공통 거래일이 부족합니다.' };
 
     // 벤치마크 단순 보유 곡선 (같은 기간, 첫날 종가 매수 → 마지막날 종가 평가 · 수수료 미반영)
@@ -806,6 +824,8 @@
       startDate: calendar[0],
       endDate,
       tradingDays: calendar.length,
+      periodOffset: cal.offset,
+      warmupBars: cal.warmupBars,
       finalEquity: r2(finalEquity),
       totalReturn: r2(totalReturn),
       totalReturnPct: r2(totalReturnPct),
@@ -1295,7 +1315,8 @@
     for (const st of stocks) for (const b of st.bars) dateSet.add(b.date);
     if (benchmarkSource) for (const b of benchmarkSource.bars) dateSet.add(b.date);
     const allDates = [...dateSet].sort();
-    const calendar = allDates.slice(-Math.min(backtestDays, allDates.length));
+    const cal = sliceCalendar(allDates, backtestDays, opts.periodOffset);
+    const calendar = cal.calendar;
     if (calendar.length < 2) return { ok: false, error: '공통 거래일이 부족합니다.' };
 
     const bench = buildSimpleBenchmark(calendar, benchmarkSource, benchIdxByDate, stocks, initialCapital);
@@ -1554,6 +1575,8 @@
       startDate: calendar[0],
       endDate,
       tradingDays: calendar.length,
+      periodOffset: cal.offset,
+      warmupBars: cal.warmupBars,
       finalEquity: r2(finalEquity),
       totalReturn: r2(totalReturn),
       totalReturnPct: r2(totalReturnPct),
@@ -1791,11 +1814,12 @@
     const etfIdxByDate = new Map();
     etf.bars.forEach((b, i) => etfIdxByDate.set(b.date, i));
 
-    // 거래 달력: v1과 같은 방식(제공된 종목 날짜 합집합의 마지막 N일)
+    // 거래 달력: v1과 같은 방식(제공된 종목 날짜 합집합에서 periodOffset 건너뛴 뒤의 N일)
     const dateSet = new Set();
     for (const s of map.values()) for (const b of s.bars) dateSet.add(b.date);
     const allDates = [...dateSet].sort();
-    const calendar = allDates.slice(-Math.min(backtestDays, allDates.length));
+    const cal = sliceCalendar(allDates, backtestDays, opts.periodOffset);
+    const calendar = cal.calendar;
     if (calendar.length < 2) return { ok: false, error: '공통 거래일이 부족합니다.' };
 
     // 벤치마크: KODEX 200 단순 보유(첫날 종가 매수 → 마지막날 종가 평가, 수수료 미반영)
@@ -2001,6 +2025,8 @@
       startDate: calendar[0],
       endDate,
       tradingDays: calendar.length,
+      periodOffset: cal.offset,
+      warmupBars: cal.warmupBars,
       finalEquity: r2(finalEquity),
       totalReturn: r2(totalReturn),
       totalReturnPct: r2(totalReturnPct),
@@ -2149,7 +2175,7 @@
     atrWilder, computeIndicators,
     evalTrend, evalTiming, evaluateEntry,
     stopPctFor, buildPricePlan, compareCandidates,
-    normalizeSeries,
+    normalizeSeries, sliceCalendar,
     backtestJellyPortfolio, buildNextDayPlan,
     priorHigh, trendStopPct, evaluateTrendSwingEntry, compareTrendCandidates, buildSimpleBenchmark,
     backtestTrendSwing, buildNextDayTrendSwingPlan,

@@ -58,6 +58,32 @@
   .jl-hero-cmp b{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
   .jl-hero-cmp .up{color:var(--up-fg)} .jl-hero-cmp .down{color:var(--down-fg)}
 
+  /* ── 기간 토글 ── */
+  .jl-period-card{padding:12px 14px}
+  .jl-period-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;min-width:0}
+  .jl-period-head h2{margin:0;font:700 14px/1.3 var(--font);color:var(--ink-strong);overflow-wrap:anywhere}
+  .jl-period-head h2 small{font:500 11px/1.3 var(--font);color:var(--ink3);margin-left:4px;letter-spacing:0}
+  .jl-period-badge{
+    display:inline-flex;align-items:center;min-height:24px;padding:2px 10px;border-radius:999px;
+    background:var(--fair-bg);border:1px solid var(--fair-bd);color:var(--fair-fg);
+    font:700 11.5px/1.4 var(--font);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;min-width:0;max-width:100%;
+  }
+  .jl-period-badge.loading{background:var(--warn-bg);border-color:var(--warn-bd);color:var(--warn-fg)}
+  .jl-periods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;min-width:0}
+  .jl-period{
+    display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;min-height:52px;padding:8px 11px;
+    border-radius:12px;border:1px solid var(--panel-border);background:var(--surface3);color:var(--ink2);
+    cursor:pointer;text-align:left;font-family:var(--font);
+  }
+  .jl-period b{font:700 13px/1.25 var(--font);color:var(--ink);letter-spacing:-.01em}
+  .jl-period small{font:500 10.5px/1.35 var(--font);color:var(--ink3);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .jl-period[aria-selected="true"]{background:var(--accent-ink);border-color:var(--accent-ink)}
+  .jl-period[aria-selected="true"] b{color:#FFFFFF}
+  .jl-period[aria-selected="true"] small{color:rgba(255,255,255,.85)}
+  .jl-period:disabled{opacity:.55;cursor:wait}
+  .jl-period-note{margin-top:8px;font:500 11px/1.5 var(--font);color:var(--ink3);overflow-wrap:anywhere}
+  .jl-wrap.jl-loading .jl-card:not(.jl-period-card), .jl-wrap.jl-loading .jl-hero{opacity:.5;transition:opacity .15s}
+
   /* ── 4전략 비교 테이블 ── */
   .jl-compare-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;min-width:0;border-radius:12px;border:1px solid var(--line)}
   .jl-compare-table{width:100%;min-width:820px;border-collapse:collapse;font:600 12px/1.4 var(--font);font-variant-numeric:tabular-nums}
@@ -241,6 +267,10 @@
     .jl-hero{grid-template-columns:minmax(0,1fr)}
     .jl-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
   }
+  @media (max-width:560px){
+    .jl-periods{grid-template-columns:minmax(0,1fr)}
+    .jl-period{min-height:44px;flex-direction:row;align-items:baseline;gap:4px 8px;flex-wrap:wrap}
+  }
   @media (max-width:760px){
     /* 4전략 비교표 — 390px 등 좁은 화면에서는 전략별 카드로 펼쳐 가로 넘침 0 */
     .jl-compare-wrap{border:0;border-radius:0;overflow:visible}
@@ -295,17 +325,32 @@
 <div class="page jl-wrap">
   <header class="pagehead">
     <span class="eyebrow">JELLY · PAPER 1,000,000 KRW · 3 STRATEGIES · REAL DAILY BARS</span>
-    <h1>젤리 100만 원 전략 v2 <small>가상 모의투자 · 최근 1년 실데이터 · 4곡선 비교</small></h1>
+    <h1>젤리 100만 원 전략 v2 <small>가상 모의투자 · 최근 1년·직전 1년·전체 2년 실데이터 검증 · 4곡선 비교</small></h1>
     <p class="sub">
-      같은 <b>가상 100만 원</b>·같은 250거래일을 세 전략으로 나란히 굴려 공개 일봉 실데이터로 비교합니다 —
+      같은 <b>가상 100만 원</b>·같은 규칙을 세 전략으로 나란히 굴려 공개 일봉 실데이터로 비교합니다 —
       <b>v1 스윙</b>(60% 엔진 A · 20만 원 이하 3종목 · RSI≤42·Squeeze·UT Bot 진입 · -4%/+6%/+14%/12일 · 월 -6% 쿨다운),
       <b>v2 ① 저회전 추세추종</b>(투입 90% · 최대 3종목 · 추세 돌파 진입 · -8%/2.5×ATR 손절 · SMA60 2일 이탈 청산 · 고정 익절·시간 손절 없음),
       <b>v2 ② 지수+현금 스위칭</b>(KODEX 200 · 종가 &gt; SMA60 ON 90% 매수 · SMA60 2일 이탈 OFF 현금 · ETF 거래세 0%).
+      기간 토글로 <b>최근 1년</b>·<b>직전 1년</b>·<b>전체 2년</b>을 같은 규칙 그대로 검증하며(손실이 나도 파라미터를 바꾸지 않음),
       모든 전략은 <b>i일 종가 신호 → i+1일 시가 체결</b>이며 실제 주문 API는 호출하지 않습니다.
     </p>
     <div class="jl-disclaimer" role="note">⚠ 실제 주문이 아닌 가상 100만 원 전략 시뮬레이션·참고용 백테스트이며 미래 수익을 보장하지 않습니다.</div>
     <div id="errbox"></div>
   </header>
+
+  <!-- 0-1. 검증 기간 토글 -->
+  <section class="jl-card jl-period-card" id="periodCard" aria-label="백테스트 검증 기간 선택">
+    <div class="jl-period-head">
+      <h2>검증 기간 <small>같은 규칙·같은 1,000,000원 — 기간만 바꿔 실데이터로 다시 계산</small></h2>
+      <span class="jl-period-badge" id="periodBadge" aria-live="polite">기간 불러오는 중…</span>
+    </div>
+    <div class="jl-periods" id="periodToggle" role="tablist" aria-label="백테스트 검증 기간 선택">
+      <button type="button" class="jl-period" role="tab" data-period="recent1y" aria-selected="true"><b>최근 1년</b><small data-period-range>날짜 불러오는 중…</small></button>
+      <button type="button" class="jl-period" role="tab" data-period="prev1y" aria-selected="false"><b>직전 1년</b><small data-period-range>날짜 불러오는 중…</small></button>
+      <button type="button" class="jl-period" role="tab" data-period="2y" aria-selected="false"><b>전체 2년</b><small data-period-range>날짜 불러오는 중…</small></button>
+    </div>
+    <div class="jl-period-note" id="periodNote">기간을 누르면 4전략 비교표·4곡선·전략 상세가 그 기간 실데이터로 다시 계산됩니다.</div>
+  </section>
 
   <!-- 0. 4전략 비교 테이블 -->
   <section class="jl-card" id="compareCard" aria-label="4전략 성과 비교">
@@ -460,10 +505,17 @@
 
   var state = {
     payload: null, loading: true, err: null,
+    period: 'recent1y', periodLoading: false, periodErr: null,
     active: 'v1',
     show: { v1: true, trendSwing: true, indexSwitch: true, benchmark: true }
   };
   var STRATEGY_KEYS = ['v1', 'trendSwing', 'indexSwitch'];
+  var PERIOD_DEFS = [
+    { key: 'recent1y', label: '최근 1년' },
+    { key: 'prev1y', label: '직전 1년' },
+    { key: '2y', label: '전체 2년' }
+  ];
+  var loadSeq = 0;
   var SERIES_DEFS = [
     { key: 'v1', label: 'v1 스윙', dashed: false },
     { key: 'trendSwing', label: 'v2 ① 저회전 추세추종', dashed: false },
@@ -519,6 +571,65 @@
   function showErr(msg) {
     var box = $('errbox'); if (!box) return;
     box.innerHTML = msg ? '<div class="err" role="alert">' + esc(msg) + '</div>' : '';
+  }
+
+  /* ─────────── 기간 토글 (최근 1년 · 직전 1년 · 전체 2년) ─────────── */
+  function periodLabelOf(key) {
+    for (var i = 0; i < PERIOD_DEFS.length; i++) if (PERIOD_DEFS[i].key === key) return PERIOD_DEFS[i].label;
+    return key || '';
+  }
+  function setBusy(b) {
+    var wrap = document.querySelector('.jl-wrap');
+    if (wrap) {
+      if (b) wrap.classList.add('jl-loading'); else wrap.classList.remove('jl-loading');
+      wrap.setAttribute('aria-busy', b ? 'true' : 'false');
+    }
+    var btns = document.querySelectorAll('.jl-period[data-period]');
+    for (var i = 0; i < btns.length; i++) btns[i].disabled = !!b;
+  }
+  function renderPeriodBar(p) {
+    var btns = document.querySelectorAll('.jl-period[data-period]');
+    var periods = (p && p.availablePeriods) || [];
+    var byKey = {};
+    for (var i = 0; i < periods.length; i++) byKey[periods[i].key] = periods[i];
+    for (var j = 0; j < btns.length; j++) {
+      var k = btns[j].getAttribute('data-period');
+      var info = byKey[k];
+      var rangeEl = btns[j].querySelector('[data-period-range]');
+      btns[j].setAttribute('aria-selected', k === state.period ? 'true' : 'false');
+      if (info && rangeEl) {
+        rangeEl.textContent = (info.ok === false || !info.startDate)
+          ? '데이터 없음'
+          : (info.startDate + ' ~ ' + info.endDate + ' · ' + info.tradingDays + '거래일');
+      }
+    }
+    var badge = $('periodBadge');
+    if (!badge) return;
+    if (state.periodLoading) {
+      badge.className = 'jl-period-badge loading';
+      badge.textContent = '불러오는 중… ' + periodLabelOf(state.period);
+    } else if (!p) {
+      badge.className = 'jl-period-badge';
+      badge.textContent = '기간 불러오는 중…';
+    } else {
+      badge.className = 'jl-period-badge';
+      var cur = byKey[state.period] || (p.periodRange ? { startDate: p.periodRange.startDate, endDate: p.periodRange.endDate, tradingDays: p.periodRange.tradingDays } : null);
+      var txt = periodLabelOf(state.period);
+      if (cur && cur.startDate) txt += ' · ' + cur.startDate + ' ~ ' + cur.endDate + ' · ' + cur.tradingDays + '거래일';
+      var rec = byKey['recent1y'];
+      if (state.period === 'prev1y') txt += ' (최근 1년' + (rec && rec.startDate ? ' ' + rec.startDate + ' ~ ' + rec.endDate : '') + '의 직전 구간)';
+      else if (state.period === '2y') txt += ' (최근 1년' + (rec && rec.startDate ? ' ' + rec.startDate + ' ~ ' + rec.endDate : '') + ' 포함)';
+      badge.textContent = txt;
+    }
+    var note = $('periodNote');
+    if (note) {
+      if (state.periodErr) {
+        note.textContent = '기간을 불러오지 못했습니다: ' + state.periodErr + ' — ' + periodLabelOf(state.period) + ' 화면을 그대로 보여 주고 있습니다.';
+      } else if (p) {
+        note.textContent = (p.nextDayNote ? p.nextDayNote + ' · ' : '') +
+          '모든 기간은 같은 720봉 원본 일봉에서 잘라 계산하며, 어떤 기간에서 손실이 나더라도 파라미터를 바꾸지 않고 그대로 표시합니다.';
+      }
+    }
   }
 
   function getStrategies(p) { return (p && p.strategies) || {}; }
@@ -599,7 +710,9 @@
     var bm = benchmarkOf(p);
     var period = '';
     if (v1 && v1.summary) period = v1.summary.startDate + ' ~ ' + v1.summary.endDate + ' · ' + v1.summary.tradingDays + '거래일';
-    $('comparePeriod').textContent = period || '—';
+    $('comparePeriod').textContent = period ? ((state.payload && state.payload.periodLabel ? state.payload.periodLabel + ' · ' : '') + period) : '—';
+    var cn = $('compareNote');
+    if (cn) cn.textContent = '모든 행은 초기 1,000,000원 · 같은 ' + (v1 && v1.summary ? v1.summary.tradingDays : '') + '거래일(' + periodLabelOf(state.period) + ') · 공개 일봉 실데이터 계산값입니다. 벤치마크 대비는 KODEX 200 단순 보유 수익률과의 차이(%p)입니다.';
     var rows = [
       { key: 'v1', name: 'v1 스윙', sub: '엔진 A · 60% · 손절 -4%/+6%/+14% · 12일 · 서킷브레이커', summary: (v1 && v1.summary) || v1SummaryFallback(p && p.backtest), active: state.active === 'v1' },
       { key: 'trendSwing', name: 'v2 ① 저회전 추세추종', sub: '투입 90% · 3종목 · 돌파 진입 · -8%/2.5×ATR · SMA60 2일 이탈', summary: ts && ts.summary, active: state.active === 'trendSwing' },
@@ -616,7 +729,7 @@
     var label = (active && active.label) || 'v1 스윙';
     var bm = benchmarkOf(p) || {};
     $('heroStrategyName').textContent = label;
-    $('heroPeriod').textContent = s.startDate ? (s.startDate + ' ~ ' + s.endDate + ' · ' + s.tradingDays + '거래일') : '—';
+    $('heroPeriod').textContent = s.startDate ? (periodLabelOf(state.period) + ' · ' + s.startDate + ' ~ ' + s.endDate + ' · ' + s.tradingDays + '거래일') : '—';
     if (s.finalEquity == null) { $('heroFinal').textContent = '—'; return; }
     $('heroFinal').innerHTML = fmtNum(s.finalEquity) + '<small>원</small>';
     var r = num(s.totalReturnPct);
@@ -968,7 +1081,7 @@
       ? '<b>서킷브레이커 발동 ' + brk.length + '회</b> · ' + brk.map(function (k) {
           return esc(k.triggerDate) + ' 월 누적 ' + fmtPct(k.lossPct) + ' → ' + esc(k.cooldownFrom || '') + '~' + esc(k.cooldownTo || '') + ' ' + k.cooldownDays + '거래일 매수 중단';
         }).join(' · ')
-      : '최근 1년 백테스트 기간 동안 월 누적 손실 -6% 서킷브레이커 발동은 없었습니다.';
+      : ((p && p.periodLabel ? p.periodLabel : '최근 1년') + ' 백테스트 기간 동안 월 누적 손실 -6% 서킷브레이커 발동은 없었습니다.');
   }
 
   function renderOrdersTrend(p, active) {
@@ -1112,6 +1225,20 @@
   function renderOrders(p) {
     var active = getActive(p) || {};
     var key = active.key || state.active;
+    // 직전 1년(과거 검증 구간)은 다음 거래일 주문표가 없다 — 안내만 표시하고 나머지 보조 박스를 숨긴다.
+    if (p && p.nextDayAvailable === false) {
+      $('ordersAsOf').textContent = '과거 검증 구간' + (p.periodRange && p.periodRange.startDate ? ' · ' + p.periodRange.startDate + ' ~ ' + p.periodRange.endDate : '');
+      $('ordersNote').innerHTML = '<span>' + esc(p.nextDayNote || '과거 검증 구간 — 다음 거래일 주문표는 최근 1년 기준') + '</span>';
+      $('orderList').innerHTML = '';
+      $('ordersEmpty').hidden = false;
+      $('ordersEmpty').innerHTML = '<b>' + esc(p.nextDayNote || '과거 검증 구간 — 다음 거래일 주문표는 최근 1년 기준') + '</b><br>' +
+        '이 구간은 이미 지난 과거 검증 기간이라 다음 거래일 가상 주문표가 없습니다. 최근 1년·전체 2년을 선택하면 다음 거래일 주문표를 볼 수 있습니다.';
+      $('positionsBox').hidden = true;
+      $('standbyBox').hidden = true;
+      $('watchBox').hidden = true;
+      $('excludedBox').hidden = true;
+      return;
+    }
     // 기본으로 모든 보조 박스를 숨긴 뒤 선택 전략에 맞게 채운다.
     if (key === 'v1') {
       renderOrdersV1(p, p.plan || (active.nextDay || {}), p.backtest);
@@ -1143,6 +1270,10 @@
       return '<li><em>' + n + '</em><span>' + esc(line) + '</span></li>';
     }).join('');
     var nd = active.nextDay || {};
+    if (p && p.nextDayAvailable === false) {
+      v2Note.innerHTML = '<b>과거 검증 구간</b> · 규칙은 다른 기간과 동일하게 적용했습니다. 다음 거래일 주문표는 최근 1년 기준으로 표시됩니다.';
+      return;
+    }
     if (key === 'trendSwing') {
       var b = nd.budget || {}, pf = nd.portfolio || {};
       v2Note.innerHTML = '<b>오늘 상태</b> · 보유 슬롯 ' + fmtNum(pf.positions ? pf.positions.length : 0) + ' / ' + fmtNum(pf.maxPositions || 3) +
@@ -1220,6 +1351,7 @@
   function render() {
     var p = state.payload;
     if (p) {
+      renderPeriodBar(p);
       renderCompare(p);
       renderTabs(p);
       renderHero(p);
@@ -1230,6 +1362,8 @@
         renderFooter(p);
       }
       window.requestAnimationFrame(drawChart);
+    } else {
+      renderPeriodBar(null);
     }
     if (state.err) {
       $('heroSub').textContent = '불러오지 못했습니다: ' + state.err;
@@ -1237,23 +1371,72 @@
     }
   }
 
-  function load(withRefresh) {
-    var url = 'api/jelly-plan' + (withRefresh ? '?refresh=1' : '');
+  function fetchJelly(key, withRefresh) {
+    var url = 'api/jelly-plan?period=' + encodeURIComponent(key) + (withRefresh ? '&refresh=1' : '');
     return fetch(url, { cache: 'no-store' }).then(function (r) {
       return r.text().then(function (t) {
         var j = null; try { j = JSON.parse(t); } catch (e) {}
         if (!r.ok) throw new Error((j && j.error) ? j.error : ('HTTP ' + r.status));
         if (!j) throw new Error('JSON 응답이 아닙니다');
+        if (j.ok === false) throw new Error(j.error || '기간 데이터를 계산하지 못했습니다');
         return j;
       });
-    }).then(function (j) {
-      state.payload = j; state.err = null; state.loading = false;
+    });
+  }
+
+  function load(withRefresh, silent) {
+    var key = state.period;
+    var seq = ++loadSeq;
+    var hadPayload = !!state.payload;
+    state.loading = true;
+    state.periodErr = null;
+    if (!silent) {
+      state.periodLoading = hadPayload;
+      setBusy(true);
+      renderPeriodBar(state.payload);
+    }
+    return fetchJelly(key, withRefresh).then(function (j) {
+      if (seq !== loadSeq) return;
+      state.payload = j; state.err = null; state.loading = false; state.periodLoading = false;
       showErr('');
+      setBusy(false);
       render();
     }).catch(function (e) {
-      state.loading = false;
+      if (seq !== loadSeq) return;
+      state.loading = false; state.periodLoading = false;
       state.err = (e && e.message) ? e.message : String(e);
-      showErr('젤리 전략 데이터를 불러오지 못했습니다: ' + state.err);
+      if (hadPayload) state.periodErr = state.err;
+      setBusy(false);
+      showErr('젤리 전략 데이터를 불러오지 못했습니다: ' + state.err + (hadPayload ? ' — 이전 화면을 그대로 보여 주고 있습니다.' : ''));
+      render();
+    });
+  }
+
+  function switchPeriod(key) {
+    if (!key || key === state.period) return;
+    if (!PERIOD_DEFS.some(function (d) { return d.key === key; })) return;
+    if (!state.payload) { state.period = key; renderPeriodBar(null); load(false); return; }
+    var prev = state.period;
+    var seq = ++loadSeq;
+    state.period = key;
+    state.periodErr = null;
+    state.loading = true;
+    state.periodLoading = true;
+    setBusy(true);
+    renderPeriodBar(state.payload);
+    fetchJelly(key, false).then(function (j) {
+      if (seq !== loadSeq) return;
+      state.payload = j; state.err = null; state.loading = false; state.periodLoading = false;
+      showErr('');
+      setBusy(false);
+      render();
+    }).catch(function (e) {
+      if (seq !== loadSeq) return;
+      state.period = prev;
+      state.loading = false; state.periodLoading = false;
+      state.periodErr = (e && e.message) ? e.message : String(e);
+      setBusy(false);
+      showErr('기간(' + periodLabelOf(key) + ') 데이터를 불러오지 못했습니다: ' + state.periodErr);
       render();
     });
   }
@@ -1271,6 +1454,8 @@
 
   document.addEventListener('click', function (e) {
     var t = e.target;
+    var pb = t && t.closest ? t.closest('.jl-period[data-period]') : null;
+    if (pb) { if (!pb.disabled) switchPeriod(pb.getAttribute('data-period')); return; }
     var tg = t && t.closest ? t.closest('.jl-toggle[data-series]') : null;
     if (tg) {
       var sk = tg.getAttribute('data-series');
@@ -1300,7 +1485,7 @@
   window.addEventListener('terminal-shell:refresh', function () { load(true); });
 
   load(false);
-  window.setInterval(function () { load(false); }, 60000);
+  window.setInterval(function () { load(false, true); }, 60000);
 })();
 </script>
 </body>

@@ -145,6 +145,52 @@ function buildBreakerBars() {
   });
 }
 
+/**
+ * 일봉 앞쪽에 과거 이력을 덧붙여 총 total봉으로 맞춘다(기존 봉의 날짜·값은 byte 그대로 유지).
+ * 720봉(직전 1년 250 + 최근 1년 250 + SMA120 워밍업 여유) mock을 만들 때 쓴다.
+ */
+function padHistory(bars, total) {
+  const extra = Math.max(0, (total || 720) - bars.length);
+  if (!extra) return bars.slice();
+  const first = new Date(bars[0].date + 'T00:00:00Z');
+  const prevDay = new Date(first.getTime() - 86400000).toISOString().slice(0, 10);
+  const pds = tradingDates(extra, prevDay);
+  const base = bars[0].close;
+  const out = [];
+  for (let i = 0; i < extra; i++) {
+    const c = r2(base * Math.pow(1.0002, i - extra));
+    out.push({ date: pds[i], open: r2(c * 0.999), high: r2(c * 1.004), low: r2(c * 0.996), close: c, volume: 1000000 });
+  }
+  return out.concat(bars);
+}
+
+/**
+ * 'period' 픽스처 — 완만한 상승 추세 + 40봉마다 급락·반등.
+ * 직전 1년·최근 1년·전체 2년 어느 구간에서도 v1·추세추종·지수 스위칭이 실제로 매매가 일어난다.
+ */
+function buildPeriodBars(n) {
+  const N = n || 720;
+  const ds = tradingDates(N);
+  const closes = [];
+  let p = 20000;
+  for (let i = 0; i < N; i++) {
+    const ph = i % 40;
+    if (ph === 29) p = p * 0.96;
+    else if (ph === 30) p = p * 0.935;
+    else if (ph === 31) p = p * 1.035;
+    else if (ph === 32) p = p * 1.035;
+    else if (ph === 33) p = p * 0.995;
+    else if (ph === 34) p = p * 1.002;
+    else p = p * 1.0015;
+    closes.push(r2(p));
+  }
+  return ds.map((date, i) => {
+    const c = closes[i], prev = i > 0 ? closes[i - 1] : c;
+    const o = r2(prev);
+    return { date, open: o, high: r2(Math.max(o, c) * 1.006), low: r2(Math.min(o, c) * 0.994), close: c, volume: 1000000 };
+  });
+}
+
 /* ════════════════════════════════════════════════════════════════════ */
 (async () => {
   const JS = require('./jelly-strategy.js');
@@ -215,6 +261,21 @@ function buildBreakerBars() {
     pageSrc.includes('@media (max-width:760px)') && pageSrc.includes('content:attr(data-label)') &&
     pageSrc.includes('.jl-compare-table{min-width:0;display:block}') &&
     pageSrc.includes("closest('.jl-tab[data-strategy]')") && pageSrc.includes('renderOrders(p)') && pageSrc.includes('function renderTrades(p)'));
+  check('jelly.html — 기간 토글 세그먼트(최근 1년·직전 1년·전체 2년 · data-period 3개) · 날짜 범위 표시 · 기간 배지 · ?period= 요청 · 로딩/실패 안내 · 과거 구간 주문표 안내',
+    ['recent1y', 'prev1y', '2y'].every(k => pageSrc.includes('data-period="' + k + '"')) &&
+    (pageSrc.match(/class="jl-period"/g) || []).length === 3 &&
+    pageSrc.includes('id="periodBadge"') && pageSrc.includes('id="periodNote"') && pageSrc.includes('data-period-range') &&
+    pageSrc.includes('최근 1년') && pageSrc.includes('직전 1년') && pageSrc.includes('전체 2년') &&
+    pageSrc.includes("'api/jelly-plan?period=' + encodeURIComponent(key)") &&
+    pageSrc.includes('function switchPeriod') && pageSrc.includes('function renderPeriodBar') &&
+    pageSrc.includes('불러오는 중…') && pageSrc.includes('nextDayAvailable === false') &&
+    pageSrc.includes('과거 검증 구간 — 다음 거래일 주문표는 최근 1년 기준') &&
+    pageSrc.includes('.jl-loading') && pageSrc.includes("closest('.jl-period[data-period]')"));
+  check('server.js — 기간 토글 JELLY_PERIOD_DEFS · JELLY_FETCH_BARS 720 · period 쿼리(기본 recent1y) · 한 번 받은 캐시에서 3구간 계산 · health jellyPeriods',
+    srvSrc.includes('JELLY_FETCH_BARS = 720') && srvSrc.includes("key: 'recent1y'") && srvSrc.includes("key: 'prev1y'") && srvSrc.includes("key: '2y'") &&
+    srvSrc.includes('JELLY_PERIOD_DEFS') && srvSrc.includes('buildJellyPeriodPayload') &&
+    srvSrc.includes('req.query.period') && srvSrc.includes('jellyPeriods: true') &&
+    srvSrc.includes('periodOffset') && srvSrc.includes('availablePeriods') && srvSrc.includes('nextDayNote'));
   check('server.js — v2 전략 계산·응답(strategies: v1/trendSwing/indexSwitch) · health jellyV2 · BUILD v2',
     srvSrc.includes('JellyStrategy.backtestTrendSwing') && srvSrc.includes('JellyStrategy.backtestIndexSwitch') &&
     srvSrc.includes('JellyStrategy.buildNextDayTrendSwingPlan') && srvSrc.includes('JellyStrategy.buildNextDayIndexSwitchPlan') &&
@@ -842,6 +903,93 @@ function buildBreakerBars() {
     }
   }
 
+  /* ══════════════ 8-B. 기간 선택(최근 1년·직전 1년·전체 2년) — 슬라이싱·워밍업·자본 리셋·미래 참조 금지 ══════════════ */
+  console.log('\n[8-B] 기간 선택 — 직전 1년(periodOffset 250)·전체 2년(500일) 슬라이싱 · SMA 워밍업 · 초기 자본 1,000,000원 리셋 · 미래 참조 금지');
+  {
+    const d720 = tradingDates(720);
+    const cRecent = JS.sliceCalendar(d720, 250, 0);
+    const cPrev = JS.sliceCalendar(d720, 250, 250);
+    const c2y = JS.sliceCalendar(d720, 500, 0);
+    check('sliceCalendar — 최근 1년 마지막 250거래일(offset 0) · 720봉이면 워밍업 470봉',
+      cRecent.calendar.length === 250 && cRecent.calendar[0] === d720[470] && cRecent.calendar[249] === d720[719] &&
+      cRecent.warmupBars === 470 && cRecent.start === 470 && cRecent.end === 720 && cRecent.offset === 0,
+      { len: cRecent.calendar.length, w: cRecent.warmupBars });
+    check('sliceCalendar — 직전 1년 = 최근 1년 직전의 250거래일(offset 250 · ' + d720[220] + ' ~ ' + d720[469] + ') · 워밍업 220봉',
+      cPrev.calendar.length === 250 && cPrev.calendar[0] === d720[220] && cPrev.calendar[249] === d720[469] &&
+      cPrev.warmupBars === 220 && cPrev.offset === 250 &&
+      cPrev.calendar[249] < cRecent.calendar[0] && d720.indexOf(cRecent.calendar[0]) - d720.indexOf(cPrev.calendar[249]) === 1,
+      { len: cPrev.calendar.length, first: cPrev.calendar[0], last: cPrev.calendar[249], w: cPrev.warmupBars });
+    check('sliceCalendar — 전체 2년 = 직전 1년 + 최근 1년 연속 500거래일(' + d720[220] + ' ~ ' + d720[719] + ') · 겹침·빈칸 없음',
+      c2y.calendar.length === 500 && c2y.start === 220 && c2y.warmupBars === 220 &&
+      JSON.stringify(c2y.calendar) === JSON.stringify(cPrev.calendar.concat(cRecent.calendar)));
+    check('sliceCalendar — offset 0은 기존 allDates.slice(-250)과 완전히 동일(하위 호환) · 이력이 짧으면 0부터 안전하게 자름',
+      JSON.stringify(JS.sliceCalendar(d720, 250, undefined).calendar) === JSON.stringify(d720.slice(-250)) &&
+      JSON.stringify(JS.sliceCalendar(d720, 250).calendar) === JSON.stringify(d720.slice(-250)) &&
+      (() => { const c = JS.sliceCalendar(d720.slice(0, 420), 250, 250); return c.calendar.length === 170 && c.start === 0 && c.warmupBars === 0; })());
+
+    // 720봉 합성 데이터 — 상승 추세 + 40봉마다 급락·반등 (세 구간 모두에서 세 전략이 실제로 거래)
+    const pBars = buildPeriodBars(720);
+    const kdxBars = pBars.map(b => ({ date: b.date, open: r2(b.open * 0.05), high: r2(b.high * 0.05), low: r2(b.low * 0.05), close: r2(b.close * 0.05), volume: 1000000 }));
+    const pSeries = { '033780': { code: '033780', name: 'KT&G', bars: pBars }, '069500': { code: '069500', name: 'KODEX 200', bars: kdxBars } };
+    const prevOpts = { backtestDays: 250, periodOffset: 250 };
+    const recOpts = { backtestDays: 250, periodOffset: 0 };
+    const twoOpts = { backtestDays: 500, periodOffset: 0 };
+    const v1P = JS.backtestJellyPortfolio(pSeries, prevOpts), tsP = JS.backtestTrendSwing(pSeries, prevOpts), ixP = JS.backtestIndexSwitch(pSeries, prevOpts);
+    const v1R = JS.backtestJellyPortfolio(pSeries, recOpts), tsR = JS.backtestTrendSwing(pSeries, recOpts), ixR = JS.backtestIndexSwitch(pSeries, recOpts);
+    const v1T = JS.backtestJellyPortfolio(pSeries, twoOpts), tsT = JS.backtestTrendSwing(pSeries, twoOpts), ixT = JS.backtestIndexSwitch(pSeries, twoOpts);
+
+    check('백테스트 3전략 — 직전 1년 구간 ' + d720[220] + ' ~ ' + d720[469] + ' · 250거래일 · periodOffset 250 · warmupBars 220',
+      [v1P, tsP, ixP].every(b => b.ok === true && b.startDate === d720[220] && b.endDate === d720[469] &&
+        b.tradingDays === 250 && b.periodOffset === 250 && b.warmupBars === 220 && b.equityCurve.length === 250 &&
+        b.equityCurve[0].date === d720[220] && b.equityCurve[249].date === d720[469]),
+      [v1P, tsP, ixP].map(b => ({ s: b.startDate, e: b.endDate, d: b.tradingDays, w: b.warmupBars })));
+    check('초기 자본 1,000,000원 리셋 — 직전 1년·최근 1년·전체 2년 모두 세 전략 첫날 평가액 1,000,000원 · initialCapital 1,000,000',
+      [v1P, tsP, ixP, v1R, tsR, ixR, v1T, tsT, ixT].every(b => b.initialCapital === 1000000 && b.equityCurve[0].equity === 1000000 &&
+        Math.abs(b.totalReturnPct - r2((b.finalEquity / 1000000 - 1) * 100)) < 0.02),
+      [v1P, tsP, ixP].map(b => ({ first: b.equityCurve[0].equity, ic: b.initialCapital, ret: b.totalReturnPct, fin: b.finalEquity })));
+    check('최근 1년(offset 0)·전체 2년(500일) — 최근 1년 ' + d720[470] + '~' + d720[719] + ' · 전체 2년 ' + d720[220] + '~' + d720[719] + ' · warmupBars 470/220',
+      [v1R, tsR, ixR].every(b => b.startDate === d720[470] && b.endDate === d720[719] && b.tradingDays === 250 && b.warmupBars === 470 && b.periodOffset === 0) &&
+      [v1T, tsT, ixT].every(b => b.startDate === d720[220] && b.endDate === d720[719] && b.tradingDays === 500 && b.warmupBars === 220 && b.periodOffset === 0),
+      { rec: v1R.startDate, two: v1T.startDate + '~' + v1T.endDate });
+    check('기간 데이터 비어 있지 않음 — 세 구간 모두 v1·추세추종·지수 스위칭이 실제 신호로 매매(청산 거래 > 0)',
+      [v1P, tsP, ixP, v1R, tsR, ixR, v1T, tsT, ixT].every(b => b.trades > 0),
+      { prev: [v1P.trades, tsP.trades, ixP.trades], rec: [v1R.trades, tsR.trades, ixR.trades], two: [v1T.trades, tsT.trades, ixT.trades] });
+
+    // SMA 워밍업 — 직전 1년 첫날(인덱스 220)의 SMA60/120이 구간 이전 봉으로 이미 완성돼 있어야 한다
+    const indFull = JS.computeIndicators(pBars);
+    const mean120 = pBars.slice(220 - 119, 221).reduce((s, b) => s + b.close, 0) / 120;
+    const indNoWarm = JS.computeIndicators(pBars.slice(220));
+    check('SMA 워밍업 — 직전 1년 첫날 SMA120 = 직전 120봉 평균(구간 이전 봉 포함) · 구간 시작부터 잘라 넣으면 그날 SMA120은 null(워밍업 부족)',
+      indFull.sma120[220] != null && Math.abs(indFull.sma120[220] - mean120) < 0.01 && indFull.sma60[220] != null &&
+      indNoWarm.sma120[0] === null && indNoWarm.sma60[0] === null,
+      { sma120: indFull.sma120[220], mean120, noWarm: indNoWarm.sma120[0] });
+
+    // 미래 참조 금지 — 직전 1년 결과가 그 뒤(최근 1년) 봉에 전혀 영향받지 않아야 한다
+    const pSeries470 = { '033780': { code: '033780', name: 'KT&G', bars: pBars.slice(0, 470) }, '069500': { code: '069500', name: 'KODEX 200', bars: kdxBars.slice(0, 470) } };
+    const pSeriesFutureX2 = { '033780': { code: '033780', name: 'KT&G', bars: pBars.map((b, i) => i >= 470 ? { ...b, open: b.open * 2, high: b.high * 2, low: b.low * 2, close: b.close * 2 } : b) }, '069500': { code: '069500', name: 'KODEX 200', bars: kdxBars.map((b, i) => i >= 470 ? { ...b, open: b.open * 2, high: b.high * 2, low: b.low * 2, close: b.close * 2 } : b) } };
+    const v1Future = JS.backtestJellyPortfolio(pSeriesFutureX2, prevOpts), tsFuture = JS.backtestTrendSwing(pSeriesFutureX2, prevOpts), ixFuture = JS.backtestIndexSwitch(pSeriesFutureX2, prevOpts);
+    check('직전 1년 미래 참조 금지(절단) — 720봉(offset 250) 결과가 직전 1년 끝(470봉)에서 절단 후 offset 0으로 돌린 결과와 곡선·거래 완전히 동일',
+      [['v1', JS.backtestJellyPortfolio(pSeries470, recOpts), v1P], ['trendSwing', JS.backtestTrendSwing(pSeries470, recOpts), tsP], ['indexSwitch', JS.backtestIndexSwitch(pSeries470, recOpts), ixP]]
+        .every(([, b, a]) => b.ok === true && a.startDate === b.startDate && a.endDate === b.endDate &&
+          JSON.stringify(a.equityCurve) === JSON.stringify(b.equityCurve) && JSON.stringify(a.closedTrades) === JSON.stringify(b.closedTrades) &&
+          a.finalEquity === b.finalEquity),
+      { v1: v1P.finalEquity, ts: tsP.finalEquity, ix: ixP.finalEquity });
+    check('직전 1년 미래 참조 금지(변조) — 직전 1년 이후 봉을 2배로 바꿔도 직전 1년 곡선·거래·평가액이 완전히 동일',
+      [[v1Future, v1P], [tsFuture, tsP], [ixFuture, ixP]].every(([a, b]) =>
+        JSON.stringify(a.equityCurve) === JSON.stringify(b.equityCurve) && JSON.stringify(a.closedTrades) === JSON.stringify(b.closedTrades) && a.finalEquity === b.finalEquity));
+
+    // 신규 상장 종목(구간 중간부터 봉이 있음)이 섞여도 안전하게 스킵되고 결과가 깨지지 않는다
+    const lateBars = buildPeriodBars(720).slice(400);
+    const pSeriesLate = { ...pSeries, '999999': { code: '999999', name: '신규상장', bars: lateBars } };
+    const v1Late = JS.backtestJellyPortfolio(pSeriesLate, prevOpts);
+    const lateInd = JS.computeIndicators(lateBars);
+    check('신규 상장 종목 안전 스킵 — 직전 1년 중간(400번째 봉)부터 데이터가 있어도 백테스트는 정상 완료 · 첫 봉 진입 판정은 워밍업 부족으로 불통과',
+      v1Late.ok === true && v1Late.tradingDays === 250 && v1Late.closedTrades.every(t => t.code !== '999999') &&
+      JS.evaluateEntry({ code: '999999', name: '신규상장', bars: lateBars, ind: lateInd }, 0).pass === false &&
+      lateInd.sma120[0] === null,
+      { ok: v1Late.ok, days: v1Late.tradingDays });
+  }
+
   /* ══════════════ 9. 서버 기동 + GET /jelly.html · GET /api/jelly-plan ══════════════ */
   console.log('\n[9] 서버 기동 + GET /jelly.html · GET /api/jelly-plan (mock 일봉)');
 
@@ -856,16 +1004,16 @@ function buildBreakerBars() {
 
   const realFetch = globalThis.fetch;
   const MOCK_BARS = {
-    '000950': buildCandidateBars(),
-    '000660': buildSmoothBars({ n: 420, start: 1200000, rate: 1.0002 }),
-    '069500': buildSmoothBars({ n: 420, start: 25000, rate: 1.0006 }),
-    '005930': buildDipStopBars({ volFrom: 150 - 16 }),
+    '000950': padHistory(buildCandidateBars(), 720),
+    '000660': padHistory(buildSmoothBars({ n: 420, start: 1200000, rate: 1.0002 }), 720),
+    '069500': padHistory(buildSmoothBars({ n: 420, start: 25000, rate: 1.0006 }), 720),
+    '005930': padHistory(buildDipStopBars({ volFrom: 150 - 16 }), 720),
   };
   function mockBarsFor(code) {
     if (MOCK_BARS[code]) return MOCK_BARS[code];
-    // 나머지 종목: 코드별로 살짝 다른 가격대의 완만한 상승(신호 없음)
+    // 나머지 종목: 코드별로 살짝 다른 가격대의 완만한 상승(신호 없음) — 720거래일로 채워 직전 1년·전체 2년·워밍업까지 커버
     const start = 20000 + (parseInt(code.slice(-3), 10) % 40) * 1000;
-    return buildSmoothBars({ start, rate: 1.0009 });
+    return padHistory(buildSmoothBars({ start, rate: 1.0009 }), 720);
   }
   function chartApiText(code) {
     const bars = mockBarsFor(code);
@@ -924,6 +1072,8 @@ function buildBreakerBars() {
     check('GET /api/health — jellyTab·jellyPlan·jellyV2 기능 표식 true · BUILD에 젤리 포함',
       health.json && health.json.features.jellyTab === true && health.json.features.jellyPlan === true &&
       health.json.features.jellyV2 === true && /젤리/.test(health.json.build || ''));
+    check('GET /api/health — jellyPeriods 기간 토글 표식 true · BUILD에 기간·v2 포함',
+      health.json && health.json.features.jellyPeriods === true && /기간/.test(health.json.build || '') && /v2/.test(health.json.build || ''));
 
     // jelly 우주 = 대표 21 + 관심종목 추가 207940 + 벤치마크 069500 = 23
     calls.chart = 0; calls.byCode = {}; calls.urls = []; maxUpActive = 0;
@@ -1012,6 +1162,76 @@ function buildBreakerBars() {
       calls.chart === 23 && Object.keys(calls.byCode).length === 23 && calls.byCode['069500'] === 1 && calls.byCode['000950'] === 1 && calls.byCode['207940'] === 1 &&
       maxUpActive <= 4 && calls.urls.every(u => u.includes('api.finance.naver.com/siseJson.naver')),
       { chart: calls.chart, codes: Object.keys(calls.byCode).length, maxActive: maxUpActive });
+
+    // ── 기간 선택(기본 recent1y · 직전 1년 prev1y · 전체 2년 2y) — 같은 720봉 캐시에서 잘라 계산, 업스트림 추가 호출 없음 ──
+    const dAll = tradingDates(720);
+    check('기간 메타 — fetchBars 720 · period recent1y · periodRange ' + dAll[470] + '~' + dAll[719] + ' · warmupBars 470 · availablePeriods 3개(최근 1년·직전 1년·전체 2년)',
+      j.meta.fetchBars === 720 && j.period === 'recent1y' && j.periodLabel === '최근 1년' &&
+      j.periodRange && j.periodRange.startDate === dAll[470] && j.periodRange.endDate === dAll[719] && j.periodRange.tradingDays === 250 &&
+      j.meta.warmupBars === 470 && j.meta.periodOffset === 0 && j.meta.periodDays === 250 &&
+      Array.isArray(j.availablePeriods) && j.availablePeriods.length === 3 &&
+      j.availablePeriods.map(p => p.key).join(',') === 'recent1y,prev1y,2y' &&
+      j.availablePeriods.every(p => p.ok === true && p.label && p.startDate && p.endDate && p.tradingDays > 0),
+      { range: j.periodRange, meta: j.meta && { fetchBars: j.meta.fetchBars, warmupBars: j.meta.warmupBars }, periods: j.availablePeriods });
+
+    const prevRes = await http('GET', '/api/jelly-plan?period=prev1y');
+    const pj = prevRes.json || {};
+    check('GET /api/jelly-plan?period=prev1y — 200 · 직전 1년 ' + dAll[220] + '~' + dAll[469] + ' · 250거래일 · warmup 220 · 캐시 재사용(업스트림 추가 호출 없음)',
+      prevRes.status === 200 && pj.ok === true && pj.period === 'prev1y' && pj.periodLabel === '직전 1년' && pj.cached === true &&
+      pj.periodRange && pj.periodRange.startDate === dAll[220] && pj.periodRange.endDate === dAll[469] && pj.periodRange.tradingDays === 250 &&
+      pj.backtest.startDate === dAll[220] && pj.backtest.endDate === dAll[469] && pj.backtest.tradingDays === 250 &&
+      pj.meta.warmupBars === 220 && pj.meta.periodOffset === 250 && pj.meta.backtestDays === 250 && calls.chart === 23,
+      { status: prevRes.status, range: pj.periodRange, meta: pj.meta && { w: pj.meta.warmupBars, off: pj.meta.periodOffset }, chart: calls.chart });
+    check('prev1y 경계 — 끝(' + dAll[469] + ')은 최근 1년 시작일(' + dAll[470] + ')의 직전 거래일 · 겹침 없음 · 기간 날짜가 최근 1년과 다름',
+      pj.periodRange && pj.periodRange.endDate < j.periodRange.startDate && dAll[469] === pj.periodRange.endDate && dAll[470] === j.periodRange.startDate &&
+      pj.periodRange.tradingDays === j.periodRange.tradingDays);
+    check('prev1y 다음 거래일 주문표 없음 — plan null · nextDayAvailable false · 안내 문구 "과거 검증 구간(YYYY~YYYY) — 다음 거래일 주문표는 최근 1년 기준" · 세 전략 nextDay null',
+      pj.nextDayAvailable === false && pj.plan === null &&
+      /^과거 검증 구간\(\d{4}~\d{4}\) — 다음 거래일 주문표는 최근 1년 기준$/.test(pj.nextDayNote || '') &&
+      ['v1', 'trendSwing', 'indexSwitch'].every(k => pj.strategies && pj.strategies[k] && pj.strategies[k].nextDay === null &&
+        pj.strategies[k].summary && pj.strategies[k].curve.length === 250),
+      { note: pj.nextDayNote, plan: pj.plan && pj.plan.asOf });
+    check('prev1y 초기 자본 1,000,000원 리셋 · 세 전략 첫날 평가액 1,000,000원 · 수익률=평가액/1,000,000−1 · 벤치마크도 직전 1년 구간',
+      pj.strategies && ['v1', 'trendSwing', 'indexSwitch'].every(k => {
+        const s = pj.strategies[k].summary;
+        return s.initialCapital === 1000000 && pj.strategies[k].curve[0].equity === 1000000 &&
+          Math.abs(s.totalReturnPct - r2((s.finalEquity / 1000000 - 1) * 100)) < 0.02 && s.tradingDays === 250 && s.startDate === dAll[220] && s.endDate === dAll[469];
+      }) && pj.backtest.initialCapital === 1000000 && pj.backtest.equityCurve[0].equity === 1000000 &&
+      pj.backtest.benchmark.finalEquity > 0 &&
+      Math.abs(pj.backtest.benchmark.totalReturnPct - r2((pj.backtest.benchmark.finalEquity / 1000000 - 1) * 100)) < 0.02,
+      pj.strategies && { v1: pj.strategies.v1.summary.finalEquity, ts: pj.strategies.trendSwing.summary.finalEquity, ix: pj.strategies.indexSwitch.summary.finalEquity, bm: pj.backtest.benchmark.finalEquity });
+
+    const twoRes = await http('GET', '/api/jelly-plan?period=2y');
+    const tj = twoRes.json || {};
+    check('GET /api/jelly-plan?period=2y — 200 · 전체 2년 500거래일 ' + dAll[220] + '~' + dAll[719] + ' · warmup 220 · 직전 1년 시작일과 같은 날 시작 · 최신 봉 포함 · 캐시 재사용',
+      twoRes.status === 200 && tj.ok === true && tj.period === '2y' && tj.periodLabel === '전체 2년' && tj.cached === true &&
+      tj.periodRange && tj.periodRange.startDate === dAll[220] && tj.periodRange.endDate === dAll[719] && tj.periodRange.tradingDays === 500 &&
+      tj.backtest.tradingDays === 500 && tj.meta.warmupBars === 220 && tj.meta.backtestDays === 500 &&
+      tj.periodRange.startDate === pj.periodRange.startDate && tj.periodRange.endDate === j.periodRange.endDate && calls.chart === 23,
+      { status: twoRes.status, range: tj.periodRange, meta: tj.meta && { w: tj.meta.warmupBars, days: tj.meta.backtestDays }, chart: calls.chart });
+    check('2y 다음 거래일 주문표 있음 — nextDayAvailable true · plan.asOf 2026-12-18 · 세 전략 nextDay 존재 · 2년 곡선 500개 · 직전 1년+최근 1년 연속',
+      tj.nextDayAvailable === true && tj.nextDayNote === null && tj.plan && tj.plan.asOf === '2026-12-18' &&
+      tj.strategies && ['v1', 'trendSwing', 'indexSwitch'].every(k => tj.strategies[k] && tj.strategies[k].nextDay && tj.strategies[k].curve.length === 500 &&
+        tj.strategies[k].summary.initialCapital === 1000000 && tj.strategies[k].curve[0].equity === 1000000) &&
+      tj.strategies.v1.curve[249].date === pj.periodRange.endDate && tj.strategies.v1.curve[250].date === j.periodRange.startDate &&
+      JSON.stringify(tj.strategies.v1.curve.slice(0, 250).map(x => x.date)) === JSON.stringify(pj.strategies.v1.curve.map(x => x.date)),
+      { planAsOf: tj.plan && tj.plan.asOf, boundary: [tj.strategies && tj.strategies.v1.curve[249].date, tj.strategies && tj.strategies.v1.curve[250].date] });
+
+    const recRes = await http('GET', '/api/jelly-plan?period=recent1y');
+    const rj = recRes.json || {};
+    check('?period=recent1y — 기본 응답(period 없음)과 완전히 동일 · 최근 1년 4전략 결과 보존 · 캐시 재사용 · 업스트림 추가 호출 없음',
+      recRes.status === 200 && rj.period === 'recent1y' && rj.cached === true && rj.asOf === '2026-12-18' &&
+      JSON.stringify(rj.strategies.v1.summary) === JSON.stringify(j.strategies.v1.summary) &&
+      JSON.stringify(rj.strategies.trendSwing.summary) === JSON.stringify(j.strategies.trendSwing.summary) &&
+      JSON.stringify(rj.strategies.indexSwitch.summary) === JSON.stringify(j.strategies.indexSwitch.summary) &&
+      JSON.stringify(rj.backtest.benchmark) === JSON.stringify(j.backtest.benchmark) && calls.chart === 23,
+      { chart: calls.chart, v1: rj.strategies && rj.strategies.v1.summary.finalEquity });
+
+    const badPeriod = await http('GET', '/api/jelly-plan?period=3y');
+    check('지원하지 않는 period — 400 · error 안내 · availablePeriods(recent1y·prev1y·2y) 반환 · 업스트림 호출 없음',
+      badPeriod.status === 400 && badPeriod.json && badPeriod.json.ok === false && /지원하지 않는 period/.test(badPeriod.json.error || '') &&
+      Array.isArray(badPeriod.json.availablePeriods) && badPeriod.json.availablePeriods.length === 3 && calls.chart === 23,
+      { status: badPeriod.status, body: badPeriod.json });
 
     const second = await http('GET', '/api/jelly-plan');
     check('20분 메모리 캐시 — 두 번째 요청 cached:true · cacheAgeSec · 업스트림 재호출 없음',
