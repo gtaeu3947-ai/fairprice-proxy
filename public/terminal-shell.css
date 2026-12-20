@@ -195,12 +195,14 @@ a{color:inherit}
 .search input::placeholder{color:var(--ink3)}
 .search input:focus{border-color:var(--cyan);box-shadow:0 0 0 3px var(--ring)}
 .search .sic{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--ink3);font-size:14px;pointer-events:none}
-.search button{
+/* 검색창 안의 GO 버튼만 절대 배치한다 — `.search button`로 두면 드롭다운 결과 버튼(.sitem)까지
+ * 전부 absolute·height:26px가 되어 목록이 2px로 무너지고 눌리지 않는다(2026-12-21 발견). */
+.search > button{
   position:absolute;right:3px;top:3px;height:26px;padding:0 10px;
   background:var(--btn-soft-bg);border:0;border-radius:999px;color:var(--btn-soft-fg);
   font:600 11px/1 var(--font);letter-spacing:0;cursor:pointer;
 }
-.search button:hover{background:var(--btn-soft-hover-bg);color:var(--btn-soft-hover-fg)}
+.search > button:hover{background:var(--btn-soft-hover-bg);color:var(--btn-soft-hover-fg)}
 .suggest{
   position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:80;
   background:var(--dropdown-bg);border:1px solid var(--line2);border-radius:12px;
