@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>jelly 10y mobile shot (temp)</title>
+<style>html,body{margin:0;padding:0;background:#000;overflow-x:hidden}iframe{display:block;width:390px;height:900px;border:0;margin:0}</style>
+</head><body>
+<iframe id="f0" src="jelly.html"></iframe>
+<script>
+var f = document.getElementById('f0');
+var q = new URLSearchParams(location.search);
+var p = q.get('p') || '';
+var dark = q.get('theme') === 'dark';
+function fit() {
+  try {
+    var d = f.contentDocument;
+    var h = Math.max(d.documentElement.scrollHeight, d.body.scrollHeight);
+    if (h > 200) f.style.height = (h + 2) + 'px';
+  } catch (e) {}
+}
+function selectPeriod() {
+  if (!p) return;
+  try {
+    var d = f.contentDocument;
+    var cur = d.querySelector('.jl-period[aria-selected="true"]');
+    if (cur && cur.getAttribute('data-period') === p) return;
+    var b = d.querySelector('.jl-period[data-period="' + p + '"]');
+    if (b && !b.disabled) b.click();
+  } catch (e) {}
+}
+function selectTheme() {
+  if (!dark) return;
+  try {
+    var d = f.contentDocument;
+    if (d.documentElement.getAttribute('data-theme') === 'dark') return;
+    var t = d.querySelector('[data-theme-toggle]');
+    if (t) t.click();
+  } catch (e) {}
+}
+f.addEventListener('load', function () {
+  setTimeout(function () { selectTheme(); selectPeriod(); fit(); }, 800);
+  setTimeout(function () { selectTheme(); selectPeriod(); fit(); }, 3000);
+  setTimeout(function () { selectTheme(); selectPeriod(); fit(); }, 6000);
+  setInterval(function () { selectTheme(); selectPeriod(); fit(); }, 2000);
+});
+</script>
+</body></html>
