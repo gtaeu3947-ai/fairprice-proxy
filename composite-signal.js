@@ -5,7 +5,7 @@
  *   1) 가치          (25점) : S-RIM B안 괴리율 — 현재가 < 적정가(저평가)일수록 고득점
  *   2) 수급·모멘텀    (15점) : 기관·외인 순매수(flowStrength) / 거래량 비율 / 5일 단기 추세
  *   3) 피보나치 파동  (20점) : 최근 15봉 내 2파·3파 매수(▲) 또는 waveGuide 지지 구간
- *   4) Squeeze Momentum(20점): 최근 5봉 내 응축 해제(sqzOff) · 양수 상승 가속(lime) · 하락 둔화(maroon)
+ *   4) Squeeze Momentum(20점): 최근 5봉 내 전환 타점 — 응축 해제 상방 발산·0선 돌파(20) · 하늘색 전환 선취매(18/16) · 양수 상승 가속(16) · 응축 해제(14) · 장기 둔화 지속(8) · 하락 가속(0)
  *   5) 추세 전환      (20점) : 최근 10봉 내 SuperTrend/UT Bot BUY 신호 또는 현재 상승 추세
  *
  * ⚠ 투자 권유가 아닌 참고용 스크리닝 기준이다. 모든 숫자는 공개 시세·재무 데이터에서 계산한 값이며
@@ -168,7 +168,16 @@
     };
   }
 
-  /* ─────────── 4) Squeeze Momentum (20점) ─────────── */
+  /* ─────────── 4) Squeeze Momentum (20점) — 전환 타점 가중치 ───────────
+     최근 5봉 기준. Squeeze Momentum의 4색(상승 가속 lime · 상승 둔화 green · 하락 가속 red · 하락 둔화 maroon)과
+     전환 첫 봉 플래그(turnUp1 · zeroCrossUp · fireUp)로 진입 타점의 단계를 구분한다.
+       · 20점 pass — SQZ 발산돌파 : fireUp(응축 해제 상방 발산) 또는 zeroCrossUp(0선 상향 돌파) + 확인(ST/UT BUY 또는 양수 lime 가속)
+       · 18점 pass — SQZ 선취매(전환) : turnUp1(진한 파랑 → 연한 하늘색 전환 첫 봉) 최근 1~3봉 + 응축 ON(sqzOn)  (응축 해제 상태면 16점)
+       · 16점 pass — SQZ 상승가속 : 양수 lime (양수 상승 가속)
+       · 14점 pass — SQZ 응축해제 : sqzOff
+       ·  8점 fail — SQZ 둔화 지속 : 이미 4봉 이상 이어지는 maroon (오래된 하락 둔화)
+       ·  0점 fail — SQZ 하락가속(red 등)
+  */
   function scoreSqueeze(bars) {
     const w = WEIGHTS.squeeze;
     const IND = getIndicators();
@@ -183,37 +192,122 @@
     }
     const lastIdx = list.length - 1;
     const fromIdx = Math.max(0, list.length - 5);
+    const hasFlag = (name, i) => Array.isArray(sq[name]) && !!sq[name][i];
+
+    /* 2차 확인 — ST/UT BUY(이벤트 전후 ~ 최근) 또는 양수 lime 가속 */
+    let confirmSrc = null;
+    function squeezeConfirm(i) {
+      for (let j = i; j <= lastIdx; j++) {
+        const v = num(sq.val[j]);
+        if (sq.color[j] === 'lime' && v !== null && v > 0) return '양수 lime 가속';
+      }
+      if (!confirmSrc) {
+        let st = null, ut = null;
+        try { st = typeof IND.supertrend === 'function' ? IND.supertrend(list, 10, 3) : null; } catch { st = null; }
+        try { ut = typeof IND.utBot === 'function' ? IND.utBot(list, 1, 10) : null; } catch { ut = null; }
+        confirmSrc = { st, ut };
+      }
+      const inWin = s => s && s.side === 'buy' && s.idx >= Math.max(0, i - 1) && s.idx <= lastIdx;
+      if (confirmSrc.st && Array.isArray(confirmSrc.st.signals) && confirmSrc.st.signals.some(inWin)) return 'ST BUY';
+      if (confirmSrc.ut && Array.isArray(confirmSrc.ut.signals) && confirmSrc.ut.signals.some(inWin)) return 'UT BUY';
+      return null;
+    }
+
+    /* 1) 최고 20점 — 발산돌파: fireUp 또는 zeroCrossUp(+확인) */
     for (let i = lastIdx; i >= fromIdx; i--) {
       const val = num(sq.val[i]);
-      const prev = i > 0 ? num(sq.val[i - 1]) : null;
-      const color = sq.color[i];
       if (val === null) continue;
-      if (color === 'lime' && val > 0) {
+      const age = lastIdx - i;
+      if (hasFlag('fireUp', i)) {
         return {
-          key: 'squeeze', weight: w, pass: true, score: w, label: 'SQZ 상승가속',
+          key: 'squeeze', weight: w, pass: true, score: w, label: 'SQZ 발산돌파',
+          detail: '응축 해제 상방 발산(fireUp) · ' + age + '봉 전' + (val > 0 ? ' · 모멘텀 양수' : ''),
+          tier: 'fireUp', idx: i, color: sq.color[i] || null, val: round2(val),
+        };
+      }
+      if (hasFlag('zeroCrossUp', i)) {
+        const cf = squeezeConfirm(i);
+        if (cf) {
+          return {
+            key: 'squeeze', weight: w, pass: true, score: w, label: 'SQZ 발산돌파',
+            detail: '0선 상향 돌파(zeroCrossUp) + ' + cf + ' 확인 · ' + age + '봉 전',
+            tier: 'zeroCrossUp', confirm: cf, idx: i, color: sq.color[i] || null, val: round2(val),
+          };
+        }
+      }
+    }
+
+    /* 2) 높음 18점 — 선취매(전환): 최근 1~3봉 내 turnUp1 + 응축 ON (응축 해제 상태면 16점) */
+    let turnOff = -1;
+    for (let i = lastIdx; i >= fromIdx && (lastIdx - i) <= 2; i--) {
+      const val = num(sq.val[i]);
+      if (val === null || !hasFlag('turnUp1', i)) continue;
+      if (sq.sqzOn && sq.sqzOn[i]) {
+        return {
+          key: 'squeeze', weight: w, pass: true, score: 18, label: 'SQZ 선취매(전환)',
+          detail: '진한 파랑 → 연한 하늘색 전환 첫 봉(turnUp1) · ' + (lastIdx - i) + '봉 전 · 응축 ON',
+          tier: 'turnUp1', idx: i, color: sq.color[i] || null, val: round2(val),
+        };
+      }
+      if (turnOff < 0) turnOff = i;
+    }
+    if (turnOff >= 0) {
+      return {
+        key: 'squeeze', weight: w, pass: true, score: 16, label: 'SQZ 선취매(전환)',
+        detail: '진한 파랑 → 연한 하늘색 전환 첫 봉(turnUp1) · ' + (lastIdx - turnOff) + '봉 전 · 응축 해제 상태',
+        tier: 'turnUp1', idx: turnOff, color: sq.color[turnOff] || null, val: round2(num(sq.val[turnOff])),
+      };
+    }
+
+    /* 3) 보통 16점 — 양수 lime 상승 가속 (최근 5봉 내) */
+    for (let i = lastIdx; i >= fromIdx; i--) {
+      const val = num(sq.val[i]);
+      if (val === null) continue;
+      if (sq.color[i] === 'lime' && val > 0) {
+        return {
+          key: 'squeeze', weight: w, pass: true, score: 16, label: 'SQZ 상승가속',
           detail: '모멘텀 양수 상승 가속(lime) · ' + (lastIdx - i) + '봉 전' + (sq.sqzOn[i] ? ' · 응축 유지' : ''),
-          idx: i, color, val: round2(val),
-        };
-      }
-      if (color === 'maroon' && val < 0 && (prev === null || val > prev)) {
-        return {
-          key: 'squeeze', weight: w, pass: true, score: w, label: 'SQZ 하락둔화',
-          detail: '음수 모멘텀 하락 둔화(maroon → 반등) · ' + (lastIdx - i) + '봉 전',
-          idx: i, color, val: round2(val),
-        };
-      }
-      if (sq.sqzOff && sq.sqzOff[i]) {
-        return {
-          key: 'squeeze', weight: w, pass: true, score: w, label: 'SQZ 응축해제',
-          detail: '변동성 응축 해제(sqzOff) · ' + (lastIdx - i) + '봉 전',
-          idx: i, color, val: round2(val),
+          tier: 'lime', idx: i, color: sq.color[i], val: round2(val),
         };
       }
     }
+
+    /* 4) 현재 봉이 음수 모멘텀 — 약함 8점(장기 둔화 지속) / 0점(하락 가속) */
+    const lastColor = sq.color[lastIdx];
+    const lastVal = num(sq.val[lastIdx]);
+    if (lastColor === 'maroon' && lastVal !== null) {
+      let streak = 0;
+      for (let k = lastIdx; k >= 0 && sq.color[k] === 'maroon'; k--) streak++;
+      return {
+        key: 'squeeze', weight: w, pass: false, score: 8, label: 'SQZ 둔화 지속',
+        detail: '하락 둔화(maroon) ' + streak + '봉째 지속 — 이미 오래된 둔화라 신규 전환 타점이 아닙니다.',
+        tier: 'maroon', idx: lastIdx, color: lastColor, val: round2(lastVal),
+      };
+    }
+    if (lastColor === 'red' && lastVal !== null) {
+      return {
+        key: 'squeeze', weight: w, pass: false, score: 0, label: 'SQZ 하락가속',
+        detail: '음수 모멘텀 하락 가속(red) — 하락 변동성 확대 구간',
+        tier: 'red', idx: lastIdx, color: lastColor, val: round2(lastVal),
+      };
+    }
+
+    /* 5) 보통 14점 — 변동성 응축 해제(sqzOff): 현재 봉이 음수 모멘텀이 아닐 때 */
+    for (let i = lastIdx; i >= fromIdx; i--) {
+      if (sq.sqzOff && sq.sqzOff[i]) {
+        return {
+          key: 'squeeze', weight: w, pass: true, score: 14, label: 'SQZ 응축해제',
+          detail: '변동성 응축 해제(sqzOff) · ' + (lastIdx - i) + '봉 전',
+          tier: 'sqzOff', idx: i, color: sq.color[i] || null, val: round2(num(sq.val[i])),
+        };
+      }
+    }
+
+    /* 6) 0점 — 뚜렷한 전환·가속 신호 없음 */
     return {
       key: 'squeeze', weight: w, pass: false, score: 0, label: 'SQZ 신호 없음',
-      detail: '최근 5봉 내 응축 해제·상승 가속·하락 둔화 신호가 없습니다.',
-      idx: lastIdx, color: sq.color[lastIdx] || null, val: sq.val[lastIdx] != null ? round2(sq.val[lastIdx]) : null,
+      detail: '최근 5봉 내 발산 돌파·하늘색 전환·상승 가속·응축 해제 신호가 없습니다.',
+      idx: lastIdx, color: lastColor || null, val: lastVal != null ? round2(lastVal) : null,
     };
   }
 

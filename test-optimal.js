@@ -56,13 +56,21 @@ const SERIES_FN = {
   flatup: i => (i < 150 ? 100 + Math.sin(i * 0.5) * 0.4 : 100 + (i - 150) * 0.9),
   down: i => 300 - i * 0.8,                                                 // 하락 추세
 };
+const barsFromFn = fn => SERIES_DATES.map((date, i) => {
+  const c = Math.round(fn(i) * 100) / 100;
+  return { date, open: Math.round((c - 0.3) * 100) / 100, high: Math.round((c + 0.8) * 100) / 100, low: Math.round((c - 0.8) * 100) / 100, close: c, volume: 1000000 + (i % 7) * 100000 };
+});
 function makeBars(kind) {
   const fn = SERIES_FN[kind] || SERIES_FN.up;
-  return SERIES_DATES.map((date, i) => {
-    const c = Math.round(fn(i) * 100) / 100;
-    return { date, open: Math.round((c - 0.3) * 100) / 100, high: Math.round((c + 0.8) * 100) / 100, low: Math.round((c - 0.8) * 100) / 100, close: c, volume: 1000000 + (i % 7) * 100000 };
-  });
+  return barsFromFn(fn);
 }
+/* Squeeze 전환 타점 픽스처 — 180봉 사인파(주기·위상·기울기 조정) */
+const SQUEEZE_FIX = {
+  fireUp: barsFromFn(i => 100 + 5 * Math.sin(2 * Math.PI * i / 50 + 2) + 0.5 * i),     // 176봉 전후 응축 ON → 해제 + 양수 발산
+  zeroCross: barsFromFn(i => 100 + 5 * Math.sin(2 * Math.PI * i / 20 + 1.5) + 0.2 * i), // 179봉 0선 상향 돌파(양수 lime)
+  turnUpOn: barsFromFn(i => 100 + 5 * Math.sin(2 * Math.PI * i / 35 + 4.5) + 0.5 * i),  // 179봉 진한 파랑(red) → 연한 하늘색(maroon) + 응축 ON
+  turnUpOff: barsFromFn(i => 100 + 5 * Math.sin(2 * Math.PI * i / 20 + 0.5)),            // 179봉 하늘색 전환(응축 해제 상태)
+};
 const CODE_SERIES = { '005930': 'up', '000660': 'down', '207940': 'pullback', '373220': 'quad' };
 function chartApiText(code) {
   const bars = makeBars(CODE_SERIES[code] || 'up');
@@ -144,6 +152,7 @@ const INTRADAY_STATE = {
   check('모바일 390px 가로 넘침 방지 CSS — overflow-wrap:anywhere · min-width:0 · 1열 그리드', optSrc.includes('overflow-wrap:anywhere') && optSrc.includes('min-width:0') && optSrc.includes('grid-template-columns:minmax(0,1fr)') && optSrc.includes('@media (max-width:560px)') && optSrc.includes('max-width:100%'));
   check('terminal-shell.js 전역 탭 — 종합(optimal.html)이 터미널 다음·계산기 앞(공개)', /\{ key: 'optimal',\s*href: 'optimal\.html',\s*label: '종합' \}/.test(shellJs) && shellJs.indexOf("key: 'terminal'") < shellJs.indexOf("key: 'optimal'") && shellJs.indexOf("key: 'optimal'") < shellJs.indexOf("key: 'calculator'") && !/key: 'optimal'[^}]*owner/.test(shellJs));
   check('server.js — GET /optimal.html 라우트 · GET /api/optimal-signals 라우트 · 15분 캐시/3분 쿨다운/동시성 4/최대 30', srvSrc.includes("app.get('/optimal.html'") && srvSrc.includes("app.get('/api/optimal-signals'") && srvSrc.includes('OPTIMAL_CACHE_MS = 15 * 60 * 1000') && srvSrc.includes('OPTIMAL_REFRESH_COOLDOWN_MS = 3 * 60 * 1000') && srvSrc.includes('OPTIMAL_CONCURRENCY = 4') && srvSrc.includes('OPTIMAL_MAX_STOCKS = 30') && srvSrc.includes('OPTIMAL_BARS = 180'));
+  check('SCORING MODEL — Squeeze 1차 선취매(하늘색 전환)·2차 발산돌파 기준 한 줄 반영', optSrc.includes('1차 선취매') && optSrc.includes('2차 발산돌파') && optSrc.includes('연한 하늘색 전환 첫 1~3봉') && optSrc.includes('응축 해제↑') && optSrc.includes('장기 둔화 8'));
   check('terminal.html preset=optimal — fib·sqz·st·ut·sma 자동 ON 배선', termSrc.includes("if (preset === 'optimal'){") && termSrc.includes("['fib', 'sqz', 'st', 'ut', 'sma'].forEach") && termSrc.includes('applyUrlPreset();'));
 
   /* ══════════════ 2. composite-signal.js 단위 검사 ══════════════ */
@@ -171,9 +180,16 @@ const INTRADAY_STATE = {
   check('피보나치 파동(20점) — waveGuide 상승 추세 지지/초입 구간도 통과 · 하락 추세는 fail', wUp.pass === true && wUp.score === 20 && /파동/.test(wUp.label) && wDown.pass === false && wDown.score === 0, { wUp, wDown });
 
   const sQuad = CS.scoreSqueeze(barsQuad), sPull = CS.scoreSqueeze(barsPull), sFlatUp = CS.scoreSqueeze(barsFlatUp), sDown = CS.scoreSqueeze(barsDown);
-  check('Squeeze Momentum(20점) — 최근 5봉 내 양수 상승 가속(lime) → 20점 · "SQZ 상승가속"', sQuad.pass === true && sQuad.score === 20 && sQuad.label === 'SQZ 상승가속', sQuad);
-  check('Squeeze Momentum(20점) — 하락 둔화(maroon → 반등) → 20점 · "SQZ 하락둔화"', sPull.pass === true && sPull.score === 20 && sPull.label === 'SQZ 하락둔화', sPull);
-  check('Squeeze Momentum(20점) — 응축 해제(sqzOff) → 20점 · "SQZ 응축해제"', sFlatUp.pass === true && sFlatUp.score === 20 && sFlatUp.label === 'SQZ 응축해제' && sDown.pass === true, { sFlatUp, sDown });
+  const sFire = CS.scoreSqueeze(SQUEEZE_FIX.fireUp), sZero = CS.scoreSqueeze(SQUEEZE_FIX.zeroCross), sTurnOn = CS.scoreSqueeze(SQUEEZE_FIX.turnUpOn), sTurnOff = CS.scoreSqueeze(SQUEEZE_FIX.turnUpOff);
+  check('Squeeze 최고(20점, pass) — 발산돌파: fireUp(응축 해제 상방 발산) → 20점 · "SQZ 발산돌파"', sFire.pass === true && sFire.score === 20 && sFire.label === 'SQZ 발산돌파' && sFire.tier === 'fireUp', sFire);
+  check('Squeeze 최고(20점, pass) — 발산돌파: zeroCrossUp(0선 상향 돌파) + 양수 lime 가속 확인 → 20점 · "SQZ 발산돌파"', sZero.pass === true && sZero.score === 20 && sZero.label === 'SQZ 발산돌파' && sZero.tier === 'zeroCrossUp' && /lime/.test(sZero.confirm || ''), sZero);
+  check('Squeeze 높음(18점, pass) — 선취매(전환): turnUp1(진한 파랑 → 연한 하늘색 전환 첫 봉) + 응축 ON → 18점 · "SQZ 선취매(전환)"', sTurnOn.pass === true && sTurnOn.score === 18 && sTurnOn.label === 'SQZ 선취매(전환)' && sTurnOn.tier === 'turnUp1' && /응축 ON/.test(sTurnOn.detail), sTurnOn);
+  check('Squeeze 선취매(전환) — 응축 해제 상태의 하늘색 전환 첫 봉은 16점 · 같은 "SQZ 선취매(전환)"', sTurnOff.pass === true && sTurnOff.score === 16 && sTurnOff.label === 'SQZ 선취매(전환)' && /응축 해제/.test(sTurnOff.detail), sTurnOff);
+  check('Squeeze 보통(16점, pass) — 양수 상승 가속(lime) → 16점 · "SQZ 상승가속"', sQuad.pass === true && sQuad.score === 16 && sQuad.label === 'SQZ 상승가속', sQuad);
+  check('Squeeze 보통(14점, pass) — 응축 해제(sqzOff) → 14점 · "SQZ 응축해제"', sFlatUp.pass === true && sFlatUp.score === 14 && sFlatUp.label === 'SQZ 응축해제' && sFlatUp.tier === 'sqzOff', sFlatUp);
+  check('Squeeze 약함(8점, fail) — 이미 4봉 이상 이어진 maroon(장기 둔화) → 8점 fail · "SQZ 둔화 지속"', sPull.pass === false && sPull.score === 8 && sPull.label === 'SQZ 둔화 지속' && /(\d+)봉째/.test(sPull.detail) && Number((sPull.detail.match(/(\d+)봉째/) || [])[1]) >= 4, sPull);
+  check('Squeeze 0점(fail) — 하락 가속(red) → 0점 · "SQZ 하락가속"', sDown.pass === false && sDown.score === 0 && sDown.label === 'SQZ 하락가속', sDown);
+  check('Squeeze 가중치 서열 — 발산돌파 20 > 선취매 18 > 상승가속 16 > 응축해제 14 > 장기 둔화 8 > 하락가속 0', sFire.score > sTurnOn.score && sTurnOn.score > sQuad.score && sQuad.score > sFlatUp.score && sFlatUp.score > sPull.score && sPull.score > sDown.score, [sFire.score, sTurnOn.score, sQuad.score, sFlatUp.score, sPull.score, sDown.score]);
 
   const tUp = CS.scoreTrend(barsUp), tDown = CS.scoreTrend(barsDown), tPull = CS.scoreTrend(barsPull);
   check('추세 전환(20점) — SuperTrend 상승 추세/BUY → 20점 · "ST 상승추세"', tUp.pass === true && tUp.score === 20 && /^ST /.test(tUp.label), tUp);
@@ -181,7 +197,7 @@ const INTRADAY_STATE = {
 
   const allPass = CS.evaluateSignal({ code: '005930', name: '삼성전자', price: 70000, fairPrice: 100000, flow: { flowStrength: 0.05, volumeRatio: 1.5, shortReturnPct: 6 }, bars: barsUp });
   const itemSum = Object.values(allPass.items).reduce((s, it) => s + it.score, 0);
-  check('evaluateSignal — 5개 항목 모두 충족: totalScore 100 · matchCount 5/5 · 괴리율 -30% 자동 계산', allPass.totalScore === 100 && allPass.maxMatches === 5 && allPass.matchCount === 5 && allPass.gapPct === -30 && itemSum === allPass.totalScore && allPass.disclaimer === CS.DISCLAIMER, { total: allPass.totalScore, match: allPass.matchCount, gap: allPass.gapPct });
+  check('evaluateSignal — 5개 항목 모두 충족: totalScore 94(가치 25 + 수급 15 + 파동 20 + SQZ 응축해제 14 + 추세 20) · matchCount 5/5 · 괴리율 -30% 자동 계산', allPass.totalScore === 94 && allPass.maxMatches === 5 && allPass.matchCount === 5 && allPass.gapPct === -30 && itemSum === allPass.totalScore && allPass.items.squeeze.score === 14 && allPass.disclaimer === CS.DISCLAIMER, { total: allPass.totalScore, match: allPass.matchCount, gap: allPass.gapPct });
   check('evaluateSignal — 각 항목에 pass(boolean)·score(number)·label(string) 반환', ['value', 'flow', 'wave', 'squeeze', 'trend'].every(k => { const it = allPass.items[k]; return it && typeof it.pass === 'boolean' && typeof it.score === 'number' && it.score >= 0 && it.score <= it.weight && typeof it.label === 'string' && it.label.length > 0; }));
   const bad = CS.evaluateSignal({ code: '000660', name: 'SK하이닉스', price: 120000, fairPrice: 100000, flow: { flowStrength: -0.05, volumeRatio: 1.46, shortReturnPct: -4 }, bars: barsDown });
   check('evaluateSignal — 고평가·수급 약세·하락 추세: 낮은 점수(≤30) · 일치 1개 이하 · 가치 fail', bad.totalScore <= 30 && bad.matchCount <= 1 && bad.items.value.pass === false && bad.gapPct === 20, { total: bad.totalScore, match: bad.matchCount, gap: bad.gapPct });
@@ -282,8 +298,8 @@ const INTRADAY_STATE = {
     const s207940 = res.find(r => r.code === '207940');
     check('삼성전자(005930) — 저평가 -30%·수급 순매수·상승 추세: 5/5 충족 · totalScore ≥ 90', s005930 && s005930.matchCount === 5 && s005930.totalScore >= 90 && s005930.gapPct === -30 && s005930.items.value.label === '저평가 -30%' && s005930.price === 70000 && s005930.fairPrice === 100000, s005930 && { total: s005930.totalScore, match: s005930.matchCount, items: Object.fromEntries(Object.entries(s005930.items).map(([k, v]) => [k, v.label + ':' + v.pass + ':' + v.score])) });
     check('SK하이닉스(000660) — 고평가 +20%·수급 약세·하락 추세: 낮은 점수 · Samsung보다 낮음', s000660 && s000660.matchCount <= 1 && s000660.totalScore <= 30 && s005930.totalScore > s000660.totalScore && s000660.items.value.pass === false, s000660 && { total: s000660.totalScore, match: s000660.matchCount });
-    check('삼성바이오로직스(207940) — 저평가 -25% + 2파 눌림 + SQZ 하락둔화 → 4/5 충족', s207940 && s207940.matchCount === 4 && s207940.items.wave.label === '2파 눌림' && s207940.items.value.pass === true && s207940.items.trend.pass === false, s207940 && { total: s207940.totalScore, match: s207940.matchCount, items: Object.fromEntries(Object.entries(s207940.items).map(([k, v]) => [k, v.label + ':' + v.pass])) });
-    check('요약 summary — scanned 4 · matched4/matched3 · universe 4', first.json.summary && first.json.summary.universe === 4 && first.json.summary.scanned === 4 && first.json.summary.matched4 >= 3 && first.json.summary.matched3 >= 3 && first.json.sourceStateAt === INTRADAY_STATE.updatedAt && first.json.options.regime === 'up' && first.json.options.kbasePct === 4.64, first.json.summary);
+    check('삼성바이오로직스(207940) — 저평가 -25% + 2파 눌림 + SQZ 둔화 지속(8점 fail) → 3/5 충족', s207940 && s207940.matchCount === 3 && s207940.items.wave.label === '2파 눌림' && s207940.items.value.pass === true && s207940.items.trend.pass === false && s207940.items.squeeze.label === 'SQZ 둔화 지속' && s207940.items.squeeze.score === 8 && s207940.items.squeeze.pass === false, s207940 && { total: s207940.totalScore, match: s207940.matchCount, items: Object.fromEntries(Object.entries(s207940.items).map(([k, v]) => [k, v.label + ':' + v.pass + ':' + v.score])) });
+    check('요약 summary — scanned 4 · matched4 2(삼성전자·LG에너지솔루션) · matched3 3 · universe 4', first.json.summary && first.json.summary.universe === 4 && first.json.summary.scanned === 4 && first.json.summary.matched4 === 2 && first.json.summary.matched3 === 3 && first.json.sourceStateAt === INTRADAY_STATE.updatedAt && first.json.options.regime === 'up' && first.json.options.kbasePct === 4.64, first.json.summary);
     check('응답에 투자 권유 아님 안내 문구(disclaimer) 포함', typeof first.json.disclaimer === 'string' && first.json.disclaimer.includes('투자 권유가 아닙니다') && first.json.disclaimer.includes('참고용 스크리닝 기준'));
     check('일봉 180봉·수급 1회씩 업스트림 호출(4종목) · 동시 요청은 4종목 내', calls.chart === 4 && calls.trend === 4 && Object.keys(calls.byCode).length === 4 && maxUpActive <= 8, { calls, maxUpActive });
 

@@ -992,6 +992,7 @@
   var ST_UT_MARKER_MAX_NARROW = 6;     // 모바일(좁은 화면)에서 한 지표당 최대 전환 마커 수
   var ST_UT_MARKER_MAX_WIDE = 10;      // PC에서 한 지표당 최대 전환 마커 수
   var SQZ_DOT_MIN_PX = 3.2;            // Squeeze 0선 응축/해제 점 최소 중심 간격(px)
+  var SQZ_TURN_MIN_PX = 18;            // Squeeze 하늘색 전환(▲) 마커 최소 중심 간격(px) — 1200봉 전체에서 겹침 방지
   var CHART_TARGETS = {
     main:  { cv:'chartCanvas', wrap:'chartWrap', readout:'chartReadout', legend:'chartLegend', msg:'chartMsg', hover:'hoverIdx', meta:'chartMeta' },
     focus: { cv:'focusChartCanvas', wrap:'focusChartWrap', readout:'focusChartReadout', legend:'focusChartLegend', msg:'focusChartMsg', hover:'focusHoverIdx', meta:'focusChartMeta' }
@@ -1322,7 +1323,7 @@
       lg.push('<span class="lg"><span class="ln" style="border-color:' + P.wrLine + '"></span>Williams %R(14) <span class="mut">-20 / -50 / -80</span></span>');
     }
     if (ind.sqz){
-      lg.push('<span class="lg"><span class="ln" style="border-color:' + P.sqzLabel + '"></span>Squeeze Momentum <span class="sw" style="background:' + P.sqzUpFast + '"></span>+가속 <span class="sw" style="background:' + P.sqzUpSlow + '"></span>+둔화 <span class="sw" style="background:' + P.sqzDownFast + '"></span>−가속 <span class="sw" style="background:' + P.sqzDownSlow + '"></span>−둔화 <span class="sw" style="background:' + P.sqzOnDot + ';border-radius:50%"></span>응축 <span class="sw" style="background:' + P.sqzOffDot + ';border-radius:50%"></span>해제</span>');
+      lg.push('<span class="lg"><span class="ln" style="border-color:' + P.sqzLabel + '"></span>Squeeze Momentum <span class="sw" style="background:' + P.sqzUpFast + '"></span>+가속 <span class="sw" style="background:' + P.sqzUpSlow + '"></span>+둔화 <span class="sw" style="background:' + P.sqzDownFast + '"></span>−가속 <span class="sw" style="background:' + P.sqzDownSlow + '"></span>−둔화 <span class="sw" style="background:' + P.sqzOnDot + ';border-radius:50%"></span>응축 <span class="sw" style="background:' + P.sqzOffDot + ';border-radius:50%"></span>해제 <b style="color:' + P.sqzTurnUp + ';font-weight:700">▲</b>하늘색 전환(1차)</span>');
     }
     if (ind.ut){
       var utLgRes = (IND && IND.utBot && all.length) ? IND.utBot(all, 1, 10) : null;
@@ -1395,6 +1396,15 @@
     renderChartPanel();
   }
 
+  /* Squeeze 전환 타점 읽기줄 표기 — 응축 해제 상방 발산 / 0선 상향 돌파 / 하늘색 전환 첫 봉 */
+  function sqzTurnTag(sq, gi){
+    if (!sq) return '';
+    if (sq.fireUp && sq.fireUp[gi]) return ' · 응축 해제↑';
+    if (sq.zeroCrossUp && sq.zeroCrossUp[gi]) return ' · 0선 돌파';
+    if (sq.turnUp1 && sq.turnUp1[gi]) return ' · 하늘색 전환';
+    return '';
+  }
+
   function updateReadout(idx, target){
     var T = CHART_TARGETS[target || 'main'] || CHART_TARGETS.main;
     var el = $(T.readout); if (!el) return;
@@ -1427,7 +1437,7 @@
       if (indR.cmf && md.sub.cmf) bits.push('CMF ' + fmtSubVal(md.sub.cmf[gI], 2));
       if (indR.wr && md.sub.wr) bits.push('W%R ' + fmtSubVal(md.sub.wr[gI], 1));
       if (indR.vwap && md.sub.vwap && md.sub.vwap[i] !== null && md.sub.vwap[i] !== undefined) bits.push('VWAP ' + fmt(Math.round(md.sub.vwap[i])));
-      if (indR.sqz && md.sub.sqz && md.sub.sqz.val[gI] !== null && md.sub.sqz.val[gI] !== undefined) bits.push('SQZ ' + fmtSubVal(md.sub.sqz.val[gI], 1) + (md.sub.sqz.sqzOn[gI] ? ' 응축' : ''));
+      if (indR.sqz && md.sub.sqz && md.sub.sqz.val[gI] !== null && md.sub.sqz.val[gI] !== undefined) bits.push('SQZ ' + fmtSubVal(md.sub.sqz.val[gI], 1) + (md.sub.sqz.sqzOn[gI] ? ' 응축' : '') + sqzTurnTag(md.sub.sqz, gI));
       if (indR.ut && md.sub.ut && md.sub.ut.pos) bits.push('UT ' + (md.sub.ut.pos[gI] === 1 ? '롱' : (md.sub.ut.pos[gI] === -1 ? '숏' : '대기')));
       if (bits.length) el.innerHTML += ' · <span class="mut">' + bits.join(' · ') + '</span>';
     }
@@ -1487,7 +1497,7 @@
       /* TOP3 — VWAP · Squeeze Momentum · UT Bot Alerts (다크 · 한국 증시 관례: 상승 빨강 / 하락 파랑) */
       vwapLine:'#2DD4BF', sqzLabel:'#64D2FF',
       sqzUpFast:'#FF453A', sqzUpSlow:'#FF8A80', sqzDownFast:'#0A5BD6', sqzDownSlow:'#5EA9FF',
-      sqzOnDot:'#FF9F0A', sqzOffDot:'#636366',
+      sqzOnDot:'#FF9F0A', sqzOffDot:'#636366', sqzTurnUp:'#FF9F0A',
       utUp:'#FF453A', utDown:'#2DD4BF', utUpBg:'rgba(255,69,58,0.18)', utDownBg:'rgba(45,212,191,0.18)',
       subPanelBg:'rgba(255,255,255,0.028)', subTitle:'rgba(235,235,245,0.86)',
       obZoneFill:'rgba(255,69,58,0.10)', osZoneFill:'rgba(10,132,255,0.10)',
@@ -1534,7 +1544,7 @@
       /* TOP3 — VWAP · Squeeze Momentum · UT Bot Alerts (라이트 · 한국 증시 관례: 상승 빨강 / 하락 파랑) */
       vwapLine:'#00897B', sqzLabel:'#0071A4',
       sqzUpFast:'#FF3B30', sqzUpSlow:'#FF9E99', sqzDownFast:'#0050C8', sqzDownSlow:'#7FB6FF',
-      sqzOnDot:'#1D1D1F', sqzOffDot:'#AEAEB2',
+      sqzOnDot:'#1D1D1F', sqzOffDot:'#AEAEB2', sqzTurnUp:'#FF3B30',
       utUp:'#FF3B30', utDown:'#0D9488', utUpBg:'rgba(255,59,48,0.12)', utDownBg:'rgba(13,148,136,0.14)',
       subPanelBg:'rgba(0,0,0,0.022)', subTitle:'rgba(29,29,31,0.84)',
       obZoneFill:'rgba(255,59,48,0.08)', osZoneFill:'rgba(0,122,255,0.08)',
@@ -2869,8 +2879,30 @@
             ctx.fillStyle = onS ? P.sqzOnDot : P.sqzOffDot;
             ctx.fill();
           }
+          /* 전환 타점 ▲ — 진한 파랑(red) → 연한 하늘색(maroon) 전환 첫 봉의 막대 끝 아래에 작은 상향 삼각형.
+             오른쪽(최신)부터 그리며 최소 SQZ_TURN_MIN_PX 간격을 둬 1200봉에서도 겹치지 않게 한다. */
+          var sqzTurnLastX = Infinity;
+          for (var sbSt = n - 1; sbSt >= 0; sbSt--){
+            var gst = baseIdx + sbSt;
+            if (!sqzRes.turnUp1 || !sqzRes.turnUp1[gst]) continue;
+            var stv = sqzRes.val[gst];
+            if (stv === null || stv === undefined || !isFinite(stv)) continue;
+            var stx = xC(sbSt);
+            if (sqzTurnLastX - stx < SQZ_TURN_MIN_PX) continue;
+            sqzTurnLastX = stx;
+            var sty = sbYsqz(stv);
+            var triH = isFocus ? 7 : 5.6, triW = isFocus ? 8.4 : 7;
+            var triBase = Math.min(sbTop + subH - 2, sty + triH + 1.5);
+            ctx.beginPath();
+            ctx.moveTo(stx, triBase - triH);
+            ctx.lineTo(stx - triW / 2, triBase);
+            ctx.lineTo(stx + triW / 2, triBase);
+            ctx.closePath();
+            ctx.fillStyle = P.sqzTurnUp;
+            ctx.fill();
+          }
           var sbSqzLastOn = !!sqzRes.sqzOn[baseIdx + n - 1];
-          sbTitle('Squeeze ' + fmtSubVal(sbSqzLast, 1) + (sbSqzLast === null ? '' : (sbSqzLastOn ? ' · 응축 ON' : ' · 해제')), P.sqzLabel, sbTop);
+          sbTitle('Squeeze ' + fmtSubVal(sbSqzLast, 1) + (sbSqzLast === null ? '' : (sbSqzLastOn ? ' · 응축 ON' : ' · 해제')) + sqzTurnTag(sqzRes, baseIdx + n - 1), P.sqzLabel, sbTop);
         }
       }
     }

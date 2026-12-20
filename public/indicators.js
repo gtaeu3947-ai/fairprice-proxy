@@ -1107,7 +1107,11 @@
    *   noSqz  = 둘 다 아님
    *   val    = close − avg( avg(HH(kcLen), LL(kcLen)), SMA(bbLen) ) 의 선형회귀(kcLen) 끝값
    *   color  = 'lime'(양수·상승 가속) | 'green'(양수·상승 둔화) | 'red'(음수·하락 가속) | 'maroon'(음수·하락 둔화)
-   *   반환: { val[], sqzOn[], sqzOff[], noSqz[], color[] } — 봉별 배열, 워밍업 null/false
+   *   전환 타점 플래그(봉별 boolean):
+   *     turnUp1     = 직전 봉 red(하락 가속) → 현재 봉 maroon(하락 둔화) — 진한 파랑 → 연한 하늘색 전환 첫 봉(1차 선취매). 연속 maroon 중 첫 봉만 true
+   *     zeroCrossUp = 직전 봉 val <= 0 → 현재 봉 val > 0 (0선 상향 돌파, 2차 확인)
+   *     fireUp      = 직전 봉 sqzOn → 현재 봉 sqzOff 이면서 val > 0 또는 color === 'lime' (응축 해제 상방 발산)
+   *   반환: { val[], sqzOn[], sqzOff[], noSqz[], color[], turnUp1[], zeroCrossUp[], fireUp[] } — 봉별 배열, 워밍업 null/false
    */
   function squeezeMomentum(bars, bbLen, bbMult, kcLen, kcMult) {
     var list = Array.isArray(bars) ? bars : [];
@@ -1121,7 +1125,10 @@
       sqzOn: new Array(len).fill(false),
       sqzOff: new Array(len).fill(false),
       noSqz: new Array(len).fill(false),
-      color: new Array(len).fill(null)
+      color: new Array(len).fill(null),
+      turnUp1: new Array(len).fill(false),
+      zeroCrossUp: new Array(len).fill(false),
+      fireUp: new Array(len).fill(false)
     };
     if (!(nBB > 0) || !(nKC > 0) || len < Math.max(nBB, nKC)) return out;
     var closes = list.map(function (b) { return b ? num(b.close) : null; });
@@ -1201,6 +1208,14 @@
       var prev = idx > 0 && out.val[idx - 1] !== null ? out.val[idx - 1] : val;
       if (val >= 0) out.color[idx] = val > prev ? 'lime' : 'green';
       else out.color[idx] = val < prev ? 'red' : 'maroon';
+    }
+    /* 전환 타점 — 직전 봉 대비 상태가 바뀐 첫 봉에만 true */
+    for (var t = 1; t < len; t++) {
+      var tv = out.val[t], pv = out.val[t - 1];
+      if (tv === null || pv === null) continue;
+      if (out.color[t - 1] === 'red' && out.color[t] === 'maroon') out.turnUp1[t] = true;
+      if (pv <= 0 && tv > 0) out.zeroCrossUp[t] = true;
+      if (out.sqzOn[t - 1] && out.sqzOff[t] && (tv > 0 || out.color[t] === 'lime')) out.fireUp[t] = true;
     }
     return out;
   }
