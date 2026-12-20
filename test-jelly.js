@@ -200,6 +200,27 @@ function buildBreakerBars() {
     pageSrc.includes('<details class="jl-excluded"') && pageSrc.includes('제외 종목') && pageSrc.includes('plan.excluded') && pageSrc.includes('200,000원 초과'));
   check('모바일 390px 가로 넘침 방지 CSS — overflow-wrap:anywhere · min-width:0 · 1열 그리드 · @media',
     pageSrc.includes('overflow-wrap:anywhere') && pageSrc.includes('min-width:0') && pageSrc.includes('grid-template-columns:minmax(0,1fr)') && pageSrc.includes('@media (max-width:560px)') && pageSrc.includes('max-width:100%'));
+  check('jelly.html v2 — 4행 전략 비교표(compareBody·data-label) · 4곡선 토글 칩(data-series 4개) · 전략 상세 탭(data-strategy 3개)',
+    pageSrc.includes('id="compareBody"') && pageSrc.includes('id="comparePeriod"') &&
+    ['최종 평가액', '총수익률', 'MDD', '승률', '손익비', '거래 횟수', '수수료+세금', '벤치마크 대비'].every(t => pageSrc.includes(t)) &&
+    ['v1', 'trendSwing', 'indexSwitch', 'benchmark'].every(k => pageSrc.includes('data-series="' + k + '"')) &&
+    ['v1', 'trendSwing', 'indexSwitch'].every(k => pageSrc.includes('data-strategy="' + k + '"')) &&
+    pageSrc.includes('v2 ① 저회전 추세추종') && pageSrc.includes('v2 ② 지수+현금 스위칭') && pageSrc.includes('KODEX 200') &&
+    (pageSrc.match(/class="jl-tab"/g) || []).length === 3 && (pageSrc.match(/class="jl-toggle"/g) || []).length === 4);
+  check('jelly.html v2 — 4곡선 색(회색 v1 · 파랑 저회전 · 청록 지수 스위칭 · 점선 벤치마크) · 다크/라이트 팔레트 · 칩 토글',
+    pageSrc.includes('#8E8E93') && pageSrc.includes('#007AFF') && pageSrc.includes('#00A88F') &&
+    pageSrc.includes('setLineDash([5, 4])') && pageSrc.includes("getAttribute('data-theme') === 'dark'") &&
+    pageSrc.includes('state.show[sk] = !state.show[sk]') && pageSrc.includes('function renderCompare') && pageSrc.includes('function setActive'));
+  check('jelly.html v2 — 비교표 모바일 390px 카드 전환(@media 760px · td::before attr(data-label)) + 탭 클릭 렌더 연결',
+    pageSrc.includes('@media (max-width:760px)') && pageSrc.includes('content:attr(data-label)') &&
+    pageSrc.includes('.jl-compare-table{min-width:0;display:block}') &&
+    pageSrc.includes("closest('.jl-tab[data-strategy]')") && pageSrc.includes('renderOrders(p)') && pageSrc.includes('function renderTrades(p)'));
+  check('server.js — v2 전략 계산·응답(strategies: v1/trendSwing/indexSwitch) · health jellyV2 · BUILD v2',
+    srvSrc.includes('JellyStrategy.backtestTrendSwing') && srvSrc.includes('JellyStrategy.backtestIndexSwitch') &&
+    srvSrc.includes('JellyStrategy.buildNextDayTrendSwingPlan') && srvSrc.includes('JellyStrategy.buildNextDayIndexSwitchPlan') &&
+    srvSrc.includes('strategies,') && srvSrc.includes('jellyStrategyPayload(\'v1\'') &&
+    srvSrc.includes('jellyV2: true') && /const BUILD = '[^']*v2[^']*'/.test(srvSrc));
+
   check('jelly.html — Math.random 미사용 · $() 참조 ID 모두 존재',
     !/Math\.random/.test(pageSrc) && (() => {
       const refs = Array.from(pageSrc.matchAll(/\$\('([A-Za-z0-9_]+)'\)/g)).map(m => m[1]);
@@ -506,6 +527,321 @@ function buildBreakerBars() {
       })());
   }
 
+  /* ══════════════ 8b. v2 ① 저회전 추세추종 · v2 ② 지수+현금 스위칭 단위 테스트 ══════════════ */
+  console.log('\n[8b] v2 전략 — 상수·비용·진입/청산 규칙·90/10 배분·ETF 거래세 0%·미래 참조 금지');
+  const IND = require('./public/indicators.js');
+
+  /**
+   * v2 ① 픽스처 — 완만한 상승(종가 > SMA120, SMA60 > SMA120) + 신호일(S)에만 20일 고가 돌파.
+   *  · S-13..S-1 봉은 아래꼬리 -7%로 ATR(14)를 키워 2.5×ATR ≥ 8% → 손절 = -8% 고정
+   *  · S 이후 하루 +0.3% 완만 상승(고가 +0.5%라 추가 돌파 없음) → 추세 유지(고정 익절·시간 손절 없음 검증)
+   */
+  function buildTrendSwingBars(opts) {
+    opts = opts || {};
+    const N = opts.n || 175, S = opts.signalIdx || 150, start = opts.start || 20000;
+    const ds = tradingDates(N);
+    const bars = [];
+    for (let i = 0; i < N; i++) {
+      let c = start * Math.pow(1.001, i);
+      if (i === S) c = start * Math.pow(1.001, S - 1) * 1.006;
+      if (i > S) c = start * Math.pow(1.001, S - 1) * 1.006 * Math.pow(opts.postRate || 1.003, i - S);
+      const o = i > 0 ? bars[i - 1].close : c;
+      const hi = c * 1.005;
+      const lo = (i >= S - 13 && i < S) ? c * 0.93 : c * 0.999;
+      bars.push({ date: ds[i], open: r2(o), high: r2(hi), low: r2(lo), close: r2(c), volume: 1000000 });
+    }
+    return bars;
+  }
+
+  /** 종가를 idx 시점 SMA60의 factor배로 지정(아래꼬리는 유지) — 추세 이탈/휩소 픽스처용 */
+  function setCloseVsSma60(bars, idx, factor) {
+    const ma = IND.sma(bars.map(x => x.close), 60)[idx];
+    const c = r2(ma * factor);
+    bars[idx] = Object.assign({}, bars[idx], {
+      high: r2(Math.max(bars[idx].open, c) * 1.003),
+      low: r2(Math.min(bars[idx].open, c) * 0.997),
+      close: c,
+    });
+  }
+
+  /** v2 ② 픽스처 — KODEX 200 일봉(완만한 상승 1.001/일, 시가 = 전일 종가) */
+  function buildIndexSwitchBars(opts) {
+    opts = opts || {};
+    const N = opts.n || 175, ds = tradingDates(N), bars = [];
+    for (let i = 0; i < N; i++) {
+      const c = r2((opts.start || 25000) * Math.pow(1.001, i));
+      const o = i > 0 ? bars[i - 1].close : c;
+      bars.push({ date: ds[i], open: r2(o), high: r2(Math.max(o, c) * 1.003), low: r2(Math.min(o, c) * 0.997), close: c, volume: 1000000 });
+    }
+    return bars;
+  }
+
+  check('v2 ① 상수 — 20만 원 필터 · 3종목 · 투입 90%(900,000 · 슬롯 300,000) · 예비 10%(100,000) · 손절 -8%/2.5×ATR · SMA60 2일 이탈',
+    JS.V2_RULES.trendSwing.maxUnitPrice === 200000 && JS.V2_RULES.trendSwing.maxPositions === 3 &&
+    JS.V2_RULES.trendSwing.investPct === 90 && JS.V2_RULES.trendSwing.slotBudget === 300000 &&
+    JS.V2_RULES.trendSwing.reservePct === 10 && JS.V2_RULES.trendSwing.reserveCash === 100000 &&
+    JS.V2_RULES.trendSwing.stopLossPct === 8 && JS.V2_RULES.trendSwing.atrMult === 2.5 && JS.V2_RULES.trendSwing.trendExitDays === 2 &&
+    JS.V2_RULES.trendSwing.breakoutLookback === 20 && JS.V2_RULES.trendSwing.smaShort === 60 && JS.V2_RULES.trendSwing.smaLong === 120 &&
+    JS.V2_RULES.trendSwing.buyPct === 0.015 && JS.V2_RULES.trendSwing.sellPct === 0.015 && JS.V2_RULES.trendSwing.taxPct === 0.15);
+  check('v2 ② 상수 — KODEX 200(069500) 단일 · SMA60 · 90%/10% · 2일 연속 이탈 · ETF 증권거래세 0%',
+    JS.V2_RULES.indexSwitch.code === '069500' && JS.V2_RULES.indexSwitch.smaPeriod === 60 &&
+    JS.V2_RULES.indexSwitch.investPct === 90 && JS.V2_RULES.indexSwitch.reserveCash === 100000 &&
+    JS.V2_RULES.indexSwitch.exitBelowDays === 2 && JS.V2_RULES.indexSwitch.buyPct === 0.015 && JS.V2_RULES.indexSwitch.sellPct === 0.015 &&
+    JS.V2_RULES.indexSwitch.taxPct === 0 && JS.V2_FEES.etf.taxPct === 0 && JS.V2_FEES.stock.taxPct === 0.15);
+  check('v2 규칙 문구(ruleText) — 세 전략 모두 존재 · 지수 스위칭 문구에 증권거래세 0%·가짜 이자 없음 명시',
+    JS.RULE_TEXT && Array.isArray(JS.RULE_TEXT.v1) && JS.RULE_TEXT.v1.length === 5 &&
+    JS.RULE_TEXT.trendSwing.length >= 4 && JS.RULE_TEXT.trendSwing.some(s => /-8%/.test(s) && /SMA60/.test(s)) &&
+    JS.RULE_TEXT.indexSwitch.some(s => /0%/.test(s)) && JS.RULE_TEXT.indexSwitch.some(s => /가짜 이자/.test(s)));
+
+  /* ── v2 ① 진입 조건 · 손절 비율 ── */
+  const twBars = buildTrendSwingBars();
+  const twInd = JS.computeIndicators(twBars);
+  const evTwS = JS.evaluateTrendSwingEntry({ code: 'A', name: 'A', bars: twBars, ind: twInd }, 150);
+  check('v2 ① 진입 — 종가 > SMA120 & SMA60 > SMA120 & 직전 20거래일 최고가 돌파 → pass true · 사유 "20일 고가 돌파"',
+    evTwS.pass === true && evTwS.trendOk === true && evTwS.breakout === true && evTwS.signals.includes('20일 고가 돌파') &&
+    evTwS.sma60 > evTwS.sma120 && evTwS.price > evTwS.sma120 && evTwS.price > twInd.sma120[150], evTwS);
+  check('v2 ① priorHigh — 오늘 봉을 제외한 직전 20거래일 고가(130..149봉 최고가)',
+    JS.priorHigh(twBars, 150, 20) === Math.max(...twBars.slice(130, 150).map(b => b.high)) &&
+    evTwS.priorHigh === JS.priorHigh(twBars, 150, 20) && evTwS.price > evTwS.priorHigh &&
+    JS.priorHigh(twBars, 5, 20) === null);
+  check('v2 ① 손절 비율 — ATR 크면 -8% 상한 · ATR 작으면 -2.5×ATR(14)% 중 먼저 닿는 쪽',
+    JS.trendStopPct(10000, 400) === 8 && Math.abs(JS.trendStopPct(10000, 50) - 1.25) < 1e-9 &&
+    Math.abs(JS.trendStopPct(23351, 1061.0957) - 8) < 1e-9 && Math.abs(evTwS.atr14 / evTwS.price * 100 * 2.5 - 11.36) < 0.1);
+  {
+    const hiStock = { code: '000660', name: 'SK하이닉스', bars: buildSmoothBars({ start: 1200000, rate: 1.0002 }) };
+    hiStock.ind = JS.computeIndicators(hiStock.bars);
+    const evHi2 = JS.evaluateTrendSwingEntry(hiStock, hiStock.bars.length - 1);
+    const downBars2 = tradingDates(170).map((date, i) => { const c = r2(30000 * Math.pow(0.998, i)); return { date, open: r2(c * 1.001), high: r2(c * 1.004), low: r2(c * 0.996), close: c, volume: 1 }; });
+    const downStock2 = { code: '999999', name: '하락', bars: downBars2, ind: JS.computeIndicators(downBars2) };
+    const evDown2 = JS.evaluateTrendSwingEntry(downStock2, downBars2.length - 1);
+    const smoothBars2 = buildSmoothBars();
+    const evNoBreak = JS.evaluateTrendSwingEntry({ code: 'B', name: 'B', bars: smoothBars2, ind: JS.computeIndicators(smoothBars2) }, 174);
+    check('v2 ① 필터 — 1주 200,000원 초과 excluded · 하락 추세(종가 ≤ SMA120) 차단 · 돌파 없는 완만 상승은 pass false',
+      evHi2.excluded === true && evHi2.reasonCode === 'highPrice' && /200,000원 필터/.test(evHi2.reason) &&
+      evDown2.pass === false && evDown2.trendOk === false && evNoBreak.pass === false && evNoBreak.signals.length === 0,
+      { hi: evHi2.reason, down: evDown2.trend, noBreak: evNoBreak.signals });
+  }
+
+  /* ── v2 ① 백테스트 — 다음 날 시가 체결 · -8% 손절 · 갭 · 추세 이탈 2일 · 휩소 방지 · 고정익절/시간손절 없음 ── */
+  {
+    const entryPx = r2(twBars[151].open);
+    const btHold = JS.backtestTrendSwing({ A: { code: 'A', name: 'A', bars: twBars } }, { backtestDays: 25 });
+    const op = btHold.openPositions[0];
+    check('v2 ① 다음 날 시가 체결 — 150봉 돌파 신호 → 151봉 시가 진입 · 슬롯 약 300,000원 이하 정수 주수',
+      op && op.entryDate === twBars[151].date && Math.abs(op.entryPrice - entryPx) < 0.01 &&
+      op.qty === Math.floor(300000 / (entryPx * 1.00015)) && op.costBasis <= 300000 && op.costBasis > 280000 && op.stopPct === 8 &&
+      Math.abs(op.stopPrice - r2(entryPx * 0.92)) < 0.01,
+      op && { entryDate: op.entryDate, entryPrice: op.entryPrice, qty: op.qty, costBasis: op.costBasis, stopPrice: op.stopPrice });
+    check('v2 ① 고정 익절·시간 손절 없음 — +7% 상승·23거래일 보유에도 미청산(closedTrades 0 · openPositions 유지)',
+      btHold.closedTrades.length === 0 && btHold.openPositions.length === 1 && op.holdingDays === 23 && op.unrealizedPnlPct > 6 &&
+      btHold.equityCurve.every(p => p.positions <= 3), { pnl: op.unrealizedPnlPct, hd: op.holdingDays, closed: btHold.closedTrades.length });
+
+    const stopBars = JSON.parse(JSON.stringify(twBars));
+    stopBars[152] = { date: stopBars[152].date, open: r2(entryPx * 0.99), high: r2(entryPx), low: r2(entryPx * 0.90), close: r2(entryPx * 0.91), volume: 1000000 };
+    const btStop = JS.backtestTrendSwing({ A: { code: 'A', name: 'A', bars: stopBars } }, { backtestDays: 25 });
+    const trStop = btStop.closedTrades[0];
+    check('v2 ① 여유 손절 -8% — 저가가 손절가(진입가×0.92)를 뚫으면 정확히 그 가격에 청산(수익률 약 -8.17%) · 사유 "손절"',
+      trStop && trStop.finalReason === '손절' && Math.abs(trStop.exitPrice - r2(entryPx * 0.92)) < 0.01 &&
+      Math.abs(trStop.pnlPct - (-8.17)) < 0.05 && trStop.exitDate === stopBars[152].date && stopBars[152].low < trStop.exitPrice,
+      trStop && { exitPrice: trStop.exitPrice, expect: r2(entryPx * 0.92), pnlPct: trStop.pnlPct, exitDate: trStop.exitDate });
+
+    const gapBars = JSON.parse(JSON.stringify(twBars));
+    gapBars[152] = { date: gapBars[152].date, open: r2(entryPx * 0.88), high: r2(entryPx * 0.90), low: r2(entryPx * 0.86), close: r2(entryPx * 0.89), volume: 1000000 };
+    const btGap = JS.backtestTrendSwing({ A: { code: 'A', name: 'A', bars: gapBars } }, { backtestDays: 25 });
+    const trGap = btGap.closedTrades[0];
+    check('v2 ① 갭 손절 — 시가가 손절가보다 낮으면 시가 체결(갭 손실 그대로 표시)',
+      trGap && trGap.finalReason === '손절' && Math.abs(trGap.exitPrice - r2(entryPx * 0.88)) < 0.01 && trGap.pnlPct < -10,
+      trGap && { exitPrice: trGap.exitPrice, open: r2(entryPx * 0.88), pnlPct: trGap.pnlPct });
+
+    // 추세 이탈 — 종가 < SMA60 2거래일 연속 → 그다음 거래일 시가 전량 청산
+    const exitBars = JSON.parse(JSON.stringify(twBars));
+    setCloseVsSma60(exitBars, 152, 0.985);
+    setCloseVsSma60(exitBars, 153, 0.985);
+    const btExit = JS.backtestTrendSwing({ A: { code: 'A', name: 'A', bars: exitBars } }, { backtestDays: 25 });
+    const trExit = btExit.closedTrades[0];
+    check('v2 ① 추세 이탈 — 종가 < SMA60 2거래일 연속(152·153봉) → 다음 거래일(154봉) 시가 전량 청산 · 사유 "추세이탈"',
+      trExit && trExit.finalReason === '추세이탈' && trExit.exitDate === exitBars[154].date &&
+      Math.abs(trExit.exitPrice - r2(exitBars[154].open)) < 0.01 && trExit.holdingDays === 3 &&
+      btExit.closedTrades.filter(t => t.finalReason === '추세이탈').length === 1,
+      trExit && { exitDate: trExit.exitDate, exitPrice: trExit.exitPrice, nextOpen: exitBars[154].open, hd: trExit.holdingDays });
+    check('v2 ① 1일 하회 후 회복(휩소)은 청산하지 않음 — 하회→상회→하회→상회 패턴에서 미청산(openPositions 유지)',
+      (() => {
+        const b = JSON.parse(JSON.stringify(twBars));
+        setCloseVsSma60(b, 152, 0.985); setCloseVsSma60(b, 153, 1.02);
+        setCloseVsSma60(b, 154, 0.985); setCloseVsSma60(b, 155, 1.02);
+        const bt = JS.backtestTrendSwing({ A: { code: 'A', name: 'A', bars: b } }, { backtestDays: 25 });
+        return bt.closedTrades.length === 0 && bt.openPositions.length === 1 && bt.openPositions[0].pendingExit === null;
+      })());
+  }
+
+  /* ── v2 ① 자금 배분 90/10 · 최대 3종목 · 미래 참조 금지 · 다음날 계획 ── */
+  {
+    const series = {};
+    for (const code of ['A', 'B', 'C', 'D', 'E']) series[code] = { code, name: '종목' + code, bars: buildTrendSwingBars({ start: 2000 }) };
+    const bt = JS.backtestTrendSwing(series, { backtestDays: 25 });
+    const costs = bt.openPositions.reduce((s, p) => s + p.costBasis, 0);
+    check('v2 ① 최대 3종목 — 5종목이 같은 날 돌파해도 3종목(A·B·C)만 진입 · D·E 미진입 · 일별 보유 ≤ 3',
+      bt.openPositions.length === 3 && bt.openPositions.map(p => p.code).join(',') === 'A,B,C' &&
+      bt.equityCurve.every(p => p.positions <= 3) && Math.max(...bt.equityCurve.map(p => p.positions)) === 3 &&
+      !bt.closedTrades.some(t => ['D', 'E'].includes(t.code)), { open: bt.openPositions.map(p => p.code) });
+    check('v2 ① 투입 상한 90%(900,000원 · 슬롯당 300,000원) · 예비 현금 10%(100,000원) 항상 유보',
+      costs <= 900000 + 1 && costs > 850000 && bt.openPositions.every(p => p.costBasis <= 300000 && p.costBasis > 290000) &&
+      bt.equityCurve.every(p => p.cash >= 100000 - 0.01) && Math.min(...bt.equityCurve.map(p => p.cash)) < 120000,
+      { costs, minCash: Math.min(...bt.equityCurve.map(p => p.cash)), perSlot: bt.openPositions.map(p => p.costBasis) });
+
+    // 미래 참조 금지 — 손절이 일어난 기준일 이후 봉을 3배로 바꿔도 과거 곡선·거래 동일
+    const entryPx = r2(twBars[151].open);
+    const K = twBars[152].date;
+    const baseStop = JSON.parse(JSON.stringify(twBars));
+    baseStop[152] = { date: baseStop[152].date, open: r2(entryPx * 0.99), high: r2(entryPx), low: r2(entryPx * 0.90), close: r2(entryPx * 0.91), volume: 1000000 };
+    const a = JS.backtestTrendSwing({ A: { code: 'A', name: 'A', bars: baseStop } }, { backtestDays: 25 });
+    const modStop = JSON.parse(JSON.stringify(baseStop));
+    for (const b of modStop) if (b.date > K) { b.open *= 3; b.high *= 3; b.low *= 3; b.close *= 3; }
+    const b2 = JS.backtestTrendSwing({ A: { code: 'A', name: 'A', bars: modStop } }, { backtestDays: 25 });
+    const ca = a.equityCurve.filter(p => p.date <= K), cb = b2.equityCurve.filter(p => p.date <= K);
+    check('v2 ① 미래 참조 금지 — 기준일 이후 봉을 3배로 바꿔도 기준일까지의 자산 곡선·현금·보유·청산 거래 완전히 동일',
+      ca.length >= 3 && ca.length === cb.length && ca.every((p, i) => JSON.stringify(p) === JSON.stringify(cb[i])) &&
+      JSON.stringify(a.closedTrades.filter(t => t.exitDate <= K)) === JSON.stringify(b2.closedTrades.filter(t => t.exitDate <= K)) &&
+      a.closedTrades.filter(t => t.exitDate <= K).length === 1, { n: ca.length, trades: a.closedTrades.length });
+
+    // 다음 거래일 계획 — 마지막 봉 돌파 종목 1개 + 고가주 제외
+    const lastSignalBars = buildTrendSwingBars({ signalIdx: 174 });
+    const planSeries = {
+      '000950': { code: '000950', name: '전방', bars: lastSignalBars },
+      '000660': { code: '000660', name: 'SK하이닉스', bars: buildSmoothBars({ start: 1200000, rate: 1.0002 }) },
+      '005930': { code: '005930', name: '삼성전자', bars: buildSmoothBars({ start: 60000, rate: 1.0009 }) },
+    };
+    const tp = JS.buildNextDayTrendSwingPlan(planSeries, null, {});
+    const tpo = tp.orders[0];
+    check('v2 ① 다음날 계획 — 마지막 봉 돌파 종목이 주문 후보(수량 300,000원 슬롯 · 손절가 · SMA60 · 사유) · asOf 2026-12-18',
+      tp.asOf === '2026-12-18' && tp.orders.length === 1 && tpo.code === '000950' && tpo.orderable === true &&
+      tpo.qty === Math.floor(300000 / (tpo.price * 1.00015)) && tpo.amount <= 300000 &&
+      Math.abs(tpo.stopPrice - r2(tpo.price * (1 - tpo.stopPct / 100))) < 0.01 && tpo.sma60 != null && tpo.sma120 != null && tpo.priorHigh != null &&
+      tpo.reasons.includes('20일 고가 돌파') && /SMA120/.test(tpo.trend) && /SMA60/.test(tpo.trend),
+      tpo && { code: tpo.code, qty: tpo.qty, amount: tpo.amount, stopPrice: tpo.stopPrice, sma60: tpo.sma60 });
+    check('v2 ① 다음날 계획 예산 — 투입 상한 900,000 · 슬롯 300,000 · 예비 현금 100,000 · 고가주 excluded · 후보 없으면 빈 주문',
+      tp.budget.investCap === 900000 && tp.budget.perSlotBudget === 300000 && tp.budget.reserveCash === 100000 &&
+      tp.excluded.some(e => e.code === '000660' && /200,000원 필터/.test(e.reason)) &&
+      JS.buildNextDayTrendSwingPlan({ '005930': planSeries['005930'] }, null, {}).orders.length === 0);
+  }
+
+  /* ── v2 ② 지수+현금 스위칭 — 매수·2일 이탈 매도·재진입·ETF 거래세 0%·현금 대기 무이자·미래 참조 금지 ── */
+  {
+    const ixBars = buildIndexSwitchBars();
+    const ixSeries = { '069500': { code: '069500', name: 'KODEX 200', bars: ixBars } };
+    const btBase = JS.backtestIndexSwitch(ixSeries, { backtestDays: 30 });
+    const op = btBase.openPositions[0];
+    const entryPx = r2(ixBars[146].open);
+    check('v2 ② 신호 ON 매수 — 첫날 종가 > SMA60 → 146봉 시가 매수 · 가용 현금 90%(≤900,000 · 100,000원 유보) 정수 주수',
+      op && op.entryDate === ixBars[146].date && Math.abs(op.entryPrice - entryPx) < 0.01 &&
+      op.qty === Math.floor(900000 / (entryPx * 1.00015)) && op.costBasis <= 900000 && op.costBasis > 890000 &&
+      Math.min(...btBase.equityCurve.map(p => p.cash)) >= 100000 - 0.01 && btBase.state.signalOn === true,
+      op && { entryDate: op.entryDate, entryPrice: op.entryPrice, qty: op.qty, costBasis: op.costBasis, cash: btBase.state.cash });
+    check('v2 ② ETF 증권거래세 0% — 보유 중 평가에도 총세금 0 · 수수료는 매수 0.015%만',
+      btBase.totalTax === 0 && Math.abs(btBase.totalFees - r2(entryPx * op.qty * 0.00015)) < 0.05 &&
+      Math.abs(btBase.finalEquity - r2(btBase.state.cash + op.qty * ixBars[174].close)) < 0.05,
+      { tax: btBase.totalTax, fees: btBase.totalFees, expectFee: r2(entryPx * op.qty * 0.00015) });
+
+    // 1일 하회는 매도하지 않음
+    {
+      const b = JSON.parse(JSON.stringify(ixBars));
+      setCloseVsSma60(b, 152, 0.985); setCloseVsSma60(b, 153, 1.02);
+      const bt = JS.backtestIndexSwitch({ '069500': { code: '069500', name: 'KODEX 200', bars: b } }, { backtestDays: 30 });
+      check('v2 ② 1일 하회는 매도 없음 — 152봉 하회 → 153봉 회복 시 계속 보유(청산 0건)',
+        bt.trades === 0 && bt.openPositions.length === 1 && bt.openPositions[0].belowSma60Days === 0);
+    }
+
+    // 2거래일 연속 하회 → 다음 거래일 시가 전량 매도 → 그날 종가 > SMA60이면 다음날 재매수
+    {
+      const b = JSON.parse(JSON.stringify(ixBars));
+      setCloseVsSma60(b, 152, 0.985); setCloseVsSma60(b, 153, 1.02);
+      setCloseVsSma60(b, 154, 0.985); setCloseVsSma60(b, 155, 0.985);
+      const bt = JS.backtestIndexSwitch({ '069500': { code: '069500', name: 'KODEX 200', bars: b } }, { backtestDays: 30 });
+      const tr = bt.closedTrades[0];
+      check('v2 ② 2거래일 연속 SMA60 이탈 — 154·155봉 연속 하회(153봉 상회로 리셋) → 156봉 시가 전량 매도 · 사유 "SMA60이탈"',
+        bt.trades === 1 && tr && tr.finalReason === 'SMA60이탈' && tr.exitDate === b[156].date &&
+        Math.abs(tr.exitPrice - r2(b[156].open)) < 0.01 && tr.qty === 31 && tr.holdingDays === 10,
+        tr && { exitDate: tr.exitDate, exitPrice: tr.exitPrice, open156: b[156].open, hd: tr.holdingDays });
+      check('v2 ② 매도 정산도 증권거래세 0% — 청산 거래 tax 0 · fees = 매수 수수료 + 매도 수수료 · 총세금 0',
+        tr && tr.tax === 0 && bt.totalTax === 0 &&
+        Math.abs(tr.fees - r2(tr.entryPrice * tr.qty * 0.00015 + tr.exitPrice * tr.qty * 0.00015)) < 0.05 &&
+        Math.abs(tr.pnl - r2(tr.exitPrice * tr.qty * (1 - 0.00015) - tr.entryPrice * tr.qty * 1.00015)) < 0.1 &&
+        bt.state.cash > 100000,
+        tr && { tax: tr.tax, fees: tr.fees, pnl: tr.pnl, cashAfter: bt.state.cash });
+      const p156 = bt.equityCurve.find(p => p.date === b[156].date);
+      check('v2 ② OFF 후 재신호 ON — 매도 다음날 종가 > SMA60이면 157봉 시가에 다시 90% 매수(현금 ≥ 100,000 유지)',
+        bt.openPositions.length === 1 && bt.openPositions[0].entryDate === b[157].date &&
+        Math.abs(bt.openPositions[0].entryPrice - r2(b[157].open)) < 0.01 &&
+        p156 && bt.openPositions[0].costBasis <= r2(p156.cash * 0.9) + 1 &&
+        bt.equityCurve.every(p => p.cash >= 100000 - 0.01),
+        bt.openPositions[0] && { entryDate: bt.openPositions[0].entryDate, entryPrice: bt.openPositions[0].entryPrice, cost: bt.openPositions[0].costBasis, cashBefore: p156 && p156.cash });
+    }
+
+    // OFF(현금 대기) — 가짜 이자 없음(평가액 일정) + 다음날 행동
+    {
+      const b = JSON.parse(JSON.stringify(ixBars));
+      for (let i = 163; i < 175; i++) setCloseVsSma60(b, i, 0.985);
+      const bt = JS.backtestIndexSwitch({ '069500': { code: '069500', name: 'KODEX 200', bars: b } }, { backtestDays: 30 });
+      const tail = bt.equityCurve.slice(-10);
+      const planCash = JS.buildNextDayIndexSwitchPlan({ '069500': { code: '069500', name: 'KODEX 200', bars: b } }, bt, {});
+      check('v2 ② OFF 현금 대기 — 청산 후 현금으로만 대기(보유 0) · 그 기간 평가액 완전히 일정(가짜 이자·단기채 수익 없음)',
+        bt.trades === 1 && bt.closedTrades[0].finalReason === 'SMA60이탈' && tail.every(p => p.positions === 0) &&
+        tail.every((p, i) => i === 0 || p.equity === tail[i - 1].equity) && bt.totalTax === 0,
+        tail.map(p => p.equity));
+      check('v2 ② 다음날 계획(OFF) — 신호 OFF · 현금 대기 · 주문 0건 + 사유 문구(가짜 후보 없음)',
+        planCash.signal === 'OFF' && planCash.action === 'cash' && planCash.orders.length === 0 &&
+        /현금 대기/.test(planCash.noOrderReason || '') && planCash.exitOrders.length === 0);
+    }
+
+    // 보유 중 2거래일 연속 하회 마지막 봉 → 다음날 매도 예정 / 매도 후 마지막 봉 상회 → 다음날 매수 예정
+    {
+      const b = JSON.parse(JSON.stringify(ixBars));
+      setCloseVsSma60(b, 173, 0.985); setCloseVsSma60(b, 174, 0.985);
+      const bt = JS.backtestIndexSwitch({ '069500': { code: '069500', name: 'KODEX 200', bars: b } }, { backtestDays: 30 });
+      const pl = JS.buildNextDayIndexSwitchPlan({ '069500': { code: '069500', name: 'KODEX 200', bars: b } }, bt, {});
+      check('v2 ② 다음날 계획(매도 예정) — 마지막 봉까지 2일 연속 하회 → 신호 OFF · 다음 거래일 시가 전량 매도 · 보유 1종목',
+        pl.signal === 'OFF' && pl.action === 'sell' && pl.belowSma60Days === 2 && pl.orders.length === 0 &&
+        pl.exitOrders.length === 1 && pl.exitOrders[0].pendingExit && pl.exitOrders[0].pendingExit.reason === 'SMA60이탈' &&
+        /매도/.test(pl.actionLabel || ''), { sig: pl.signal, action: pl.action, label: pl.actionLabel });
+    }
+    {
+      const b = JSON.parse(JSON.stringify(ixBars));
+      setCloseVsSma60(b, 172, 0.985); setCloseVsSma60(b, 173, 0.985); setCloseVsSma60(b, 174, 1.02);
+      const bt = JS.backtestIndexSwitch({ '069500': { code: '069500', name: 'KODEX 200', bars: b } }, { backtestDays: 30 });
+      const pl = JS.buildNextDayIndexSwitchPlan({ '069500': { code: '069500', name: 'KODEX 200', bars: b } }, bt, {});
+      const po = pl.orders[0];
+      check('v2 ② 다음날 계획(매수 예정) — 174봉 시가 매도 후 종가 > SMA60 회복 → 신호 ON · 다음 거래일 시가 90% 매수 후보(정수 주수)',
+        bt.trades === 1 && bt.state.qty === 0 && pl.signal === 'ON' && pl.action === 'buy' && pl.orders.length === 1 &&
+        po.code === '069500' && po.side === 'BUY' && po.qty >= 1 &&
+        po.budget <= r2(pl.portfolio.cash * 0.9) + 1 && po.budget <= pl.portfolio.cash - 100000 + 1 &&
+        po.qty === Math.floor(po.budget / (po.price * 1.00015)),
+        po && { qty: po.qty, amount: po.amount, budget: po.budget, price: po.price, cash: pl.portfolio.cash });
+    }
+    {
+      const bt = JS.backtestIndexSwitch(ixSeries, { backtestDays: 30 });
+      const pl = JS.buildNextDayIndexSwitchPlan(ixSeries, bt, {});
+      check('v2 ② 다음날 계획(보유 유지) — 종가 > SMA60이면 신호 ON · 보유 유지 · 추가 매수 0건',
+        pl.signal === 'ON' && pl.action === 'hold' && pl.orders.length === 0 && pl.exitOrders.length === 1 &&
+        pl.exitOrders[0].pendingExit === null && /보유 유지/.test(pl.actionLabel || ''));
+    }
+
+    // 미래 참조 금지 — 매도(154봉 시가) 이후 봉을 2배로 바꿔도 154봉까지 곡선·거래 동일
+    {
+      const b1 = JSON.parse(JSON.stringify(ixBars));
+      setCloseVsSma60(b1, 152, 0.985); setCloseVsSma60(b1, 153, 0.985);
+      const K = b1[154].date;
+      const a = JS.backtestIndexSwitch({ '069500': { code: '069500', name: 'KODEX 200', bars: b1 } }, { backtestDays: 30 });
+      const b2 = JSON.parse(JSON.stringify(b1));
+      for (const x of b2) if (x.date > K) { x.open *= 2; x.high *= 2; x.low *= 2; x.close *= 2; }
+      const bb = JS.backtestIndexSwitch({ '069500': { code: '069500', name: 'KODEX 200', bars: b2 } }, { backtestDays: 30 });
+      const ca = a.equityCurve.filter(p => p.date <= K), cb = bb.equityCurve.filter(p => p.date <= K);
+      check('v2 ② 미래 참조 금지 — 기준일(154봉) 이후 봉을 2배로 바꿔도 기준일까지 곡선·청산 거래 완전히 동일',
+        ca.length >= 3 && ca.length === cb.length && ca.every((p, i) => JSON.stringify(p) === JSON.stringify(cb[i])) &&
+        JSON.stringify(a.closedTrades.filter(t => t.exitDate <= K)) === JSON.stringify(bb.closedTrades.filter(t => t.exitDate <= K)) &&
+        a.closedTrades.filter(t => t.exitDate <= K).length === 1, { n: ca.length });
+    }
+  }
+
   /* ══════════════ 9. 서버 기동 + GET /jelly.html · GET /api/jelly-plan ══════════════ */
   console.log('\n[9] 서버 기동 + GET /jelly.html · GET /api/jelly-plan (mock 일봉)');
 
@@ -585,8 +921,9 @@ function buildBreakerBars() {
       js.status === 200 && js.text.includes('root.JellyStrategy = mod') && js.text.includes('backtestJellyPortfolio'));
 
     const health = await http('GET', '/api/health');
-    check('GET /api/health — jellyTab·jellyPlan 기능 표식 true · BUILD에 젤리 포함',
-      health.json && health.json.features.jellyTab === true && health.json.features.jellyPlan === true && /젤리/.test(health.json.build || ''));
+    check('GET /api/health — jellyTab·jellyPlan·jellyV2 기능 표식 true · BUILD에 젤리 포함',
+      health.json && health.json.features.jellyTab === true && health.json.features.jellyPlan === true &&
+      health.json.features.jellyV2 === true && /젤리/.test(health.json.build || ''));
 
     // jelly 우주 = 대표 21 + 관심종목 추가 207940 + 벤치마크 069500 = 23
     calls.chart = 0; calls.byCode = {}; calls.urls = []; maxUpActive = 0;
@@ -632,6 +969,45 @@ function buildBreakerBars() {
       Array.isArray(plan.screened) && plan.screened.length > 0 && plan.screened.every(s => s.code && s.name && typeof s.price === 'number' && s.status));
     check('plan.orders의 가격 — 마지막 봉 종가 기준 · nextSessionNote에 시가 체결 가정 명시',
       o && Math.abs(o.price - 80043.24) < 1 && /시가/.test(plan.nextSessionNote), o && o.price);
+
+    // ── v2 strategies 응답 — 기존 필드 유지 + v1/trendSwing/indexSwitch 공통 형식 ──
+    const stg = j.strategies;
+    check('strategies — v1 · trendSwing · indexSwitch 3키 모두 존재 · 각각 summary·curve·trades(≤30)·positions·nextDay·ruleText',
+      stg && stg.v1 && stg.trendSwing && stg.indexSwitch &&
+      ['v1', 'trendSwing', 'indexSwitch'].every(k => {
+        const s = stg[k];
+        return s && s.summary && Array.isArray(s.curve) && s.curve.length === bt.equityCurve.length &&
+          Array.isArray(s.trades) && s.trades.length <= 30 && Array.isArray(s.positions) && s.nextDay &&
+          Array.isArray(s.ruleText) && s.ruleText.length >= 4 && typeof s.summary.feesTax === 'number';
+      }), { keys: Object.keys(stg || {}) });
+    check('strategies.v1 — 기존 backtest·plan과 동일(하위 호환) · curve는 equityCurve와 같은 날짜·평가액',
+      stg.v1.summary.finalEquity === bt.finalEquity && stg.v1.summary.totalReturnPct === bt.totalReturnPct &&
+      stg.v1.summary.mddPct === bt.mddPct && stg.v1.summary.trades === bt.trades &&
+      stg.v1.summary.feesTax === r2(bt.totalFees + bt.totalTax) &&
+      JSON.stringify(stg.v1.curve.map(p => p.equity)) === JSON.stringify(bt.equityCurve.map(p => p.equity)) &&
+      stg.v1.nextDay.asOf === '2026-12-18' && stg.v1.trades.length === bt.tradeLog.length);
+    const tsS = stg.trendSwing.summary, tsN = stg.trendSwing.nextDay;
+    check('strategies.trendSwing — 같은 기간·같은 250거래일 · 초기 1,000,000 · 수익률=평가액/초기−1 · MDD≤0 · 벤치마크 대비 일치',
+      tsS.startDate === bt.startDate && tsS.endDate === '2026-12-18' && tsS.tradingDays === bt.tradingDays &&
+      tsS.initialCapital === 1000000 && Math.abs(tsS.totalReturnPct - r2((tsS.finalEquity / 1000000 - 1) * 100)) < 0.02 &&
+      tsS.mddPct <= 0 && tsS.feesTax === r2(tsS.totalFees + tsS.totalTax) &&
+      Math.abs(tsS.benchmarkDiffPct - r2(tsS.totalReturnPct - bt.benchmark.totalReturnPct)) < 0.02 &&
+      tsN.asOf === '2026-12-18' && Array.isArray(tsN.orders) && tsN.budget.investCap === 900000 &&
+      tsN.budget.perSlotBudget === 300000 && tsN.budget.reserveCash === 100000,
+      { ret: tsS.totalReturnPct, final: tsS.finalEquity, mmd: tsS.mddPct, trades: tsS.trades, orders: tsN.orders.length });
+    const ixS = stg.indexSwitch.summary, ixN = stg.indexSwitch.nextDay;
+    check('strategies.indexSwitch — 같은 기간 · ETF 증권거래세 0%(총세금 0) · 수수료만 반영 · signal/action · tax-free 일지',
+      ixS.startDate === bt.startDate && ixS.endDate === '2026-12-18' && ixS.tradingDays === bt.tradingDays &&
+      ixS.initialCapital === 1000000 && ixS.totalTax === 0 && ixS.totalFees > 0 &&
+      Math.abs(ixS.totalReturnPct - r2((ixS.finalEquity / 1000000 - 1) * 100)) < 0.02 &&
+      ixN && ['ON', 'OFF', null].includes(ixN.signal) && typeof ixN.action === 'string' &&
+      Array.isArray(ixN.orders) && Array.isArray(ixN.exitOrders) && typeof ixN.close === 'number' && typeof ixN.sma60 === 'number' &&
+      (stg.indexSwitch.trades.length === 0 || stg.indexSwitch.trades.every(t => !('tax' in t) || t.tax == null || t.tax === 0)),
+      { tax: ixS.totalTax, fees: ixS.totalFees, signal: ixN && ixN.signal, action: ixN && ixN.action });
+    check('benchmark — 기존 KODEX 200 단순 보유 그대로(변경 없음) · 세 전략 benchmarkDiffPct의 기준',
+      bt.benchmark.code === '069500' && bt.benchmark.name === 'KODEX 200' && bt.benchmark.source === 'kodex200' &&
+      bt.benchmark.curve.length === bt.equityCurve.length &&
+      Math.abs(stg.trendSwing.summary.benchmarkDiffPct - r2(stg.trendSwing.summary.totalReturnPct - bt.benchmark.totalReturnPct)) < 0.02);
     check('업스트림 일봉 조회 — 유니버스+관심종목 추가분+벤치마크(23종목) 각 1회 · 동시성 4 제한 · 네이버 차트 API만 호출(주문 API 없음)',
       calls.chart === 23 && Object.keys(calls.byCode).length === 23 && calls.byCode['069500'] === 1 && calls.byCode['000950'] === 1 && calls.byCode['207940'] === 1 &&
       maxUpActive <= 4 && calls.urls.every(u => u.includes('api.finance.naver.com/siseJson.naver')),

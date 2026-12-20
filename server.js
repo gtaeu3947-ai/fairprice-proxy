@@ -4504,6 +4504,45 @@ function pickJellyUniverse(watchSource) {
   return out;
 }
 
+/** 젤리 전략 요약·곡선·일지·포지션·다음날 계획을 프런트 공통 형식으로 정리한다(하위 호환용 기존 필드는 그대로 유지). */
+function jellyStrategyPayload(key, label, bt, plan) {
+  if (!bt || bt.ok !== true) return null;
+  const feesTax = Math.round(((bt.totalFees || 0) + (bt.totalTax || 0)) * 100) / 100;
+  const ruleText = (JellyStrategy.RULE_TEXT && JellyStrategy.RULE_TEXT[key]) ? JellyStrategy.RULE_TEXT[key].slice() : [];
+  return {
+    key, label,
+    summary: {
+      key, label,
+      initialCapital: bt.initialCapital,
+      startDate: bt.startDate, endDate: bt.endDate, tradingDays: bt.tradingDays,
+      finalEquity: bt.finalEquity,
+      totalReturn: bt.totalReturn, totalReturnPct: bt.totalReturnPct,
+      mddPct: bt.mddPct,
+      trades: bt.trades, wins: bt.wins, losses: bt.losses, flat: bt.flat,
+      winRatePct: bt.winRatePct, profitFactor: bt.profitFactor, profitFactorInfinite: !!bt.profitFactorInfinite,
+      avgWinPct: bt.avgWinPct, avgLossPct: bt.avgLossPct,
+      bestTradePct: bt.bestTradePct, worstTradePct: bt.worstTradePct,
+      totalFees: bt.totalFees, totalTax: bt.totalTax, feesTax,
+      exitEvents: bt.exitEvents,
+      benchmarkDiffPct: bt.benchmarkDiffPct,
+    },
+    curve: (bt.equityCurve || []).map(p => ({ date: p.date, equity: p.equity, drawdownPct: p.drawdownPct })),
+    trades: Array.isArray(bt.tradeLog) ? bt.tradeLog : [],
+    positions: (plan && plan.portfolio && plan.portfolio.positions) || [],
+    nextDay: plan || null,
+    ruleText,
+  };
+}
+
+function jellyStrategyError(key, label, err) {
+  return {
+    key, label,
+    error: (err && err.message) || String(err || '계산하지 못했습니다'),
+    summary: null, curve: [], trades: [], positions: [], nextDay: null,
+    ruleText: (JellyStrategy.RULE_TEXT && JellyStrategy.RULE_TEXT[key]) ? JellyStrategy.RULE_TEXT[key].slice() : [],
+  };
+}
+
 async function buildJellyPlan() {
   let watchSource = { categories: [] };
   try { watchSource = await getWatchlistSource(); } catch { /* 파일 없음 → 대표 종목만 */ }
@@ -4540,6 +4579,22 @@ async function buildJellyPlan() {
   }
   const plan = JellyStrategy.buildNextDayPlan(seriesByCode, backtest, opts);
 
+  // v2 ① 저회전 추세추종 · v2 ② 지수(KODEX 200)+현금 스위칭 — 같은 1,000,000원·같은 250거래일·실데이터
+  let trendBacktest = null, trendPlan = null, indexBacktest = null, indexPlan = null;
+  try {
+    trendBacktest = JellyStrategy.backtestTrendSwing(seriesByCode, opts);
+    if (trendBacktest && trendBacktest.ok) trendPlan = JellyStrategy.buildNextDayTrendSwingPlan(seriesByCode, trendBacktest, opts);
+  } catch (e) { trendBacktest = { ok: false, error: e && e.message ? e.message : String(e) }; }
+  try {
+    indexBacktest = JellyStrategy.backtestIndexSwitch(seriesByCode, opts);
+    if (indexBacktest && indexBacktest.ok) indexPlan = JellyStrategy.buildNextDayIndexSwitchPlan(seriesByCode, indexBacktest, opts);
+  } catch (e) { indexBacktest = { ok: false, error: e && e.message ? e.message : String(e) }; }
+  const strategies = {
+    v1: jellyStrategyPayload('v1', 'v1 스윙', backtest, plan),
+    trendSwing: jellyStrategyPayload('trendSwing', 'v2 ① 저회전 추세추종', trendBacktest, trendPlan) || jellyStrategyError('trendSwing', 'v2 ① 저회전 추세추종', trendBacktest && trendBacktest.error),
+    indexSwitch: jellyStrategyPayload('indexSwitch', 'v2 ② 지수+현금 스위칭', indexBacktest, indexPlan) || jellyStrategyError('indexSwitch', 'v2 ② 지수+현금 스위칭', indexBacktest && indexBacktest.error),
+  };
+
   const payload = {
     ok: true,
     updatedAt: new Date().toISOString(),
@@ -4552,9 +4607,12 @@ async function buildJellyPlan() {
       fees: JellyStrategy.FEES,
       roundTripCostPct: JellyStrategy.roundTripCostPct(),
       rules: JellyStrategy.RULES,
+      v2Fees: JellyStrategy.V2_FEES,
+      v2Rules: JellyStrategy.V2_RULES,
     },
     backtest,
     plan,
+    strategies,
     meta: {
       universe: fetchList.length,
       fetched: Object.keys(seriesByCode).length,
@@ -4607,7 +4665,7 @@ app.get('/api/jelly-plan', async (req, res) => {
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-20c 젤리 탭 · 100만 원 전략 · 실데이터 백테스트';
+const BUILD = '2026-12-20d 젤리 탭 v2 · 저회전 추세·지수 스위칭 4곡선 비교';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -4640,6 +4698,7 @@ app.get('/api/health', (_, res) => res.json({
     optimalSignals: true,           // /api/optimal-signals 종합 점수(15분 캐시, 동시성 4, refresh 쿨다운 3분)
     jellyTab: true,                 // /jelly.html '젤리' 탭 (공개 · 가상 100만 원 전략)
     jellyPlan: true,                // /api/jelly-plan 실데이터 일봉 백테스트 + 다음 거래일 후보(20분 캐시, 동시성 4)
+    jellyV2: true,                  // 젤리 v2 3전략 비교(v1 스윙 · v2 ① 저회전 추세추종 · v2 ② 지수+현금 스위칭) + 4곡선
   },
   universeSourceInUse: LAST_UNIVERSE_SOURCE,
   cache: cache.size,
