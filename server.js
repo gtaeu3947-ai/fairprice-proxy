@@ -32,6 +32,7 @@ const US = require('./us-market.js');
 const BT = require('./backtest.js');
 const CompositeSignal = require('./composite-signal.js');
 const JellyStrategy = require('./jelly-strategy.js');
+const DualMomentum = require('./dual-momentum.js');
 const MinuteArchive = require('./minute-archive.js');
 
 const app = express();
@@ -103,6 +104,13 @@ app.get('/optimal.html', (req, res) => {
 app.get('/jelly.html', (req, res) => {
   res.set('Cache-Control', 'no-store, must-revalidate');
   res.sendFile(path.join(__dirname, 'public', 'jelly.html'));
+});
+
+// 듀얼모멘텀 탭 — 글로벌 듀얼 모멘텀 적립식 10년 시뮬레이션 + 오늘의 매수 가이드 + 여윳돈 계산기.
+// 공개 읽기 전용 화면이다. 실제 주문 API는 호출하지 않는다.
+app.get('/dual-momentum.html', (req, res) => {
+  res.set('Cache-Control', 'no-store, must-revalidate');
+  res.sendFile(path.join(__dirname, 'public', 'dual-momentum.html'));
 });
 
 // 시작 화면(/)은 터미널을 바로 연다. 302 리다이렉트 대신 직접 sendFile해서
@@ -4997,12 +5005,138 @@ app.get('/api/jelly-plan', async (req, res) => {
   }
 });
 
+/* ───────────────────────── 듀얼모멘텀 적립식 (/api/dual-momentum) ─────────────────────────
+ *
+ * GET /api/dual-momentum?initial=10000000&monthly=500000  — 공개 읽기 전용 · 원본 10년 일봉 전용 6시간 캐시.
+ *  · 4개 ETF(069500 KODEX 200 · 133690 TIGER 미국나스닥100 · 132030 KODEX 골드선물(H) · 153130 KODEX 단기채권)의
+ *    2,950봉(2014-12 ~ 현재, 약 10년+워밍업)을 dualMomentumCache(TTL 6시간)에 한 번만 받아
+ *    initial/monthly 를 바꾼 모든 요청이 같은 원본을 재사용한다(업스트림 추가 호출 0).
+ *  · 응답: todayGuide(월말 공식 신호 vs 오늘 종가 기준 실시간 126거래일 모멘텀) +
+ *    simulation(초기 자본 + 매월 첫 거래일 시가 직전 적립, 최근 2,500거래일 = 2016-10-12 ~ 2026-12-18)
+ *    + KODEX 200 단순 적립식 비교 + 연도별·교체 일지·곡선.
+ *  · GET /api/dual-momentum/csv?initial=...&monthly=... — UTF-8(BOM) 전체 매매 일지 CSV.
+ *  · 실제 주문 API는 절대 호출하지 않는다. 모든 숫자는 공개 일봉 실데이터 계산값이다.
+ */
+const DM_CACHE_MS = 6 * 60 * 60 * 1000;
+const DM_FETCH_BARS = DualMomentum.FETCH_BARS;   // 2,950봉 — 2,500거래일 + 126거래일 워밍업 여유
+const DM_ETFS = [
+  { code: '069500', name: 'KODEX 200' },
+  { code: '133690', name: 'TIGER 미국나스닥100' },
+  { code: '132030', name: 'KODEX 골드선물(H)' },
+  { code: '153130', name: 'KODEX 단기채권' },
+];
+const DM_CONCURRENCY = 2;
+let dualMomentumCache = null;      // { at, data } — 원본 10년 일봉 전용 6시간 캐시
+let dualMomentumInFlight = null;
+
+async function buildDualMomentumData() {
+  const fetched = await mapLimit(DM_ETFS, DM_CONCURRENCY, async (item) => {
+    try {
+      const chart = await getJellyLongChart(item.code, DM_FETCH_BARS);
+      const bars = chart && Array.isArray(chart.bars) ? chart.bars : [];
+      if (bars.length < 300) return { ok: false, item, error: '일봉 부족 (' + bars.length + '개)' };
+      return { ok: true, item, bars, source: chart.source || null };
+    } catch (e) {
+      return { ok: false, item, error: e && e.message ? e.message : String(e) };
+    }
+  });
+  const seriesByCode = {};
+  const barsByCode = {};
+  const sources = {};
+  const failed = [];
+  for (const r of fetched) {
+    if (!r) continue;
+    if (!r.ok) { failed.push({ code: r.item.code, name: r.item.name, error: r.error }); continue; }
+    seriesByCode[r.item.code] = { code: r.item.code, name: r.item.name, bars: r.bars };
+    sources[r.item.code] = r.source;
+    barsByCode[r.item.code] = {
+      name: r.item.name, bars: r.bars.length,
+      startDate: r.bars[0] ? r.bars[0].date : null,
+      endDate: r.bars[r.bars.length - 1] ? r.bars[r.bars.length - 1].date : null,
+      source: r.source,
+    };
+  }
+  const missing = DM_ETFS.filter(x => !seriesByCode[x.code]);
+  if (missing.length) {
+    throw new Error('듀얼 모멘텀 ETF 일봉을 조회하지 못했습니다: ' + missing.map(x => x.code + ' ' + x.name).join(', ') +
+      (failed.length ? ' (' + failed.map(f => f.error).join('; ') + ')' : ''));
+  }
+  const data = {
+    seriesByCode, barsByCode, sources, failed,
+    fetchedAt: new Date().toISOString(),
+    requestedBars: DM_FETCH_BARS,
+  };
+  dualMomentumCache = { at: Date.now(), data };
+  return data;
+}
+
+/** 원본 10년 일봉 — 6시간 캐시. 캐시가 있으면 업스트림 추가 호출 0. */
+async function getDualMomentumData() {
+  const now = Date.now();
+  if (dualMomentumCache && (now - dualMomentumCache.at) < DM_CACHE_MS) {
+    return { data: dualMomentumCache.data, cached: true, shared: false, cacheAgeSec: Math.round((now - dualMomentumCache.at) / 1000) };
+  }
+  if (dualMomentumInFlight) {
+    const data = await dualMomentumInFlight;
+    const age = dualMomentumCache ? Math.round((Date.now() - dualMomentumCache.at) / 1000) : 0;
+    return { data, cached: true, shared: true, cacheAgeSec: age };
+  }
+  dualMomentumInFlight = buildDualMomentumData().finally(() => { dualMomentumInFlight = null; });
+  const data = await dualMomentumInFlight;
+  return { data, cached: false, shared: false, cacheAgeSec: 0 };
+}
+
+function dualMomentumDataMeta(hit) {
+  return {
+    fetchedAt: hit.data.fetchedAt,
+    requestedBars: hit.data.requestedBars,
+    cacheTtlMs: DM_CACHE_MS,
+    cacheAgeSec: hit.cacheAgeSec,
+    cached: hit.cached,
+    shared: !!hit.shared,
+    concurrency: DM_CONCURRENCY,
+    barsByCode: hit.data.barsByCode,
+    sources: hit.data.sources,
+    failed: hit.data.failed,
+  };
+}
+
+app.get('/api/dual-momentum', async (req, res) => {
+  try {
+    const hit = await getDualMomentumData();
+    const payload = DualMomentum.buildPayload(hit.data.seriesByCode, {
+      initial: req.query.initial,
+      monthly: req.query.monthly,
+    });
+    res.set('Cache-Control', 'no-store, must-revalidate');
+    res.json({ ...payload, cached: hit.cached, cacheAgeSec: hit.cacheAgeSec, data: dualMomentumDataMeta(hit) });
+  } catch (e) {
+    res.status(502).json({ ok: false, error: e && e.message ? e.message : String(e) });
+  }
+});
+
+app.get('/api/dual-momentum/csv', async (req, res) => {
+  try {
+    const hit = await getDualMomentumData();
+    const out = DualMomentum.buildCsv(hit.data.seriesByCode, {
+      initial: req.query.initial,
+      monthly: req.query.monthly,
+    });
+    res.set('Cache-Control', 'no-store, must-revalidate');
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', 'attachment; filename="' + out.filename + '"');
+    res.send(out.csv);
+  } catch (e) {
+    res.status(502).json({ ok: false, error: e && e.message ? e.message : String(e) });
+  }
+});
+
 /**
  * 배포 확인용 표식.
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-20g 젤리 탭 v2 기간 토글 + 10년 8전략 비교 — 듀얼 모멘텀·핵심+위성 70:30·볼린저/RSI/ADX 역추세·터틀/ADX 추세추종(CAGR 포함)';
+const BUILD = '2026-12-20h 듀얼모멘텀 적립식·오늘의 매수 가이드 탭 추가 (젤리 10년 v2 기간·8전략 유지)';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -5039,6 +5173,9 @@ app.get('/api/health', (_, res) => res.json({
     jellyPeriods: true,             // 젤리 기간 토글 ?period=recent1y|prev1y|2y (720봉 원본 캐시에서 잘라 계산)
     jelly10y: true,                 // 젤리 전체 10년 ?period=10y (2,700봉 별도 조회 · 6시간 전용 캐시 · 연도별 수익률)
     jelly8strat: true,              // 젤리 전체 10년 8전략 비교(기존 v1·v2 2전략 + KODEX 200 · 신규 4전략 + CAGR)
+    dualMomentumTab: true,          // /dual-momentum.html '듀얼모멘텀' 탭 (공개 · 적립식 10년 + 오늘의 매수 가이드)
+    dualMomentumDca: true,          // /api/dual-momentum 적립식 시뮬레이션 + todayGuide(월말 신호 vs 실시간 126일 모멘텀)
+    dualMomentumCsv: true,          // /api/dual-momentum/csv 전체 매매 일지 CSV(UTF-8 BOM)
   },
   universeSourceInUse: LAST_UNIVERSE_SOURCE,
   cache: cache.size,
@@ -5401,6 +5538,8 @@ module.exports = {
   JELLY_PERIOD_DEFS, JELLY_PERIOD_KEYS, JELLY_ALL_PERIOD_KEYS, JELLY_DEFAULT_PERIOD,
   JELLY_10Y_CACHE_MS, JELLY_10Y_REFRESH_COOLDOWN_MS, JELLY_FETCH_BARS_10Y, JELLY_10Y_DAYS, JELLY_CURVE_SAMPLE_STEP, JELLY_10Y_LISTING_NOTE,
   buildJelly10yPlan, getJellyLongChart, jellyCurveSampleIndices,
+  DualMomentum, DM_CACHE_MS, DM_FETCH_BARS, DM_ETFS, DM_CONCURRENCY,
+  buildDualMomentumData, getDualMomentumData,
   // 테스트에서 캐시 상태를 리셋하기 위한 것. alsoLastGood=true면 '마지막 성공 목록'까지 지운다.
   __clearCaches(alsoLastGood) {
     cache.clear();
@@ -5417,6 +5556,8 @@ module.exports = {
     jelly10yCache = null;
     jelly10yBuiltAt = 0;
     jelly10yInFlight = null;
+    dualMomentumCache = null;
+    dualMomentumInFlight = null;
     if (alsoLastGood) LAST_GOOD_UNIVERSE.clear();
   },
   // 테스트에서 15분 캐시·3분 쿨다운 경과를 흉내 낼 때 사용
@@ -5434,6 +5575,10 @@ module.exports = {
     const d = Math.max(0, Number(ms) || 0);
     if (jelly10yCache) jelly10yCache.at -= d;
     if (jelly10yBuiltAt) jelly10yBuiltAt -= d;
+  },
+  __ageDualMomentumCache(ms) {
+    const d = Math.max(0, Number(ms) || 0);
+    if (dualMomentumCache) dualMomentumCache.at -= d;
   },
   __resetWatchlistMemory() { watchlistMem = null; intradayStateMem = null; },
 };

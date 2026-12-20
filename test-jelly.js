@@ -318,10 +318,12 @@ function buildPeriodBars(n) {
       return Array.from(new Set(refs)).every(id => pageSrc.includes('id="' + id + '"'));
     })());
 
-  check('terminal-shell.js 전역 탭 — 젤리(jelly.html)가 종합 다음·계산기 앞(공개, 10번째 탭)',
+  check('terminal-shell.js 전역 탭 — 젤리(jelly.html)가 종합 다음·계산기 앞(공개) · 듀얼모멘텀 탭이 젤리 바로 뒤(전체 11탭)',
     /\{ key: 'jelly',\s*href: 'jelly\.html',\s*label: '젤리' \}/.test(shellJs) &&
     shellJs.indexOf("key: 'optimal'") < shellJs.indexOf("key: 'jelly'") && shellJs.indexOf("key: 'jelly'") < shellJs.indexOf("key: 'calculator'") &&
-    (shellJs.match(/href: '[a-z-]+\.html'/g) || []).length === 10 && !/key: 'jelly'[^}]*owner/.test(shellJs));
+    /\{ key: 'dual-momentum',\s*href: 'dual-momentum\.html',\s*label: '듀얼모멘텀' \}/.test(shellJs) &&
+    shellJs.indexOf("key: 'jelly'") < shellJs.indexOf("key: 'dual-momentum'") && shellJs.indexOf("key: 'dual-momentum'") < shellJs.indexOf("key: 'calculator'") &&
+    (shellJs.match(/href: '[a-z-]+\.html'/g) || []).length === 11 && !/key: 'jelly'[^}]*owner/.test(shellJs));
 
   const jellySection = srvSrc.slice(srvSrc.indexOf('젤리 100만 원 전략 (/api/jelly-plan)'), srvSrc.indexOf('배포 확인용 표식'));
   check('server.js — GET /jelly.html · GET /api/jelly-plan · 20분 캐시 · 동시성 4 · KODEX 200(069500) · watchlist 합침',

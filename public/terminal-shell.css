@@ -167,7 +167,7 @@ a{color:inherit}
 .brandtxt small{display:block;font:500 9.5px/1.4 var(--font);letter-spacing:.06em;color:var(--ink3);white-space:nowrap}
 
 .vnav{
-  display:flex;align-items:center;gap:2px;flex:none;
+  display:flex;align-items:center;gap:2px;flex:0 1 auto;min-width:0;
   background:var(--seg-track);border:0;border-radius:10px;padding:3px;
   overflow-x:auto;scrollbar-width:none;max-width:100%;
 }
@@ -858,6 +858,14 @@ html[data-theme="dark"] .charttip{box-shadow:0 10px 28px rgba(0,0,0,0.55),0 1px 
   .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
   .metric:nth-child(4){border-left:0}
   .metric:nth-child(n+4){border-top:1px solid var(--line)}
+}
+/* 듀얼모멘텀 탭 포함 11개 탭 — 1025~1650px 데스크톱에서 링크 여백을 줄여 한 줄에 유지(부족하면 vnav 내부만 가로 스크롤)
+ * 검색창을 탭보다 먼저 줄여 탭이 잘리지 않게 한다. */
+@media (max-width:1650px) and (min-width:1025px){
+  .topbar{gap:8px;padding:8px 12px}
+  .vnav{gap:1px}
+  .vnav a{padding:5px 8px;font-size:12px}
+  .search{flex:0 100 260px}
 }
 @media (max-width:1024px){
   .topbar{flex-wrap:wrap;gap:8px;padding:8px 12px;position:static}

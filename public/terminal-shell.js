@@ -4,7 +4,7 @@
  * 모든 화면(터미널·계산기·관심종목·시뮬레이터·스크리너·모멘텀·미국장·백테스트)이
  * 같은 최상단 바와 지수/장중 스캔 스트립을 쓰도록 한 곳에서 렌더링합니다.
  *
- *  - 최상단 터미널 바: 브랜드 + 전역 10개 탭(현재 페이지 active) + 빠른 종목 검색
+ *  - 최상단 터미널 바: 브랜드 + 전역 11개 탭(현재 페이지 active) + 빠른 종목 검색
  *  - 지수·스캔 스트립: GET /api/market-strip · GET /api/intraday/signals 실값 요약 + ↻ REFRESH
  *  - 검색: 6자리 코드 또는 종목명 → /terminal.html?code=XXXXXX 로 이동
  *  - 가짜 숫자 금지: API 실패/값 없음은 "데이터 없음"으로 표시하고 임의 값으로 채우지 않습니다.
@@ -106,6 +106,7 @@
     { key: 'terminal',   href: 'terminal.html',   label: '터미널' },
     { key: 'optimal',    href: 'optimal.html',    label: '종합' },
     { key: 'jelly',      href: 'jelly.html',      label: '젤리' },
+    { key: 'dual-momentum', href: 'dual-momentum.html', label: '듀얼모멘텀' },
     { key: 'calculator', href: 'index.html',      label: '계산기' },
     { key: 'watchlist',  href: 'watchlist.html',  label: '관심종목' },
     { key: 'simulator',  href: 'simulator.html',  label: '시뮬레이터' },
@@ -445,7 +446,7 @@
       set: function (t) { return applyTheme(t, { persist: true, notify: true }); },
       toggle: toggleTheme
     },
-    version: '2026-12-20b'
+    version: '2026-12-20c'
   };
   window.FairPriceShell = api;
 
