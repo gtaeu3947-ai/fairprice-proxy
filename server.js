@@ -421,6 +421,7 @@ async function fromNaverApi(code) {
   const out = {
     sourceUrl: attempts[0].url, apiSources: [],
     price: null, name: null, shares: null, bps: null, marketCapWon: null, sharesNote: null,
+    stockEndType: null, market: null,
   };
   const errors = [];
 
@@ -429,6 +430,15 @@ async function fromNaverApi(code) {
     try { j = await fetchJson(a.url, a.name === 'trend' ? 'https://m.stock.naver.com/' : undefined); }
     catch (e) { errors.push(`${a.name}: ${e.message}`); continue; }
     out.apiSources.push(a.name);
+    // 종목 종류·시장 — ETF/ETN 판별과 검색 결과의 시장/구분 표시에 쓴다.
+    if (j && typeof j === 'object' && !Array.isArray(j)) {
+      if (out.stockEndType == null && j.stockEndType) out.stockEndType = String(j.stockEndType).toLowerCase();
+      const ex = j.stockExchangeType && (j.stockExchangeType.name || j.stockExchangeType.nameKor);
+      if (out.market == null && ex) {
+        const exs = String(ex);
+        out.market = /kosdaq|코스닥/i.test(exs) ? 'KOSDAQ' : (/kospi|코스피/i.test(exs) ? 'KOSPI' : exs.toUpperCase());
+      }
+    }
     if (out.price == null) out.price = findValueByKey(j, PRICE_KEY, 0);
     if (out.name == null) out.name = findStringByKey(j, STOCK_NAME_KEY, 0);
     if (out.shares == null) out.shares = findValueByKey(j, SHARES_KEY, 0);
@@ -670,15 +680,89 @@ async function fromFnGuide(code) {
   return out;
 }
 
-/* ───────────────────────── 종목 검색 (이름 → 코드) ─────────────────────────
+/* ───────────────────────── 통합 종목 검색 (이름 → 코드) ─────────────────────────
  *
- * 네이버 모바일 증권의 자동완성 API를 쓴다 (m.stock.naver.com/front-api/search/autoComplete).
- * 예전에 쓰던 finance.naver.com의 검색결과 페이지·자동완성 API는 둘 다 주소가
- * 없어졌거나(404) 막혀서, 실제로 응답이 오는 이 엔드포인트로 교체했다.
+ * 2026-12-21: "Tiger·Krx·금현물·금 현물을 넣으면 전부 검색 실패"라는 제보로 다시 짰다.
+ * 원인은 두 가지였다.
+ *   1) m.stock.naver.com 자동완성이 돌려주는 ETF(isEtf:true)를 일부러 걸러냈다
+ *      — "Tiger"는 결과가 전부 ETF라 0건 → 502.
+ *   2) 자동완성은 "Krx"·"금현물"·"금 현물"·"S&P500"을 부분 일치로 찾지 못한다
+ *      (이름 가운데 단어를 치면 빈 배열).
+ * 그래서 세 경로를 합친다 — 하나가 죽거나 비어도 나머지가 받쳐 준다.
+ *   ① 네이버 모바일 증권 자동완성 (국내 주식·ETF·ETN, 6자리 숫자/영숫자 코드)
+ *   ② 전체 종목·ETF·ETN 목록의 인메모리 정규화 매칭 (공백·대소문자 무시, 부분 일치)
+ *   ③ 6자리 코드 직접 입력 → 그 코드의 종목/ETF 반환
+ * 어떤 경우에도 502 "검색 실패" 대신 200과 배열(빈 배열 포함)을 돌려준다.
  */
+const SEARCH_CODE_RE = /^[0-9A-Z]{6}$/;          // 005930 · 0162Z0 (신형 ETF는 영숫자 6자리)
+const SEARCH_INDEX_TTL_MS = 6 * 60 * 60 * 1000;  // 전체 목록 6시간 캐시
+const SEARCH_RESULT_LIMIT = 20;
+
+/** '5930'·'005930'·'0162z0' → 6자리 코드. 숫자만 있으면 앞을 0으로 채우고, 영문은 대문자로. */
+function normalizeStockCode(raw) {
+  const s = String(raw == null ? '' : raw).trim().toUpperCase();
+  if (/^\d{1,6}$/.test(s)) return s.padStart(6, '0');
+  if (SEARCH_CODE_RE.test(s)) return s;
+  return null;
+}
+
+/** 검색어가 종목코드 직접 입력인지 — 6자리 숫자, 또는 숫자를 포함한 영숫자 6자리(0162Z0 등). */
+function isStockCodeQuery(raw) {
+  const s = String(raw || '').trim();
+  return /^\d{6}$/.test(s) || (/^[0-9A-Za-z]{6}$/.test(s) && /\d/.test(s));
+}
+
+/** 검색 비교용 정규화 — 영문 소문자 + 공백 전부 제거("금 현물" == "금현물", "TIGER" == "tiger"). */
+function normSearchText(s) {
+  return String(s == null ? '' : s).toLowerCase().replace(/\s+/g, '');
+}
+
+/** 목록에서 못 받아도 항상 검색되도록 넣어 두는 주요 ETF (이름은 네이버 목록에서 확인한 값). */
+const SEARCH_SEED_ETFS = [
+  ['133690', 'TIGER 미국나스닥100'], ['360750', 'TIGER 미국S&P500'], ['102110', 'TIGER 200'],
+  ['411060', 'ACE KRX금현물'], ['0072R0', 'TIGER KRX금현물'], ['132030', 'KODEX 골드선물(H)'],
+  ['153130', 'KODEX 단기채권'], ['143850', 'TIGER 미국S&P500선물(H)'], ['069500', 'KODEX 200'],
+  ['379800', 'KODEX 미국S&P500'], ['379810', 'KODEX 미국나스닥100'], ['360200', 'ACE 미국S&P500'],
+  ['379780', 'RISE 미국S&P500'], ['367380', 'ACE 미국나스닥100'], ['292190', 'KODEX KRX300'],
+];
+
+/** 검색 결과 항목 하나를 만든다. 내부 필드(norm·cap·rank)는 응답으로 내보내지 않는다. */
+function makeSearchItem(code, name, market, kind, cap, rank) {
+  const c = String(code || '').trim().toUpperCase();
+  const n = String(name || '').trim();
+  if (!SEARCH_CODE_RE.test(c) || !n) return null;
+  const k = String(kind || 'stock').toLowerCase();
+  const assetType = k === 'etf' ? 'etf' : k === 'etn' ? 'etn' : 'stock';
+  const mk = market === 'KOSDAQ' ? 'KOSDAQ' : (market === 'KOSPI' ? 'KOSPI' : '');
+  const typeLabel = assetType === 'etf' ? 'ETF' : assetType === 'etn' ? 'ETN' : (mk || '주식');
+  return { code: c, name: n, market: mk, assetType, typeLabel, norm: normSearchText(n), cap: Number(cap) || 0, rank: rank || 0 };
+}
+
+function publicSearchItem(x) {
+  if (!x) return null;
+  return { code: x.code, name: x.name, market: x.market || '', assetType: x.assetType || '', typeLabel: x.typeLabel || '' };
+}
+
+/** 네이버 자동완성 항목 → { code, name, market, assetType, typeLabel }. 국내 주식·ETF·ETN만 남긴다. */
+function mapNaverAutoItem(it) {
+  if (!it || typeof it !== 'object') return null;
+  const code = String(it.code || it.itemCode || '').trim().toUpperCase();
+  const name = String(it.name || it.stockName || '').trim();
+  if (!name || !SEARCH_CODE_RE.test(code)) return null;
+  const nation = String(it.nationCode || '').trim().toUpperCase();
+  if (nation && nation !== 'KOR') return null;   // 해외 종목·해외지수(NDAQ·SPX 등) 제외
+  const endType = String(it.stockEndType || '').trim().toLowerCase();
+  const isEtf = it.isEtf === true || endType === 'etf';
+  const isEtn = endType === 'etn';
+  const tc = String(it.typeCode || '').trim().toUpperCase();
+  const market = tc === 'KOSDAQ' ? 'KOSDAQ' : (tc === 'KOSPI' || tc === 'KS' ? 'KOSPI' : '');
+  return makeSearchItem(code, name, market, isEtn ? 'etn' : (isEtf ? 'etf' : 'stock'));
+}
+
+/* ① 네이버 모바일 증권 자동완성. 예전엔 target=stock + ETF 제외였는데, 이제 ETF·ETN까지 받는다. */
 async function searchByNaverPage(q) {
   const url = 'https://m.stock.naver.com/front-api/search/autoComplete?query='
-            + encodeURIComponent(q) + '&target=stock';
+            + encodeURIComponent(q) + '&target=stock,index,marketindicator';
   const r = await fetch(url, { headers: { 'User-Agent': UA, Referer: 'https://m.stock.naver.com/' } });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const text = await r.text();
@@ -690,14 +774,178 @@ async function searchByNaverPage(q) {
   const out = [];
   const seen = new Set();
   for (const it of items) {
-    const code = it && it.code;
-    const name = it && it.name;
-    if (!code || !name || !/^\d{6}$/.test(code) || seen.has(code)) continue;
-    if (it.isEtf === true) continue; // 종목코드가 6자리 숫자인 ETF(레버리지·채권혼합 등)는 제외
-    seen.add(code);
-    out.push({ code, name });
+    const m = mapNaverAutoItem(it);
+    if (!m || seen.has(m.code)) continue;
+    seen.add(m.code);
+    out.push(publicSearchItem(m));
   }
   return out.slice(0, 10);
+}
+
+/* ② 네이버 종목 목록(KOSPI·KOSDAQ 시가총액순, 페이지당 100)을 긁어 전체 검색 인덱스를 만든다. */
+async function fetchNaverMarketListPage(market, page) {
+  const url = `https://m.stock.naver.com/api/stocks/marketValue/${market}?page=${page}&pageSize=100`;
+  const j = await fetchJson(url);
+  if (!j || !Array.isArray(j.stocks)) throw new Error('목록 응답 형식 오류');
+  return j;
+}
+
+/** 보조 경로: 네이버 금융 ETF 전체 목록(단일 호출, EUC-KR JSON). */
+async function fetchNaverEtfList() {
+  const r = await fetch('https://finance.naver.com/api/sise/etfItemList.nhn', {
+    headers: { 'User-Agent': UA, 'Accept-Language': 'ko-KR,ko;q=0.9', Referer: 'https://finance.naver.com/' },
+  });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const buf = Buffer.from(await r.arrayBuffer());
+  let text = buf.toString('utf8');
+  if (/\uFFFD/.test(text.slice(0, 2000))) text = iconv.decode(buf, 'euc-kr');
+  const j = JSON.parse(text);
+  const list = (j.result && j.result.etfItemList) || [];
+  return list.map(x => ({ code: x.itemcode, name: x.itemname }));
+}
+
+async function buildSearchCatalogue() {
+  const items = [];
+  const seen = new Set();
+  const errors = [];
+  let networkHits = 0;
+  const push = (it) => {
+    if (!it || seen.has(it.code)) return;
+    seen.add(it.code);
+    it.rank = items.length;
+    items.push(it);
+  };
+
+  for (const market of ['KOSPI', 'KOSDAQ']) {
+    try {
+      const first = await fetchNaverMarketListPage(market, 1);
+      const total = Number(first.totalCount) || first.stocks.length;
+      const pages = Math.min(60, Math.max(1, Math.ceil(total / 100)));
+      const rest = await mapLimit(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => i + 2), 5,
+        (p) => fetchNaverMarketListPage(market, p).catch(e => ({ __error: e.message, stocks: [] })));
+      const all = [first].concat(rest || []);
+      for (const page of all) {
+        if (page && page.__error) { errors.push(market + ': ' + page.__error); continue; }
+        for (const s of (page && page.stocks) || []) {
+          const kind = String(s.stockEndType || 'stock').toLowerCase();
+          const cap = Number(String(s.marketValue || '').replace(/[^0-9.]/g, '')) || 0;
+          const it = makeSearchItem(s.itemCode, s.stockName, market, kind, cap);
+          if (it) { push(it); networkHits++; }
+        }
+      }
+    } catch (e) {
+      errors.push(market + ': ' + e.message);
+    }
+  }
+
+  // 시가총액 목록에서 ETF를 한 건도 못 얻었으면 ETF 전체 목록을 따로 받아 온다.
+  if (!items.some(x => x.assetType === 'etf')) {
+    try {
+      const list = await fetchNaverEtfList();
+      for (const x of list) {
+        const it = makeSearchItem(x.code, x.name, 'KOSPI', 'etf');
+        if (it) { push(it); networkHits++; }
+      }
+    } catch (e) {
+      errors.push('ETF 목록: ' + e.message);
+    }
+  }
+
+  // 주요 ETF 상시 포함 — 목록 조회가 통째로 실패해도 대표 ETF는 검색된다.
+  for (const [code, name] of SEARCH_SEED_ETFS) {
+    const it = makeSearchItem(code, name, 'KOSPI', 'etf', 0, -1);
+    if (it && !seen.has(it.code)) { seen.add(it.code); it.rank = items.length; items.push(it); }
+  }
+  return { items, errors, networkHits };
+}
+
+let searchCatalogue = { at: 0, items: [], byCode: new Map(), errors: [], building: null };
+
+function isSearchCatalogueFresh() {
+  return !!(searchCatalogue.items.length && Date.now() - searchCatalogue.at < SEARCH_INDEX_TTL_MS);
+}
+
+/** 저장소에 커밋해 둔 종목·ETF 목록 스냅숏(data/search-catalogue.json)을 메모리에 올린다.
+ *  Render가 새로 깨어난 직후에도 첫 검색이 기다리지 않고 즉시 동작하게 하는 씨앗이다. */
+function loadSearchCatalogueSnapshot() {
+  try {
+    const file = path.join(__dirname, 'data', 'search-catalogue.json');
+    if (!fs.existsSync(file)) return;
+    const arr = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!Array.isArray(arr) || !arr.length) return;
+    const items = [];
+    for (const row of arr) {
+      if (!Array.isArray(row)) continue;
+      const it = makeSearchItem(row[0], row[1], row[2], row[3], row[4]);
+      if (!it) continue;
+      it.rank = items.length;
+      items.push(it);
+    }
+    if (!items.length) return;
+    // at=0(오래된 스냅숏) — 첫 검색에 결과는 즉시 스냅숏으로 주고, 최신 목록은 백그라운드로 다시 받는다.
+    searchCatalogue = { at: 0, items, byCode: new Map(items.map(x => [x.code, x])), errors: [], building: null };
+  } catch (e) {
+    console.warn('[search] 스냅숏을 읽지 못했습니다: ' + e.message);
+  }
+}
+
+/** 전체 목록 인덱스를 돌려준다. 처음 호출될 때 한 번 만들고 6시간 캐시한다(실패 시 1분 뒤 재시도). */
+async function ensureSearchCatalogue(force) {
+  const now = Date.now();
+  if (!force && searchCatalogue.items.length && now - searchCatalogue.at < SEARCH_INDEX_TTL_MS) return searchCatalogue;
+  if (searchCatalogue.building) return searchCatalogue.building;
+  const building = (async () => {
+    let built;
+    try { built = await buildSearchCatalogue(); }
+    catch (e) { built = { items: [], errors: ['목록 조회: ' + e.message], networkHits: 0 }; }
+    const items = built.items && built.items.length ? built.items : [];
+    const fresh = !!built.networkHits && items.length >= built.networkHits;
+    const at = fresh ? Date.now() : (Date.now() - SEARCH_INDEX_TTL_MS + 60000);
+    const next = { at, items, byCode: new Map(items.map(x => [x.code, x])), errors: built.errors || [], building: null };
+    // 네트워크 목록을 못 받았으면(시드 15개뿐) 기존 스냅숏·인덱스를 지우지 않고 유지한 채 1분 뒤 재시도한다.
+    const prev = searchCatalogue;
+    searchCatalogue = (!fresh && prev.items.length) ? { ...prev, at, building: null } : next;
+    return searchCatalogue;
+  })();
+  searchCatalogue.building = building;
+  return building;
+}
+
+loadSearchCatalogueSnapshot();
+
+/** ② 정규화 부분 일치 — 점수(정확 0 < 접두 1 < 부분 2, ETN은 +0.5) → 시가총액 → 짧은 이름 순. */
+function searchCatalogueByText(items, q, limit) {
+  const qn = normSearchText(q);
+  if (!qn || !Array.isArray(items)) return [];
+  const hits = [];
+  for (const it of items) {
+    if (!it || !it.name) continue;
+    const norm = it.norm || (it.norm = normSearchText(it.name));
+    if (!norm.includes(qn)) continue;
+    let score = norm === qn ? 0 : (norm.startsWith(qn) ? 1 : 2);
+    if (it.assetType === 'etn') score += 0.5;
+    hits.push({ it, score });
+  }
+  hits.sort((a, b) => a.score - b.score || (b.it.cap || 0) - (a.it.cap || 0) || (a.it.rank || 0) - (b.it.rank || 0) || a.it.name.length - b.it.name.length);
+  return hits.slice(0, limit || SEARCH_RESULT_LIMIT).map(h => publicSearchItem(h.it));
+}
+
+/** 6자리 코드 하나를 종목명·구분까지 붙여 돌려준다. 인덱스에 있으면 즉시, 없으면 네이버 기본정보 조회. */
+async function lookupCodeForSearch(code) {
+  const hit = searchCatalogue.byCode && searchCatalogue.byCode.get(code);
+  if (hit) return publicSearchItem(hit);
+  try {
+    const j = await fetchJson(`https://m.stock.naver.com/api/stock/${code}/basic`);
+    const m = mapNaverAutoItem({
+      code: (j && (j.itemCode || j.reutersCode)) || code,
+      name: j && j.stockName,
+      stockEndType: j && j.stockEndType,
+      nationCode: 'KOR',
+      typeCode: j && j.stockExchangeType && (j.stockExchangeType.name || j.stockExchangeType.nameKor),
+    });
+    if (m) return publicSearchItem(m);
+  } catch (e) { /* 조회 실패 시 코드만 돌려준다 */ }
+  return { code, name: code, market: '', assetType: '', typeLabel: '' };
 }
 
 /* ───────────────────────── 과거 시세 (일별 종가) ─────────────────────────
@@ -917,9 +1165,20 @@ async function getFundamentals(code) {
     warnings.push('발행주식수는 ' + api.sharesNote + '한 값입니다. 정확한 수치는 DART에서 확인하십시오.');
   }
 
+  // ETF·ETN은 기업 재무제표가 없어 S-RIM용 ROE·자기자본·발행주식수 경고가 늘 잔뜩 생긴다 — 그 경고만 빼고,
+  // 종류(assetType)·시장을 응답에 담아 화면이 적정가 대신 ETF 안내를 보여 주게 한다.
+  const isEtfLike = !!(api && (api.stockEndType === 'etf' || api.stockEndType === 'etn'));
+  if (isEtfLike) {
+    const stockOnly = /^(네이버 재무 API를 읽지 못했습니다|최근 3년 ROE|지배주주지분|자사주 수를|발행주식수)/;
+    warnings.splice(0, warnings.length, ...warnings.filter(w => !stockOnly.test(w)));
+  }
+
   const payload = {
     code,
     name: (naver && naver.name) || (api && api.name) || (fn && fn.name) || null,
+    assetType: (api && api.stockEndType) || null,   // 'stock' | 'etf' | 'etn' | null
+    market: (api && api.market) || null,
+    isEtf: isEtfLike,
     // 현재가는 API를 우선한다 — 개편된 HTML에서는 더 이상 읽히지 않는다.
     price: (api && api.price) ?? (naver && naver.price) ?? null,
     equityEok: equityEok != null ? Math.round(equityEok) : null,
@@ -943,8 +1202,8 @@ async function getFundamentals(code) {
 }
 
 app.get('/api/stock/:code', async (req, res) => {
-  const code = String(req.params.code).replace(/\D/g, '').padStart(6, '0');
-  if (code.length !== 6) return res.status(400).json({ error: '종목코드는 6자리 숫자입니다.' });
+  const code = normalizeStockCode(req.params.code);
+  if (!code) return res.status(400).json({ error: '종목코드는 6자리 숫자(또는 영문·숫자 6자리)입니다.' });
   try {
     res.json(await getFundamentals(code));
   } catch (e) {
@@ -955,59 +1214,77 @@ app.get('/api/stock/:code', async (req, res) => {
 /* ───────────────────────── 종목 검색 ───────────────────────── */
 
 app.get('/api/search', async (req, res) => {
-  const q = String(req.query.q || '').trim();
-  if (!q) return res.json([]);
+  const raw = String(req.query.q || '').trim();
+  if (!raw) return res.json([]);
 
-  if (/^\d{6}$/.test(q)) return res.json([{ code: q, name: q }]);
+  // ③ 6자리 코드 직접 입력 — 코드만으로 그 종목/ETF의 이름·구분까지 돌려준다.
+  if (isStockCodeQuery(raw)) {
+    const code = normalizeStockCode(raw);
+    if (code) {
+      const cachedCode = cacheGet('code:' + code);
+      if (cachedCode) return res.json(cachedCode);
+      const out = [await lookupCodeForSearch(code)];
+      cacheSet('code:' + code, out);
+      return res.json(out);
+    }
+  }
 
-  const cached = cacheGet('q:' + q);
+  const qKey = normSearchText(raw);
+  const cached = cacheGet('q:' + qKey);
   if (cached) return res.json(cached);
 
   const errors = [];
+  const results = [];
+  const seen = new Set();
+  const add = (item) => {
+    if (!item || !item.code || !item.name || !SEARCH_CODE_RE.test(item.code) || seen.has(item.code)) return;
+    seen.add(item.code);
+    results.push(publicSearchItem(item));
+  };
 
-  // 1순위: 네이버 모바일 증권 자동완성 API (m.stock.naver.com). 실제로 응답이 오는 걸 확인함.
+  // ① 네이버 모바일 증권 자동완성 (국내 주식·ETF·ETN)
   try {
-    const out = await searchByNaverPage(q);
-    if (out.length) {
-      cacheSet('q:' + q, out);
-      return res.json(out);
-    }
+    const auto = await searchByNaverPage(raw);
+    auto.forEach(add);
   } catch (e) {
-    errors.push('검색 페이지: ' + e.message);
+    errors.push('자동완성: ' + e.message);
   }
 
-  // 2순위: 같은 자동완성 API의 legacy 도메인. 1순위가 도메인/구조를 바꿨을 때의 보조 수단.
-  try {
-    const url = 'https://ac.stock.naver.com/ac?q=' + encodeURIComponent(q)
-              + '&target=stock,index,marketindicator,coin,ipo&st=111';
-    const r = await fetch(url, { headers: { 'User-Agent': UA, Referer: 'https://m.stock.naver.com/' } });
-    const text = await r.text();
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    let j;
-    try { j = JSON.parse(text); }
-    catch { throw new Error('JSON 파싱 실패: ' + text.slice(0, 120)); }
-    const items = (j.result && j.result.items) || [];
-    const out = [];
-    const seen = new Set();
-    for (const it of items) {
-      const code = it && it.code, name = it && it.name;
-      if (!code || !name || !/^\d{6}$/.test(code) || seen.has(code)) continue;
-      seen.add(code);
-      out.push({ code, name });
-    }
-    if (out.length) {
-      cacheSet('q:' + q, out.slice(0, 10));
-      return res.json(out.slice(0, 10));
-    }
-    errors.push('자동완성(legacy): 결과 없음');
-  } catch (e) {
-    errors.push('자동완성(legacy): ' + e.message);
+  // ② 전체 종목·ETF 목록 인메모리 정규화 매칭. 스냅숏(또는 직전 빌드)이 있으면 즉시 쓰고,
+  //    6시간 지난 인덱스는 백그라운드에서 갱신한다. 스냅숏이 없으면 지금 빌드를 기다린다.
+  if (!searchCatalogue.items.length) {
+    try { await ensureSearchCatalogue(); }
+    catch (e) { errors.push('목록 검색: ' + e.message); }
+  } else if (!isSearchCatalogueFresh()) {
+    ensureSearchCatalogue().catch(() => {});
+  }
+  if (results.length < SEARCH_RESULT_LIMIT) {
+    searchCatalogueByText(searchCatalogue.items, raw).forEach(add);
   }
 
-  res.status(502).json({
-    error: '종목 검색에 실패했습니다. 6자리 종목코드를 직접 넣으십시오.',
-    detail: errors,
-  });
+  // ①이 비어 있을 때만 legacy 자동완성 도메인도 한 번 더 확인한다.
+  if (!results.length) {
+    try {
+      const url = 'https://ac.stock.naver.com/ac?q=' + encodeURIComponent(raw)
+                + '&target=stock,index,marketindicator,coin,ipo&st=111';
+      const r = await fetch(url, { headers: { 'User-Agent': UA, Referer: 'https://m.stock.naver.com/' } });
+      const text = await r.text();
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      let j;
+      try { j = JSON.parse(text); }
+      catch { throw new Error('JSON 파싱 실패: ' + text.slice(0, 120)); }
+      const items = (j.result && j.result.items) || [];
+      items.forEach(it => add(mapNaverAutoItem(it)));
+    } catch (e) {
+      errors.push('자동완성(legacy): ' + e.message);
+    }
+  }
+
+  const out = results.slice(0, SEARCH_RESULT_LIMIT);
+  if (out.length) cacheSet('q:' + qKey, out);
+  if (!out.length && errors.length) console.warn('[search] "' + raw + '" 결과 없음 — ' + errors.join(' / '));
+  // 외부 API가 다 죽어도 "검색 실패"(502) 대신 200과 빈 배열을 돌려준다 — 화면은 "검색 결과 없음"을 보여 준다.
+  res.json(out);
 });
 
 app.get('/api/search-raw', async (req, res) => {
@@ -1031,8 +1308,8 @@ app.get('/api/search-raw', async (req, res) => {
 /* ───────────────────────── 과거 시세 API ───────────────────────── */
 
 app.get('/api/history/:code', async (req, res) => {
-  const code = String(req.params.code).replace(/\D/g, '').padStart(6, '0');
-  if (code.length !== 6) return res.status(400).json({ error: '종목코드는 6자리 숫자입니다.' });
+  const code = normalizeStockCode(req.params.code);
+  if (!code) return res.status(400).json({ error: '종목코드는 6자리 숫자(또는 영문·숫자 6자리)입니다.' });
 
   const since = /^\d{4}-\d{2}-\d{2}$/.test(req.query.since || '')
     ? req.query.since
@@ -4166,8 +4443,8 @@ async function getTerminalMinuteChart(code, tf) {
 
 app.get('/api/chart/:code', async (req, res) => {
   const raw = String(req.params.code || '').trim();
-  if (!/^\d{1,6}$/.test(raw)) return res.status(400).json({ error: '종목코드는 6자리 숫자입니다.' });
-  const code = raw.padStart(6, '0');
+  const code = normalizeStockCode(raw);
+  if (!code) return res.status(400).json({ error: '종목코드는 6자리 숫자(또는 영문·숫자 6자리)입니다.' });
   const tf = String(req.query.tf || '1d').trim().toLowerCase() || '1d';
   if (tf !== '1d') {
     if (!Object.prototype.hasOwnProperty.call(MINUTE_TF, tf)) {
@@ -4234,8 +4511,8 @@ app.get('/api/market-strip', async (req, res) => {
 
 app.get('/api/terminal/flow/:code', async (req, res) => {
   const raw = String(req.params.code || '').trim();
-  if (!/^\d{1,6}$/.test(raw)) return res.status(400).json({ error: '종목코드는 6자리 숫자입니다.' });
-  const code = raw.padStart(6, '0');
+  const code = normalizeStockCode(raw);
+  if (!code) return res.status(400).json({ error: '종목코드는 6자리 숫자(또는 영문·숫자 6자리)입니다.' });
   const n = Number(req.query.days);
   const days = Math.max(5, Math.min(20, Number.isFinite(n) && n > 0 ? Math.floor(n) : 10));
   try {
@@ -5577,7 +5854,7 @@ app.listen(PORT, () => console.log(`fairprice-proxy listening on ${PORT}`));
 
 module.exports = {
   app, fromNaver, fromFnGuide, toNum, rowByLabel, recordVisit, getStats, kstDate, lastNDays,
-  fetchNaverHistoryPage, fetchNaverHistory, parseSiseJsonDaily, parseFchartDaily, fetchNaverHistorySiseJson, fetchNaverHistoryFchart, getFundamentals, fromNaverApi, fromNaverFinance, extractLabeledSeries, collectEstimatePeriods, parseKoreanAmount, pickTotalInfo, findValueByKey, findStringByKey, searchByNaverPage,
+  fetchNaverHistoryPage, fetchNaverHistory, parseSiseJsonDaily, parseFchartDaily, fetchNaverHistorySiseJson, fetchNaverHistoryFchart, getFundamentals, fromNaverApi, fromNaverFinance, extractLabeledSeries, collectEstimatePeriods, parseKoreanAmount, pickTotalInfo, findValueByKey, findStringByKey, searchByNaverPage, normalizeStockCode, isStockCodeQuery, normSearchText, mapNaverAutoItem, searchCatalogueByText, ensureSearchCatalogue, lookupCodeForSearch, loadSearchCatalogueSnapshot, __getSearchCatalogue: () => searchCatalogue, __setSearchCatalogueForTest: (items) => { const list = (items || []).map((x, i) => makeSearchItem(x.code, x.name, x.market || 'KOSPI', x.assetType || 'stock', x.cap || 0, i)).filter(Boolean); searchCatalogue = { at: Date.now(), items: list, byCode: new Map(list.map(x => [x.code, x])), errors: [], building: null }; },
   fetchMarketCapPage, fetchMarketCapSingle, fetchMarketCapUniverse, fetchInvestorFlow, screenOne, runScreen, percentileRanks,
   recordRecommendation, getRecommendation, listRecommendationDates, priceAsOf, computePerformance, hasRedis,
   fetchOhlcv, fetchOhlcvChartApi, fetchOhlcvHtml, fetchSectorMap, fetchSectorList, fetchSectorMembers,

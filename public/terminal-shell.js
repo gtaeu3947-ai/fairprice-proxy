@@ -193,7 +193,7 @@
         '<nav class="vnav" aria-label="전역 뷰">' + nav + '</nav>' +
         '<form class="search" id="searchForm" autocomplete="off" role="search">' +
           '<span class="sic">⌕</span>' +
-          '<input id="searchInput" type="search" placeholder="종목명 또는 6자리 코드" aria-label="종목 검색" enterkeyhint="search">' +
+          '<input id="searchInput" type="search" placeholder="종목명·ETF·6자리 코드" aria-label="종목 검색" enterkeyhint="search">' +
           '<button type="submit">GO</button>' +
           '<div class="suggest" id="suggest" hidden></div>' +
         '</form>' +
@@ -352,14 +352,20 @@
     if (msg) { el.innerHTML = '<div class="sitem mut">' + esc(msg) + '</div>'; el.hidden = false; return; }
     if (!list || !list.length) { el.innerHTML = '<div class="sitem mut">검색 결과 없음</div>'; el.hidden = false; return; }
     el.innerHTML = list.map(function (x) {
+      var badge = x.typeLabel ? '<em class="stype">' + esc(x.typeLabel) + '</em>' : '';
       return '<button type="button" class="sitem" data-code="' + esc(x.code) + '" data-name="' + esc(x.name) + '">' +
-        '<b>' + esc(x.name) + '</b><span class="num">' + esc(x.code) + '</span></button>';
+        '<b>' + esc(x.name) + '</b><span class="num">' + esc(x.code) + '</span>' + badge + '</button>';
     }).join('');
     el.hidden = false;
   }
+  /* 6자리 코드 직접 입력인지 — 숫자 6자리, 또는 숫자를 포함한 영숫자 6자리(0162Z0 등 신형 ETF). */
+  function isCodeInput(q) {
+    return /^\d{6}$/.test(q) || (/^[0-9A-Za-z]{6}$/.test(q) && /\d/.test(q));
+  }
   function goTerminal(code, name) {
-    if (!/^\d{6}$/.test(String(code || ''))) return false;
-    var url = 'terminal.html?code=' + encodeURIComponent(code);
+    var c = String(code || '').trim().toUpperCase();
+    if (!/^[0-9A-Z]{6}$/.test(c)) return false;
+    var url = 'terminal.html?code=' + encodeURIComponent(c);
     if (name) url += '&name=' + encodeURIComponent(name);
     window.location.href = url;
     return true;
@@ -368,7 +374,7 @@
     var my = ++S.searchSeq;
     return fetchJson('api/search?q=' + encodeURIComponent(q)).then(function (list) {
       if (my !== S.searchSeq) return;
-      list = Array.isArray(list) ? list.filter(function (x) { return x && /^\d{6}$/.test(x.code); }) : [];
+      list = Array.isArray(list) ? list.filter(function (x) { return x && /^[0-9A-Z]{6}$/.test(String(x.code || '').toUpperCase()); }) : [];
       if (autoPick) {
         if (list.length) { hideSuggest(); goTerminal(list[0].code, list[0].name); }
         else renderSuggest([], '검색 결과 없음');
@@ -390,13 +396,13 @@
         clearTimeout(S.searchTimer);
         var q = input.value.trim();
         if (!q) return;
-        if (/^\d{6}$/.test(q)) { hideSuggest(); goTerminal(q, ''); return; }
+        if (isCodeInput(q)) { hideSuggest(); goTerminal(q, ''); return; }
         runSearch(q, true);
       });
       input.addEventListener('input', function () {
         var q = this.value.trim();
         clearTimeout(S.searchTimer);
-        if (!q || /^\d{6}$/.test(q)) { hideSuggest(); return; }
+        if (!q || isCodeInput(q)) { hideSuggest(); return; }
         S.searchTimer = setTimeout(function () { S.searchSeq++; runSearch(q, false); }, 260);
       });
       input.addEventListener('keydown', function (e) { if (e.key === 'Escape') hideSuggest(); });

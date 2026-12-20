@@ -123,7 +123,7 @@ rain-proxy 때와 같은 방식입니다.
 | 경로 | 하는 일 |
 |---|---|
 | `GET /api/health` | 서버 상태와 캐시 개수 |
-| `GET /api/search?q=삼성전자` | 종목명 → 종목코드 후보 목록 |
+| `GET /api/search?q=삼성전자` | 통합 종목 검색 — 국내 주식·ETF·ETN, 공백·대소문자 무시 부분 일치, 6자리 코드 직접 입력. 항목은 `{code, name, market, assetType, typeLabel}` |
 | `GET /api/search-raw?q=삼성전자` | 종목 검색 원본 HTML (`&src=ac`로 자동완성 원본도 확인 가능) |
 | `GET /api/stock/005930` | 계산기에 넣을 값 일괄 수집 |
 | `GET /api/raw/005930?src=fnguide` | 원본 HTML 그대로 (`src=naver`도 가능) |
@@ -331,13 +331,13 @@ TZ=Asia/Seoul
 
 ---
 
-**종목명 검색(`/api/search`)은 두 번 방식을 바꿨습니다.** 처음엔 `ac.finance.naver.com`의 비공식 자동완성 API를 썼는데 실제 배포에서 막혔고, 그다음엔 `finance.naver.com/search/searchList.naver`로 바꿨는데 이건 아예 존재하지 않는 주소였습니다(404). 지금은 네이버 **모바일** 증권의 자동완성 API — `m.stock.naver.com/front-api/search/autoComplete?query=<이름>&target=stock` — 를 씁니다. 이 주소는 외부 검증 자료로 확인한 것이라(2026-06 기준 정상 응답 확인됨), 실제 동작 여부는 배포 후 직접 확인이 필요합니다. 안 되면 `/api/search-raw?q=삼성전자`(1순위 원본)와 `/api/search-raw?q=삼성전자&src=ac`(같은 API의 legacy 도메인 `ac.stock.naver.com` 원본)로 각각의 원본 응답을 볼 수 있습니다. `node test-search.js`로 파서 로직을 검증했습니다.
+**종목명 검색(`/api/search`)은 세 번 방식을 바꿨습니다.** 처음엔 `ac.finance.naver.com`의 비공식 자동완성 API를 썼는데 실제 배포에서 막혔고, 그다음엔 `finance.naver.com/search/searchList.naver`로 바꿨는데 이건 아예 존재하지 않는 주소였습니다(404). 그 뒤로는 네이버 **모바일** 증권의 자동완성 API(`m.stock.naver.com/front-api/search/autoComplete`)를 썼는데, 2026-12-21 모바일 터미널에서 `Tiger`·`Krx`·`금현물`·`금 현물`이 전부 "검색 실패"로 뜨는 제보가 있어 통합 검색으로 다시 짰습니다. 원인은 ① 자동완성이 돌려주는 ETF(`isEtf:true`)를 일부러 걸러내 `Tiger` 결과가 0건이 됐고, ② 자동완성은 이름 가운데 단어(`Krx`·`금현물`·`S&P500`)를 부분 일치로 찾지 못한다는 것이었습니다. 이제 **① 자동완성(국내 주식·ETF·ETN) + ② 전체 종목·ETF 목록(`m.stock.naver.com/api/stocks/marketValue/KOSPI|KOSDAQ`, 페이지당 100)의 인메모리 정규화 매칭(`toLowerCase().replace(/\s+/g,'')`) + ③ 6자리 코드 직접 입력**을 합치고, 외부 API가 다 죽어도 502 대신 200과 배열(빈 배열 포함)을 돌려줍니다. 전체 목록 스냅숏은 `data/search-catalogue.json`에 커밋해 두어 첫 검색이 기다리지 않으며, 6시간마다 백그라운드로 갱신합니다. 주요 ETF 15종은 목록 조회가 통째로 실패해도 항상 검색되도록 시드로 넣어 두었습니다. 신형 ETF의 영숫자 6자리 코드(`0162Z0` 등)도 `/api/stock`·`/api/history`·`/api/chart`·`/api/terminal/flow`에서 받습니다. `node test-search.js`로 파서·폴백·코드 입력을 검증합니다.
 
 ## 실제로 겪은 문제들
 
 배포하고 실제로 써보면서 두 데이터 소스가 예상과 다르게 동작한 적이 있습니다. 앞으로 비슷한 일이 또 생길 수 있으니 기록해둡니다.
 
-- **종목 검색**: `ac.finance.naver.com`(자동완성) → 실제로 막힘 → `finance.naver.com/search/searchList.naver`(검색결과 페이지) → 이 주소 자체가 없어서 404 → 지금의 `m.stock.naver.com/front-api/search/autoComplete`로 정착. 이 마지막 걸로 바꾸고 나서야 실제로 종목이 나왔습니다. 단, 이 API는 ETF도 같이 돌려주는데 일부 ETF 코드가 진짜 주식처럼 순수 6자리 숫자라서, `isEtf` 필드로 따로 걸러야 했습니다.
+- **종목 검색**: `ac.finance.naver.com`(자동완성) → 실제로 막힘 → `finance.naver.com/search/searchList.naver`(검색결과 페이지) → 이 주소 자체가 없어서 404 → `m.stock.naver.com/front-api/search/autoComplete`로 정착. 그 뒤 2026-12-21 `Tiger`·`Krx`·`금현물`·`금 현물`이 모두 검색 실패 — 자동완성이 준 ETF를 걸러낸 탓(`Tiger`=ETF만 있음)과 부분 일치를 못 하는 탓이었다. 지금은 ETF까지 포함한 자동완성 + 전체 목록(`KOSPI`·`KOSDAQ` 시가총액순, 4,335종목: 주식 2,774·ETF 1,199·ETN 362) 스냅숏 정규화 매칭으로 합쳤다.
 - **기관·외국인 수급**: `finance.naver.com/item/frgn.naver` → 이 주소도 없어져서 홈페이지로 리다이렉트됨 → `stock.naver.com/api/domestic/detail/{code}/trend`로 교체했다가 2026-12에 이 PC 경로가 404를 내기 시작해, 검증된 모바일 엔드포인트 `m.stock.naver.com/api/stock/{code}/trend?pageSize=20&page=1`(요청 헤더 `Referer: https://m.stock.naver.com/`)로 다시 교체. 실제 응답으로 필드명까지 확인 완료(`bizdate`, `organPureBuyQuant`, `foreignerPureBuyQuant`, `accumulatedTradingVolume`, `closePrice`, 응답은 배열 자체).
 - **스크리너가 조건을 다 꺼도 0개만 나옴**: 두 가지가 겹친 문제였습니다. (1) `숫자 || 기본값` 패턴이 사용자가 명시한 0을 "값 없음"으로 오인해 몰래 기본값으로 되돌리는 버그가 있었고, (2) 그걸 고친 뒤에도 저평가·수급·거래량 세 조건을 **전부 동시에** 만족해야 하는 AND 게이트 방식 자체가, 각 조건을 통과하는 종목군이 우연히 안 겹치면 0개가 나오는 구조적 문제였습니다. 지금은 세 지표를 백분위로 바꿔 가중합한 점수로 순위를 매기는 방식으로 바꿔서, 절대 임계값 없이도 매일 상대적으로 가장 나은 종목이 나오게 했습니다.
 

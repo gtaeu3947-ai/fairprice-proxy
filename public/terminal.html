@@ -689,10 +689,23 @@
     if (!sharesOut()) m.push('발행주식수');
     return m;
   }
+  /* ETF·ETN은 기업 재무제표가 없어 S-RIM 적정가 계산 대상이 아니다 — 오류가 아니라 안내로 처리한다. */
+  function isEtfFund(){
+    var f = S.fund;
+    if (!f) return false;
+    var t = String(f.assetType || '').toLowerCase();
+    return !!(f.isEtf || t === 'etf' || t === 'etn');
+  }
+  function etfKindLabel(){
+    var f = S.fund || {};
+    var t = String(f.assetType || '').toLowerCase();
+    return t === 'etn' ? 'ETN' : 'ETF';
+  }
 
   /* ─────────── 적정주가 계산 (fairvalue-core와 같은 공식) ─────────── */
   function fairFor(regimeKey, kbasePct, kAdj, w){
     var f = S.fund; if (!f) return null;
+    if (isEtfFund()) return null;   // ETF·ETN는 S-RIM 적정가 계산 대상이 아니다
     var eq = num(f.equityEok), outSh = sharesOut(), roe = roeArr(), kb = num(kbasePct);
     if (!(eq > 0) || !outSh || !roe || kb === null) return null;
     var r = REGIME_MAP[regimeKey] || REGIME_MAP.up;
@@ -734,7 +747,7 @@
   }
   function currentFairLines(){
     var kb = baseKbase(), out = [];
-    if (!S.fund || fundMissing().length) return out;
+    if (isEtfFund() || !S.fund || fundMissing().length) return out;
     REGIME_ORDER.forEach(function(key){
       var r = REGIME_MAP[key];
       var v = fairFor(key, kb, r.kAdj, r.w);
@@ -918,6 +931,7 @@
     }
     var fund = S.fund, row = findWatchRow(code);
     var name = (fund && fund.name) || (row && row.name) || S.selectedName || code;
+    var etf = isEtfFund(), etfKind = etfKindLabel();
     var kbase = baseKbase();
     var upR = REGIME_MAP.up;
     var up = fairFor('up', kbase, upR.kAdj, upR.w);
@@ -925,19 +939,22 @@
     var prev = prevChartClose();
     var chg = (price !== null && price > 0 && prev !== null && prev > 0) ? (price / prev - 1) * 100 : null;
     var gap = (up && !up.invalid) ? up.gap : (row ? num(row.gapPct) : null);
-    var usingSnapshot = !(up && !up.invalid) && row && num(row.fairPrice) !== null;
+    var usingSnapshot = !etf && !(up && !up.invalid) && row && num(row.fairPrice) !== null;
     if (usingSnapshot && price !== null && num(row.fairPrice) > 0) gap = (price / row.fairPrice - 1) * 100;
-    var status;
-    if (!usingSnapshot && up && !up.invalid && gap !== null && gap !== undefined){
+    var status = null;
+    if (!etf){
+      if (!usingSnapshot && up && !up.invalid && gap !== null && gap !== undefined){
       // 방금 계산한 적정가 기준 괴리율로 상태를 매긴다(장중 스냅샷이 없어 관심종목 행이 nodata여도 실데이터 기준으로 표시).
       var so = scanOptions(), entryPct = firstNum(so.entryGapPct, 0), reachPct = firstNum(so.reachBandPct, 0);
       status = gap >= reachPct ? 'reached' : (gap < -entryPct ? 'undervalued' : 'fair');
     } else {
       status = statusOf(gap);
     }
+    }
     var srcNote = priceSourceLabel();
 
     var chips = '';
+    if (etf) chips += '<span class="badge" title="' + etfKind + '는 기업 재무제표가 없어 S-RIM 적정가 계산에서 제외됩니다.">' + etfKind + ' · 적정가 계산 제외</span>';
     if (fund){
       var src = fund.sources || {};
       if (src.naverApi) chips += '<span class="badge">NAVER API</span>';
@@ -956,11 +973,11 @@
       if (v === null || v === undefined || v === '—') return '<b class="num mut">—</b>';
       return '<b class="num ' + (cls || '') + '">' + v + '</b>';
     }
-    var fairTxt = (up && !up.invalid) ? fmt(up.fair) : (usingSnapshot ? fmt(row.fairPrice) : null);
+    var fairTxt = etf ? null : ((up && !up.invalid) ? fmt(up.fair) : (usingSnapshot ? fmt(row.fairPrice) : null));
     var fairSub = usingSnapshot && !(up && !up.invalid) ? '<em>스냅샷 기준</em>' : '';
     if (loading) fairTxt = null;
-    var roeW = (up && !up.invalid) ? up.roeW : (roeArr() ? (roeArr()[0] * 1 + roeArr()[1] * 2 + roeArr()[2] * 3) / 6 : null);
-    var kVal = (up && !up.invalid) ? up.k * 100 : (fund ? baseKbase() / 100 + upR.kAdj / 100 : null);
+    var roeW = etf ? null : ((up && !up.invalid) ? up.roeW : (roeArr() ? (roeArr()[0] * 1 + roeArr()[1] * 2 + roeArr()[2] * 3) / 6 : null));
+    var kVal = etf ? null : ((up && !up.invalid) ? up.k * 100 : (fund ? baseKbase() / 100 + upR.kAdj / 100 : null));
     var margin = (up && !up.invalid) ? up.margin : null;
 
     el.innerHTML =
@@ -968,7 +985,7 @@
         '<div class="symid">' +
           '<span class="codechip">' + esc(code) + '</span>' +
           '<h1>' + esc(name) + '</h1>' +
-          statusBadge(status) +
+          (etf ? '<span class="sbadge sb-nodata">' + etfKind + '</span>' : statusBadge(status)) +
           (srcNote ? '<span class="srcnote">현재가 출처 · ' + esc(srcNote) + '</span>' : '<span class="srcnote">현재가 출처 · 데이터 없음</span>') +
         '</div>' +
         '<div class="symchips">' + chips + '</div>' +
@@ -977,7 +994,7 @@
         '<div class="metric"><small>현재가</small><div class="mv">' + val(price === null ? null : fmt(price), '') +
           (chg === null ? '' : '<span class="chg num ' + (chg > 0 ? 'g' : chg < 0 ? 'r' : '') + '" title="전일 종가 대비">' + fmtSigned(chg, 2, '%') + '</span>') +
         '</div></div>' +
-        '<div class="metric"><small>적정주가 · 상승장 B안</small><div class="mv">' + val(fairTxt, 'cyan') + fairSub + '</div></div>' +
+        '<div class="metric"><small>적정주가 · 상승장 B안</small><div class="mv">' + (etf ? '<b class="num mut">—</b><em>' + etfKind + ' 해당 없음</em>' : val(fairTxt, 'cyan') + fairSub) + '</div></div>' +
         '<div class="metric"><small>괴리율 (현재가 ÷ 적정가 − 1)</small><div class="mv">' + val(gap === null ? null : fmtSigned(gap, 1, '%'), gapCls(gap)) + '</div></div>' +
         '<div class="metric"><small>ROE 가중평균 (1:2:3)</small><div class="mv">' + val(roeW === null ? null : roeW.toFixed(2) + '%', '') + '</div></div>' +
         '<div class="metric"><small>요구수익률 k · B안</small><div class="mv">' + val(kVal === null ? null : kVal.toFixed(2) + '%', '') + '<em>kBase ' + kbase.toFixed(2) + '%</em></div></div>' +
@@ -3345,6 +3362,11 @@
     if (!S.selected){ el.innerHTML = '<div class="empty">종목을 선택하세요.</div>'; return; }
     if (S.fundLoading && !S.fund){ el.innerHTML = '<div class="empty">재무 데이터 불러오는 중…</div>'; return; }
     if (!S.fund){ el.innerHTML = '<div class="empty">재무 데이터 없음<span>' + esc(S.fundErr || '') + '</span></div>'; return; }
+    if (isEtfFund()){
+      var kind = etfKindLabel();
+      el.innerHTML = '<div class="empty">' + kind + ' · 적정주가(S-RIM) 계산 대상 아님<span>' + kind + '는 기업 재무제표(자기자본·ROE)가 없어 S-RIM 적정가를 계산하지 않습니다. 아래 차트·수급 지표와 현재가를 참고하십시오.</span></div>';
+      return;
+    }
     var miss = fundMissing();
     if (miss.length){
       el.innerHTML = '<div class="empty">계산 불가<span>' + esc(miss.join(' · ')) + ' 값이 없어 적정주가를 계산할 수 없습니다.</span></div>';
@@ -3426,6 +3448,12 @@
       sens.innerHTML = '';
       return;
     }
+    if (isEtfFund()){
+      var kind = etfKindLabel();
+      out.innerHTML = '<div class="labcell"><small>요구수익률 k</small><b class="num mut">—</b></div><div class="labcell"><small>적정주가</small><b class="num mut">—</b></div><div class="labcell"><small>괴리율</small><b class="num mut">—</b></div><div class="labcell"><small>판정</small><b class="mut" style="font-size:10.5px">' + kind + ' · 적정가 계산 제외</b></div>';
+      sens.innerHTML = '';
+      return;
+    }
     if (!v){
       out.innerHTML = '<div class="labcell"><small>요구수익률 k</small><b class="num mut">—</b></div><div class="labcell"><small>적정주가</small><b class="num mut">—</b></div><div class="labcell"><small>괴리율</small><b class="num mut">—</b></div><div class="labcell"><small>판정</small><b class="mut">재무 부족</b></div>';
       sens.innerHTML = '';
@@ -3474,6 +3502,20 @@
     }
     var f = S.fund;
     $('fundTag').textContent = f.fetchedAt ? ('FETCH ' + fmtTime(f.fetchedAt)) : 'OK';
+    if (isEtfFund()){
+      var kind = etfKindLabel();
+      $('fundTag').textContent = kind;
+      el.innerHTML =
+        '<div class="empty" style="padding:14px 10px">' + kind + ' 안내<span>' + kind + '는 기업 재무제표 기반 지표(자기자본·ROE·BPS) 대신 구성종목·NAV로 평가합니다. 적정가(S-RIM) 계산에서는 제외됩니다.</span></div>' +
+        '<div class="kv2">' +
+          '<div class="kv"><small>종목코드</small><b class="num">' + esc(f.code || S.selected) + '</b></div>' +
+          '<div class="kv"><small>현재가 (네이버)</small><b class="num">' + (num(f.price) === null ? '—' : fmt(f.price) + ' <small>원</small>') + '</b></div>' +
+          '<div class="kv"><small>구분</small><b>' + kind + '</b></div>' +
+          '<div class="kv"><small>시장</small><b>' + esc(f.market || '—') + '</b></div>' +
+        '</div>' +
+        ((f.warnings || []).length ? '<div class="secttitle">참고 ' + f.warnings.length + '건</div><ul class="warnlist">' + f.warnings.map(function(w){ return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>' : '');
+      return;
+    }
     var roe = (f.roe || []);
     var r3 = roe.length >= 3 ? roe.slice(-3) : [null, null, null];
     var rv = r3.map(num);
@@ -3730,8 +3772,8 @@
   }
 
   function selectStock(code, name){
-    code = String(code || '').trim();
-    if (!/^\d{6}$/.test(code)) return false;
+    code = String(code || '').trim().toUpperCase();
+    if (!/^[0-9A-Z]{6}$/.test(code)) return false;
     S.selected = code;
     S.selectedName = name || '';
     S.fund = null; S.fundErr = null; S.fundLoading = true;
@@ -3769,15 +3811,20 @@
     if (msg){ el.innerHTML = '<div class="sitem mut">' + esc(msg) + '</div>'; el.hidden = false; return; }
     if (!list || !list.length){ el.innerHTML = '<div class="sitem mut">검색 결과 없음</div>'; el.hidden = false; return; }
     el.innerHTML = list.map(function(x){
-      return '<button type="button" class="sitem" data-code="' + esc(x.code) + '" data-name="' + esc(x.name) + '"><b>' + esc(x.name) + '</b><span class="num">' + esc(x.code) + '</span></button>';
+      var badge = x.typeLabel ? '<em class="stype">' + esc(x.typeLabel) + '</em>' : '';
+      return '<button type="button" class="sitem" data-code="' + esc(x.code) + '" data-name="' + esc(x.name) + '"><b>' + esc(x.name) + '</b><span class="num">' + esc(x.code) + '</span>' + badge + '</button>';
     }).join('');
     el.hidden = false;
+  }
+  /* 6자리 코드 직접 입력인지 — 숫자 6자리, 또는 숫자를 포함한 영숫자 6자리(0162Z0 등 신형 ETF). */
+  function isCodeInput(q){
+    return /^\d{6}$/.test(q) || (/^[0-9A-Za-z]{6}$/.test(q) && /\d/.test(q));
   }
   function runSearch(q, autoPick){
     var my = ++searchSeq;
     return fetchJson('api/search?q=' + encodeURIComponent(q)).then(function(list){
       if (my !== searchSeq) return;
-      list = Array.isArray(list) ? list.filter(function(x){ return x && /^\d{6}$/.test(x.code); }) : [];
+      list = Array.isArray(list) ? list.filter(function(x){ return x && /^[0-9A-Z]{6}$/.test(String(x.code || '').toUpperCase()); }) : [];
       if (autoPick){
         if (list.length){ selectStock(list[0].code, list[0].name); hideSuggest(); }
         else renderSuggest([], '검색 결과 없음');
@@ -3924,13 +3971,13 @@
       clearTimeout(searchTimer);
       var q = $('searchInput').value.trim();
       if (!q) return;
-      if (/^\d{6}$/.test(q)){ selectStock(q, ''); hideSuggest(); return; }
+      if (isCodeInput(q)){ selectStock(q, ''); hideSuggest(); return; }
       runSearch(q, true);
     });
     $('searchInput').addEventListener('input', function(){
       var q = this.value.trim();
       clearTimeout(searchTimer);
-      if (!q || /^\d{6}$/.test(q)){ hideSuggest(); return; }
+      if (!q || isCodeInput(q)){ hideSuggest(); return; }
       searchTimer = setTimeout(function(){ searchSeq++; runSearch(q, false); }, 240);
     });
     $('searchInput').addEventListener('keydown', function(e){ if (e.key === 'Escape') hideSuggest(); });
@@ -4055,7 +4102,8 @@
       }
       var q = null;
       try { q = new URLSearchParams(location.search).get('code'); } catch (e) {}
-      if (!q || !/^\d{6}$/.test(q)) q = defaultCode();
+      q = q ? q.trim().toUpperCase() : '';
+      if (!q || !/^[0-9A-Z]{6}$/.test(q)) q = defaultCode();
       if (q) selectStock(q, '');
       else {
         renderHeader(); renderMatrix(); renderFund(); renderFlow(); renderDiag(); renderChartPanel();
