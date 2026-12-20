@@ -270,6 +270,7 @@ function buildPeriodBars(n) {
     pageSrc.includes('function switchPeriod') && pageSrc.includes('function renderPeriodBar') &&
     pageSrc.includes('불러오는 중…') && pageSrc.includes('nextDayAvailable === false') &&
     pageSrc.includes('과거 검증 구간 — 다음 거래일 주문표는 최근 1년 기준') &&
+    pageSrc.includes('renderBreakerList(p, p.backtest)') &&
     pageSrc.includes('.jl-loading') && pageSrc.includes("closest('.jl-period[data-period]')"));
   check('server.js — 기간 토글 JELLY_PERIOD_DEFS · JELLY_FETCH_BARS 720 · period 쿼리(기본 recent1y) · 한 번 받은 캐시에서 3구간 계산 · health jellyPeriods',
     srvSrc.includes('JELLY_FETCH_BARS = 720') && srvSrc.includes("key: 'recent1y'") && srvSrc.includes("key: 'prev1y'") && srvSrc.includes("key: '2y'") &&

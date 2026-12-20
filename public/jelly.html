@@ -1076,6 +1076,10 @@
     $('allocA').textContent = fmtWon(b.engineA);
     $('allocB').textContent = fmtWon(b.standby);
     $('allocC').textContent = fmtWon(b.reserveCash);
+    renderBreakerList(p, bt);
+  }
+
+  function renderBreakerList(p, bt) {
     var brk = (bt && bt.breakers) || [];
     $('breakerList').innerHTML = brk.length
       ? '<b>서킷브레이커 발동 ' + brk.length + '회</b> · ' + brk.map(function (k) {
@@ -1237,6 +1241,7 @@
       $('standbyBox').hidden = true;
       $('watchBox').hidden = true;
       $('excludedBox').hidden = true;
+      renderBreakerList(p, p.backtest);
       return;
     }
     // 기본으로 모든 보조 박스를 숨긴 뒤 선택 전략에 맞게 채운다.
