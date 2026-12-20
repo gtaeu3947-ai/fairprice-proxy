@@ -83,10 +83,47 @@
   .optempty[hidden]{display:none!important}
   .opt-gap.g{color:var(--green2)}
   .opt-gap.r{color:var(--red2)}
+  /* ── 실전 성과 추적 (포워드 테스트) ── */
+  .trk-sec{margin:10px 12px 0;max-width:1616px;background:var(--panel-bg);border:1px solid var(--panel-border);border-radius:16px;box-shadow:var(--panel-shadow);padding:14px 14px 12px;min-width:0}
+  .trk-head{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
+  .trk-eyebrow{display:block;font:600 10.5px/1.3 var(--font);letter-spacing:0;color:var(--cyan);margin-bottom:3px}
+  .trk-head h2{margin:0;font:700 16px/1.3 var(--font);letter-spacing:-.02em;color:var(--ink-strong);display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+  .trk-head h2 small{font:500 11.5px/1.3 var(--font);color:var(--ink3);letter-spacing:0}
+  .trk-updated{font:500 11px/1.4 var(--font);color:var(--ink3);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .trk-note{margin:5px 0 0;font-size:11.5px;line-height:1.6;color:var(--ink2);word-break:keep-all}
+  .trk-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:10px;min-width:0}
+  .trk-kpi{background:var(--tile-bg);border-radius:10px;padding:9px 11px;min-width:0;display:flex;flex-direction:column;gap:3px}
+  .trk-kpi .k{font:500 10.5px/1.3 var(--font);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .trk-kpi .v{font:700 17px/1.15 var(--font);letter-spacing:-.02em;color:var(--ink-strong);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .trk-kpi .v.g{color:var(--green2)}
+  .trk-kpi .v.r{color:var(--red2)}
+  .trk-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:8px;margin-top:10px;min-width:0}
+  .trk-item{display:flex;flex-direction:column;gap:7px;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface3);cursor:pointer;transition:border-color .15s,transform .12s}
+  .trk-item:hover{border-color:var(--line3)}
+  .trk-item:active{transform:scale(.995)}
+  .trk-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
+  .trk-name{min-width:0;display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}
+  .trk-name b{font:700 14px/1.3 var(--font);letter-spacing:-.015em;color:var(--ink-strong);overflow-wrap:anywhere}
+  .trk-name .code{font:500 10.5px/1.3 var(--font);color:var(--ink3);font-variant-numeric:tabular-nums}
+  .trk-mid{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
+  .trk-ret{font:800 19px/1.1 var(--font);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .trk-ret.g{color:var(--green2)}
+  .trk-ret.r{color:var(--red2)}
+  .trk-ret.n{color:var(--ink2)}
+  .trk-price{font:500 11px/1.4 var(--font);color:var(--ink2);font-variant-numeric:tabular-nums;word-break:keep-all}
+  .trk-days{font:600 10.5px/1.3 var(--font);color:var(--ink3);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:3px 7px;white-space:nowrap}
+  .trk-bench{display:flex;gap:5px 10px;flex-wrap:wrap;font-size:11px;line-height:1.45;color:var(--ink3);min-width:0;word-break:keep-all}
+  .trk-bench b{font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink2)}
+  .trk-bench b.g{color:var(--green2)}
+  .trk-bench b.r{color:var(--red2)}
+  .trk-mile{display:flex;gap:5px;flex-wrap:wrap;min-width:0}
+  .trk-mile span{display:inline-flex;align-items:center;font:600 10.5px/1.4 var(--font);padding:2px 7px;border-radius:8px;background:var(--surface);border:1px solid var(--line);color:var(--ink2);font-variant-numeric:tabular-nums;word-break:keep-all;max-width:100%}
   @media (max-width:1024px){
     .optsubgrid{grid-template-columns:minmax(0,1fr);padding:4px 10px 12px;gap:10px}
     .opt-wrap{padding:10px 10px 0}
     .optgrid{padding:8px 10px 4px;gap:8px}
+    .trk-sec{margin:8px 10px 0;padding:12px 12px 10px}
+    .trk-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
   }
   @media (max-width:560px){
     .optgrid{grid-template-columns:minmax(0,1fr)}
@@ -94,6 +131,13 @@
     .optscore .num{font-size:26px}
     .opt-filter{height:29px;padding:0 10px;font-size:11.5px}
     .opt-filter em{font-size:10px}
+    .trk-sec{margin:8px 8px 0;padding:12px 10px 10px}
+    .trk-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+    .trk-kpi:last-child{grid-column:1 / -1}
+    .trk-kpi{padding:8px 10px}
+    .trk-kpi .v{font-size:16px}
+    .trk-list{grid-template-columns:minmax(0,1fr)}
+    .trk-ret{font-size:18px}
   }
 </style>
 </head>
@@ -131,6 +175,28 @@
     </div>
     <div id="errbox"></div>
   </header>
+
+  <section class="trk-sec" aria-labelledby="trkTitle">
+    <div class="trk-head">
+      <div>
+        <span class="trk-eyebrow">FORWARD TEST · 4/5 이상</span>
+        <h2 id="trkTitle">실전 성과 추적 <small>포워드 테스트</small></h2>
+      </div>
+      <span class="trk-updated" id="trkUpdated">기록 불러오는 중…</span>
+    </div>
+    <p class="trk-note">과거 재무 데이터가 없어 오늘부터 4/5 이상 포착 종목의 실제 수익률을 기록합니다. 같은 종목이 다시 포착되면 처음 기록을 유지하고 최근 포착일만 갱신하며, 1개월(20거래일)·3개월(60거래일) 도달 시점 수익률은 KODEX 200(069500)·나스닥100(133690) 수익률과 함께 고정합니다.</p>
+    <div class="trk-kpis">
+      <div class="trk-kpi"><span class="k">추적 중</span><span class="v" id="trkCount">—</span></div>
+      <div class="trk-kpi"><span class="k">평균 수익률</span><span class="v" id="trkAvg">—</span></div>
+      <div class="trk-kpi"><span class="k">승률</span><span class="v" id="trkWin">—</span></div>
+      <div class="trk-kpi"><span class="k">KODEX 200 대비</span><span class="v" id="trkVsKodex">—</span></div>
+      <div class="trk-kpi"><span class="k">나스닥100 대비</span><span class="v" id="trkVsNasdaq">—</span></div>
+    </div>
+    <div class="trk-list" id="trkList">
+      <div class="optempty" id="trkLoading" style="grid-column:1/-1">실전 성과 추적 기록을 불러오는 중…</div>
+      <div class="optempty" id="trkEmpty" style="grid-column:1/-1" hidden></div>
+    </div>
+  </section>
 
   <div class="opt-wrap">
     <div class="opt-toolbar">
@@ -362,6 +428,126 @@
     window.location.href = 'terminal.html?code=' + encodeURIComponent(code) + '&preset=optimal';
   }
 
+  /* ── 실전 성과 추적 (포워드 테스트) ── */
+  var track = { payload: null, err: null, loading: true };
+
+  function fmtPct(v){
+    var n = num(v);
+    if (n === null) return '—';
+    return (n > 0 ? '+' : '') + n.toFixed(2) + '%';
+  }
+  function fmtPp(v){
+    var n = num(v);
+    if (n === null) return '—';
+    return (n > 0 ? '+' : '') + n.toFixed(2) + '%p';
+  }
+  function pctCls(v){ var n = num(v); return n === null ? '' : (n > 0 ? 'g' : (n < 0 ? 'r' : '')); }
+  function fmtWon(v){ var n = num(v); return n === null ? '—' : Math.round(n).toLocaleString('ko-KR') + '원'; }
+  function fmtDateShort(d){
+    if (!d) return '—';
+    var s = String(d);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.slice(5).replace('-', '/');
+    return fmtTime(s);
+  }
+  function axisBadges(axis){
+    axis = axis || {};
+    return ITEM_KEYS.map(function(k){
+      var it = axis[k] || {};
+      var pass = !!it.pass;
+      var tag = ITEM_TAGS[k] || k;
+      var lbl = it.label || (pass ? '충족' : '미충족');
+      var tagHtml = String(lbl).toLowerCase().indexOf(String(tag).toLowerCase()) === 0 ? '' : '<b>' + esc(tag) + '</b> ';
+      return '<span class="optbadge ' + (pass ? 'on' : 'off') + '" title="' + esc(lbl) + '" data-axis="' + esc(k) + '" data-pass="' + (pass ? '1' : '0') + '">' + tagHtml + esc(lbl) + '</span>';
+    }).join('');
+  }
+  function milestoneHtml(ms){
+    if (!ms) return '';
+    var parts = [esc(ms.label || '') + ' ' + fmtPct(ms.returnPct)];
+    if (num(ms.kodex200ReturnPct) !== null) parts.push('KODEX ' + fmtPct(ms.kodex200ReturnPct));
+    if (num(ms.nasdaq100ReturnPct) !== null) parts.push('나스닥 ' + fmtPct(ms.nasdaq100ReturnPct));
+    return '<span title="' + esc((ms.reachedDate || '') + ' 도달 시점 고정 기록') + '">' + parts.join(' · ') + '</span>';
+  }
+  function trackItemHtml(e){
+    var ret = num(e.returnPct);
+    var ms = e.milestones || {};
+    var mileHtml = (ms.m1 || ms.m3) ? '<div class="trk-mile">' + milestoneHtml(ms.m1) + milestoneHtml(ms.m3) + '</div>' : '';
+    var sameDate = e.lastCapturedDate && e.lastCapturedDate !== e.capturedDate;
+    return '<article class="trk-item" data-code="' + esc(e.code) + '" role="button" tabindex="0" aria-label="' + esc((e.name || e.code) + ' 포착 ' + (e.capturedDate || '') + ', 현재 수익률 ' + fmtPct(ret) + ', 터미널에서 열기') + '">' +
+      '<div class="trk-top">' +
+        '<div class="trk-name"><b>' + esc(e.name || e.code) + '</b><span class="code">' + esc(e.code) + '</span></div>' +
+        matchBadge(e.matchCount) +
+      '</div>' +
+      '<div class="trk-mid">' +
+        '<span class="trk-ret ' + (ret === null ? 'n' : pctCls(ret)) + '">' + fmtPct(ret) + '</span>' +
+        '<span class="trk-price">포착 ' + fmtWon(e.capturePrice) + ' → 현재 ' + fmtWon(e.currentPrice) + '</span>' +
+        '<span class="trk-days">' + (num(e.elapsedDays) === null ? '—' : Math.round(e.elapsedDays) + '거래일 경과') + '</span>' +
+      '</div>' +
+      '<div class="trk-bench">' +
+        '<span>KODEX 200 대비 <b class="' + pctCls(e.excessKodex200Pct) + '">' + fmtPp(e.excessKodex200Pct) + '</b></span>' +
+        '<span>나스닥100 대비 <b class="' + pctCls(e.excessNasdaq100Pct) + '">' + fmtPp(e.excessNasdaq100Pct) + '</b></span>' +
+        '<span>포착일 ' + fmtDateShort(e.capturedDate) + (sameDate ? ' · 최근 ' + fmtDateShort(e.lastCapturedDate) : '') + '</span>' +
+      '</div>' +
+      '<div class="optbadges">' + axisBadges(e.axis) + '</div>' +
+      mileHtml +
+      (e.note ? '<div class="trk-bench"><span class="mut">' + esc(e.note) + '</span></div>' : '') +
+    '</article>';
+  }
+  function renderTrack(){
+    var p = track.payload;
+    var sm = (p && p.summary) || {};
+    var entries = (p && Array.isArray(p.entries)) ? p.entries : [];
+    var loadingEl = $('trkLoading');
+    var emptyEl = $('trkEmpty');
+    var listEl = $('trkList');
+    if (!listEl) return;
+    Array.prototype.forEach.call(listEl.querySelectorAll('.trk-item'), function(n){ n.parentNode.removeChild(n); });
+    if (track.loading && !p){
+      if (loadingEl) loadingEl.hidden = false;
+      if (emptyEl) emptyEl.hidden = true;
+      $('trkUpdated').textContent = '기록 불러오는 중…';
+      return;
+    }
+    if (loadingEl) loadingEl.hidden = true;
+    if (track.err){
+      if (emptyEl){ emptyEl.hidden = false; emptyEl.textContent = '실전 성과 추적 기록을 불러오지 못했습니다: ' + track.err; }
+      $('trkUpdated').textContent = '오류';
+      return;
+    }
+    $('trkCount').textContent = (num(sm.count) || 0) + '건';
+    var avg = num(sm.avgReturnPct);
+    var avgEl = $('trkAvg'); avgEl.textContent = fmtPct(avg); avgEl.className = 'v ' + pctCls(avg);
+    var wr = num(sm.winRatePct);
+    var winEl = $('trkWin'); winEl.textContent = wr === null ? '—' : (Math.round(wr * 10) / 10) + '%'; winEl.className = 'v';
+    var exK = num(sm.avgExcessKodex200Pct);
+    var eK = $('trkVsKodex'); eK.textContent = fmtPp(exK); eK.className = 'v ' + pctCls(exK);
+    var exN = num(sm.avgExcessNasdaq100Pct);
+    var eN = $('trkVsNasdaq'); eN.textContent = fmtPp(exN); eN.className = 'v ' + pctCls(exN);
+    $('trkUpdated').textContent = p && p.updatedAt ? '갱신 ' + fmtTime(p.updatedAt) : '';
+    if (!entries.length){
+      if (emptyEl){ emptyEl.hidden = false; emptyEl.textContent = '아직 4/5 이상 포착 기록이 없습니다. 스캔에서 4/5 이상 종목이 나오면 자동으로 기록됩니다.'; }
+      return;
+    }
+    if (emptyEl) emptyEl.hidden = true;
+    listEl.insertAdjacentHTML('beforeend', entries.map(trackItemHtml).join(''));
+  }
+  function loadTrack(){
+    if (!track.payload){ track.loading = true; renderTrack(); }
+    return fetch('api/optimal-track', { cache: 'no-store' }).then(function(r){
+      return r.text().then(function(t){
+        var j = null; try { j = JSON.parse(t); } catch (e) {}
+        if (!r.ok) throw new Error((j && j.error) ? j.error : ('HTTP ' + r.status));
+        if (!j) throw new Error('JSON 응답이 아닙니다');
+        return j;
+      });
+    }).then(function(j){
+      track.payload = j; track.err = null; track.loading = false;
+      renderTrack();
+    }).catch(function(e){
+      track.loading = false; track.err = (e && e.message) ? e.message : String(e);
+      renderTrack();
+    });
+  }
+
   document.addEventListener('click', function(e){
     var t = e.target;
     var fb = t && t.closest ? t.closest('#optFilters .opt-filter') : null;
@@ -372,17 +558,20 @@
     }
     var card = t && t.closest ? t.closest('.optcard[data-code]') : null;
     if (card){ openTerminal(card.getAttribute('data-code')); return; }
+    var trkCard = t && t.closest ? t.closest('.trk-item[data-code]') : null;
+    if (trkCard){ openTerminal(trkCard.getAttribute('data-code')); return; }
   });
   document.addEventListener('keydown', function(e){
     if (e.key !== 'Enter' && e.key !== ' ') return;
     var t = e.target;
-    var card = t && t.closest ? t.closest('.optcard[data-code]') : null;
+    var card = t && t.closest ? t.closest('.optcard[data-code], .trk-item[data-code]') : null;
     if (card){ e.preventDefault(); openTerminal(card.getAttribute('data-code')); }
   });
 
-  window.addEventListener('terminal-shell:refresh', function(){ load(true); });
+  window.addEventListener('terminal-shell:refresh', function(){ load(true); loadTrack(); });
   load(false);
-  setInterval(function(){ load(false); }, 60000);
+  loadTrack();
+  setInterval(function(){ load(false); loadTrack(); }, 60000);
 })();
 </script>
 </body>

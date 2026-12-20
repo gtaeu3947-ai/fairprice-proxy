@@ -116,6 +116,66 @@
     { key: 'backtest',   href: 'backtest.html',   label: '백테스트',  owner: true }
   ];
 
+  /* ─────────── 전역 탭 순서·숨기기 (localStorage fp_nav_prefs) ───────────
+     { order: [탭 key...], hidden: [탭 key...] }
+     · order에 없는 새 탭은 자동으로 끝에 붙는다.
+     · 표시 탭이 0개가 되지 않도록 최소 1개 표시를 강제한다. */
+  var NAV_PREFS_KEY = 'fp_nav_prefs';
+  var OWNER_BADGE = '<span class="own">소유자</span>';
+
+  function defaultNavPrefs() {
+    return { order: TABS.map(function (t) { return t.key; }), hidden: [] };
+  }
+  function normalizeNavPrefs(raw) {
+    var keys = TABS.map(function (t) { return t.key; });
+    var order = [];
+    var srcOrder = raw && Array.isArray(raw.order) ? raw.order : [];
+    for (var i = 0; i < srcOrder.length; i++) {
+      var k = String(srcOrder[i]);
+      if (keys.indexOf(k) >= 0 && order.indexOf(k) < 0) order.push(k);
+    }
+    for (var j = 0; j < keys.length; j++) {
+      if (order.indexOf(keys[j]) < 0) order.push(keys[j]);   // 추후 추가된 새 탭 자동 편입
+    }
+    var hidden = [];
+    var srcHidden = raw && Array.isArray(raw.hidden) ? raw.hidden : [];
+    for (var h = 0; h < srcHidden.length; h++) {
+      var hk = String(srcHidden[h]);
+      if (keys.indexOf(hk) >= 0 && hidden.indexOf(hk) < 0) hidden.push(hk);
+    }
+    if (hidden.length >= keys.length) hidden = [];           // 최소 1개는 표시
+    return { order: order, hidden: hidden };
+  }
+  function readNavPrefs() {
+    try {
+      var raw = window.localStorage.getItem(NAV_PREFS_KEY);
+      if (!raw) return defaultNavPrefs();
+      return normalizeNavPrefs(JSON.parse(raw));
+    } catch (e) { return defaultNavPrefs(); }
+  }
+  function writeNavPrefs(prefs) {
+    var norm = normalizeNavPrefs(prefs);
+    try { window.localStorage.setItem(NAV_PREFS_KEY, JSON.stringify(norm)); } catch (e) { /* 저장 불가 환경 무시 */ }
+    return norm;
+  }
+  function clearNavPrefs() {
+    try { window.localStorage.removeItem(NAV_PREFS_KEY); } catch (e) { /* 무시 */ }
+    return defaultNavPrefs();
+  }
+  function visibleNavTabs(prefs) {
+    var byKey = {};
+    for (var i = 0; i < TABS.length; i++) byKey[TABS[i].key] = TABS[i];
+    var out = [];
+    for (var j = 0; j < prefs.order.length; j++) {
+      var t = byKey[prefs.order[j]];
+      if (t && prefs.hidden.indexOf(t.key) < 0) out.push(t);
+    }
+    return out.length ? out : TABS.slice();
+  }
+  function activeShellKey() {
+    return stripEscape((document.body && document.body.getAttribute('data-shell-active')) || '');
+  }
+
   var S = {
     manual: false,
     strip: null,
@@ -128,6 +188,7 @@
     searchTimer: null,
     listeners: []
   };
+  var navSheet = { draft: null, lastFocus: null, wired: false };
 
   function $(id) { return document.getElementById(id); }
 
@@ -177,20 +238,27 @@
   }
 
   /* ─────────── 마크업 렌더링 ─────────── */
-  function topbarHtml(active) {
-    var nav = TABS.map(function (t) {
+  function navHtml(active) {
+    var tabs = visibleNavTabs(readNavPrefs());
+    var links = tabs.map(function (t) {
       var on = t.key === active;
       return '<a href="' + t.href + '"' + (on ? ' class="on" aria-current="page"' : '') +
         (t.owner ? ' title="소유자 인증 필요"' : '') + '>' + esc(t.label) +
-        (t.owner ? '<span class="own">소유자</span>' : '') + '</a>';
+        (t.owner ? OWNER_BADGE : '') + '</a>';
     }).join('');
+    return links +
+      '<button type="button" class="navtabs-btn" id="navSettingsBtn" aria-label="탭 순서·숨김 설정" title="탭 순서·숨김 설정" aria-haspopup="dialog">' +
+        '<span class="nt-ic" aria-hidden="true">⚙</span> 탭</button>';
+  }
+
+  function topbarHtml(active) {
     return '' +
       '<header class="topbar">' +
         '<a class="brand" href="terminal.html" aria-label="FairPrice Terminal 홈">' +
           '<span class="logo">FP</span>' +
           '<span class="brandtxt"><b>FairPrice Terminal</b><small>KR EQUITY INTELL · S-RIM</small></span>' +
         '</a>' +
-        '<nav class="vnav" aria-label="전역 뷰">' + nav + '</nav>' +
+        '<nav class="vnav" aria-label="전역 뷰">' + navHtml(active) + '</nav>' +
         '<form class="search" id="searchForm" autocomplete="off" role="search">' +
           '<span class="sic">⌕</span>' +
           '<input id="searchInput" type="search" placeholder="종목명·ETF·6자리 코드" aria-label="종목 검색" enterkeyhint="search">' +
@@ -226,6 +294,164 @@
   }
   // active 는 페이지가 지정한 고정 문자열이지만, 속성 값을 그대로 넣기 전에 한 번 거른다.
   function stripEscape(s) { return String(s || '').replace(/[^a-z0-9_-]/gi, ''); }
+  /** 탭 설정을 적용한 뒤 상단 내비게이션(.vnav)만 다시 그린다 — 검색·테마 등 다른 핸들러는 유지. */
+  function refreshNavDom() {
+    var vnav = document.querySelector('.topbar .vnav');
+    if (!vnav) return;
+    vnav.innerHTML = navHtml(activeShellKey());
+  }
+
+  /* ─────────── ⚙ 탭 설정 모달(모바일 ≤600px 바텀시트) ─────────── */
+  function navSheetEl() {
+    var el = $('navSheetBackdrop');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'navSheetBackdrop';
+    el.className = 'navsheet-backdrop';
+    el.hidden = true;
+    el.innerHTML = '' +
+      '<div class="navsheet" role="dialog" aria-modal="true" aria-labelledby="navSheetTitle">' +
+        '<div class="navsheet-head">' +
+          '<div><h2 id="navSheetTitle">탭 순서 · 숨김</h2>' +
+          '<p>↑↓로 순서를 바꾸고, 숨길 탭은 스위치를 끄세요. 모든 화면에 함께 적용됩니다.</p></div>' +
+          '<button type="button" class="navsheet-close" id="navSheetClose" aria-label="닫기">✕</button>' +
+        '</div>' +
+        '<div class="navsheet-list" id="navSheetList"></div>' +
+        '<div class="navsheet-msg" id="navSheetMsg" role="status" aria-live="polite"></div>' +
+        '<div class="navsheet-foot">' +
+          '<button type="button" class="navsheet-reset" id="navSheetReset">기본값 초기화</button>' +
+          '<button type="button" class="navsheet-apply" id="navSheetApply">적용</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(el);
+    return el;
+  }
+
+  function renderNavSheetList() {
+    var list = $('navSheetList');
+    var draft = navSheet.draft;
+    if (!list || !draft) return;
+    var active = activeShellKey();
+    var byKey = {};
+    for (var i = 0; i < TABS.length; i++) byKey[TABS[i].key] = TABS[i];
+    var visibleCount = 0;
+    for (var v = 0; v < draft.order.length; v++) {
+      if (draft.hidden.indexOf(draft.order[v]) < 0) visibleCount++;
+    }
+    list.innerHTML = draft.order.map(function (k, idx) {
+      var t = byKey[k];
+      if (!t) return '';
+      var hidden = draft.hidden.indexOf(k) >= 0;
+      var isCur = k === active;
+      var lastVisible = !hidden && visibleCount <= 1;
+      return '<div class="navsheet-row' + (isCur ? ' current' : '') + (hidden ? ' ishidden' : '') + '" data-key="' + esc(k) + '">' +
+        '<div class="navsheet-name"><span class="ns-lbl">' + esc(t.label) + '</span>' +
+          (t.owner ? OWNER_BADGE : '') +
+          (isCur ? '<span class="cur">현재 화면</span>' : '') +
+        '</div>' +
+        '<div class="navsheet-move">' +
+          '<button type="button" data-nav-move="-1" data-key="' + esc(k) + '" aria-label="' + esc(t.label) + ' 위로 이동"' + (idx === 0 ? ' disabled' : '') + '>↑</button>' +
+          '<button type="button" data-nav-move="1" data-key="' + esc(k) + '" aria-label="' + esc(t.label) + ' 아래로 이동"' + (idx === draft.order.length - 1 ? ' disabled' : '') + '>↓</button>' +
+        '</div>' +
+        '<button type="button" class="navsheet-toggle" role="switch" aria-checked="' + (hidden ? 'false' : 'true') + '" aria-label="' + esc(t.label) + ' 보이기" data-nav-hide="' + esc(k) + '"' +
+          (lastVisible ? ' disabled title="최소 1개 탭은 표시해야 합니다"' : '') + '></button>' +
+      '</div>';
+    }).join('');
+    var msg = $('navSheetMsg');
+    if (msg) {
+      var activeLabel = byKey[active] ? byKey[active].label : active;
+      var text = '';
+      if (active && draft.hidden.indexOf(active) >= 0) {
+        text += '지금 보고 있는 「' + activeLabel + '」 탭이 숨겨집니다. 적용하면 상단 탭에서 사라집니다.';
+      }
+      if (visibleCount <= 1) text += (text ? ' ' : '') + '최소 1개 탭은 항상 표시됩니다.';
+      msg.textContent = text;
+      msg.className = 'navsheet-msg' + (text ? '' : ' mut');
+    }
+  }
+
+  function openNavSheet() {
+    navSheet.draft = JSON.parse(JSON.stringify(readNavPrefs()));
+    navSheet.lastFocus = document.activeElement;
+    var el = navSheetEl();
+    el.hidden = false;
+    document.body.classList.add('navsheet-open');
+    renderNavSheetList();
+    var closeBtn = $('navSheetClose');
+    if (closeBtn && closeBtn.focus) { try { closeBtn.focus(); } catch (e) { /* 무시 */ } }
+  }
+  function closeNavSheet() {
+    var el = $('navSheetBackdrop');
+    if (el) el.hidden = true;
+    document.body.classList.remove('navsheet-open');
+    navSheet.draft = null;
+    if (navSheet.lastFocus && navSheet.lastFocus.focus) { try { navSheet.lastFocus.focus(); } catch (e) { /* 무시 */ } }
+    navSheet.lastFocus = null;
+  }
+  function applyNavSheet() {
+    var norm = writeNavPrefs(navSheet.draft || defaultNavPrefs());
+    closeNavSheet();
+    refreshNavDom();
+    try { window.dispatchEvent(new CustomEvent('fp-nav-change', { detail: norm })); } catch (e) { /* old browsers */ }
+  }
+
+  function wireNav() {
+    if (navSheet.wired) return;
+    navSheet.wired = true;
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      if (t.closest('#navSettingsBtn')) { e.preventDefault(); openNavSheet(); return; }
+      var backdrop = $('navSheetBackdrop');
+      if (!backdrop || backdrop.hidden) return;
+      if (t === backdrop || t.closest('#navSheetClose')) { e.preventDefault(); closeNavSheet(); return; }
+      if (t.closest('#navSheetReset')) {
+        e.preventDefault();
+        navSheet.draft = defaultNavPrefs();
+        renderNavSheetList();
+        var msg = $('navSheetMsg');
+        if (msg) { msg.textContent = '기본값으로 되돌렸습니다. 「적용」을 누르면 저장됩니다.'; msg.className = 'navsheet-msg'; }
+        return;
+      }
+      if (t.closest('#navSheetApply')) { e.preventDefault(); applyNavSheet(); return; }
+      var mv = t.closest('[data-nav-move]');
+      if (mv && navSheet.draft) {
+        var mk = mv.getAttribute('data-key');
+        var dir = Number(mv.getAttribute('data-nav-move'));
+        var i = navSheet.draft.order.indexOf(mk);
+        var j = i + dir;
+        if (i >= 0 && j >= 0 && j < navSheet.draft.order.length) {
+          var tmp = navSheet.draft.order[i];
+          navSheet.draft.order[i] = navSheet.draft.order[j];
+          navSheet.draft.order[j] = tmp;
+          renderNavSheetList();
+        }
+        return;
+      }
+      var hb = t.closest('[data-nav-hide]');
+      if (hb && navSheet.draft) {
+        var hk = hb.getAttribute('data-nav-hide');
+        var hi = navSheet.draft.hidden.indexOf(hk);
+        if (hi >= 0) navSheet.draft.hidden.splice(hi, 1);
+        else {
+          var shown = navSheet.draft.order.filter(function (k) { return navSheet.draft.hidden.indexOf(k) < 0; }).length;
+          if (shown <= 1) return;   // 최소 1개 표시 강제
+          navSheet.draft.hidden.push(hk);
+        }
+        renderNavSheetList();
+        return;
+      }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') {
+        var backdrop = $('navSheetBackdrop');
+        if (backdrop && !backdrop.hidden) { e.preventDefault(); closeNavSheet(); }
+      }
+    });
+    window.addEventListener('storage', function (e) {
+      if (e && e.key === NAV_PREFS_KEY) refreshNavDom();
+    });
+  }
 
   /* ─────────── 상태 배지 ─────────── */
   function computeDataStatus() {
@@ -429,6 +655,7 @@
   /* ─────────── 초기화 ─────────── */
   function init() {
     if (!renderChrome()) return false;
+    wireNav();
     var body = document.body;
     S.manual = !!(body && body.getAttribute('data-shell-manual') === '1');
     if (S.manual) {
@@ -452,7 +679,14 @@
       set: function (t) { return applyTheme(t, { persist: true, notify: true }); },
       toggle: toggleTheme
     },
-    version: '2026-12-20c'
+    nav: {
+      getPrefs: readNavPrefs,
+      setPrefs: function (p) { var n = writeNavPrefs(p); refreshNavDom(); return n; },
+      reset: function () { var n = clearNavPrefs(); refreshNavDom(); return n; },
+      open: openNavSheet,
+      close: closeNavSheet
+    },
+    version: '2026-12-21a'
   };
   window.FairPriceShell = api;
 

@@ -3,6 +3,7 @@ node_modules/
 conditions.local.json
 # 장중 스캔 런타임 파일 (Lightsail 크론이 생성·갱신)
 data/intraday-state.json
+data/optimal-track-log.json
 data/fairvalue-fundamentals.json
 data/toss-stocks.json
 data/minute-archive/

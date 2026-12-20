@@ -16,6 +16,7 @@
  *   GET /api/intraday/signals         전 종목 장중 스캔 신호 (공개, 개인 보유주식 정보 없음)
  *   PUT /api/intraday/signals         장중 스캔 상태 업로드 (Basic Auth, Lightsail 크론 전용)
  *   GET /optimal.html, /api/optimal-signals  종합 최적화 모델 (가치·수급·파동·Squeeze·추세, 공개 15분 캐시)
+ *   GET /api/optimal-track   종합 4/5 이상 실전 성과 추적(포워드 테스트 · Redis/로컬 JSON · 벤치마크 KODEX200·나스닥100)
  *   GET /jelly.html, /api/jelly-plan?period=recent1y|prev1y|2y  젤리 100만 원 전략 — 기간별 실데이터 백테스트·다음 거래일 후보 (공개 20분 캐시)
  *   GET /api/chart/:code?tf=1m..60m   분봉 차트 — data/minute-archive 누적 분봉 + 네이버 최신 분봉 병합
  */
@@ -4693,6 +4694,9 @@ async function buildOptimalSignals() {
     results,
   };
   optimalCache = { at: Date.now(), payload };
+  // 4/5 이상 신호는 실전 성과 추적(포워드 테스트) 기록에 자동 편입 — 실패해도 메인 스캔 응답은 유지
+  try { await syncOptimalTrackFromSignals(payload); }
+  catch (e) { console.warn('[optimal-track] sync 실패:', e && e.message ? e.message : e); }
   return payload;
 }
 
@@ -4722,6 +4726,401 @@ app.get('/api/optimal-signals', async (req, res) => {
     const payload = await optimalInFlight;
     res.set('Cache-Control', 'no-store, must-revalidate');
     res.json({ ...payload, cached: false });
+  } catch (e) {
+    res.status(502).json({ error: e.message });
+  }
+});
+
+/* ───────────────────────── 종합 4/5+ 실전 성과 추적 (/api/optimal-track) ─────────────────────────
+ *
+ * 과거 재무·수급 데이터가 없어 10년 백테스트에서 빠졌던 '종합 최적화 모델'의 4/5 이상 신호를
+ * 오늘부터 포착 기록(forward test)으로 누적해 실제 성과를 검증한다.
+ *  · 저장: Upstash Redis(fairprice:optimal-track-log) → 메모리 → 로컬 JSON(data/optimal-track-log.json) 폴백
+ *  · /api/optimal-signals 스캔이 실행될 때마다 4/5 이상 종목을 자동 편입(중복은 최근 포착일만 갱신)
+ *  · 1개월(20거래일)·3개월(60거래일) 도달 시점 수익률과 같은 기간 KODEX 200(069500)·나스닥100(133690) 수익률을 함께 기록
+ *  · 수익률은 공개 일봉 종가 실값만 사용하며, 값이 없으면 null로 남기고 가짜 숫자로 채우지 않는다.
+ */
+const OPTIMAL_TRACK_REDIS_KEY = 'fairprice:optimal-track-log';
+const OPTIMAL_TRACK_FILE = 'optimal-track-log.json';
+const OPTIMAL_TRACK_MIN_MATCHES = 4;
+const OPTIMAL_TRACK_MILESTONES = [
+  { key: 'm1', label: '1개월', days: 20 },
+  { key: 'm3', label: '3개월', days: 60 },
+];
+const OPTIMAL_TRACK_BENCHMARKS = [
+  { key: 'kodex200', code: '069500', name: 'KODEX 200' },
+  { key: 'nasdaq100', code: '133690', name: '나스닥100' },
+];
+const OPTIMAL_TRACK_BARS = 900;   // 3개월(60거래일) + 오래된 포착일까지 여유(약 3.6년) — 일봉 10분 캐시 공유
+const OPTIMAL_TRACK_AXES = ['value', 'flow', 'wave', 'squeeze', 'trend'];
+let optimalTrackMem = null;
+
+function optimalTrackFilePath() {
+  if (process.env.OPTIMAL_TRACK_FILE) return process.env.OPTIMAL_TRACK_FILE;
+  const dir = process.env.FAIRPRICE_DATA_DIR || path.join(__dirname, 'data');
+  return path.join(dir, OPTIMAL_TRACK_FILE);
+}
+function emptyOptimalTrackLog() {
+  return { version: 1, createdAt: null, updatedAt: null, entries: [] };
+}
+function normalizeOptimalTrackLog(raw) {
+  const src = raw && typeof raw === 'object' ? raw : null;
+  const entries = src && Array.isArray(src.entries)
+    ? src.entries.filter(e => e && /^\d{6}$/.test(String(e.code || '')))
+    : [];
+  return {
+    version: 1,
+    createdAt: (src && src.createdAt) || null,
+    updatedAt: (src && src.updatedAt) || null,
+    entries: entries.map(e => ({
+      ...e,
+      code: String(e.code),
+      milestones: (e.milestones && typeof e.milestones === 'object') ? e.milestones : {},
+    })),
+  };
+}
+async function readOptimalTrackLog() {
+  if (hasRedis()) {
+    try {
+      const raw = await redisCmd('GET', OPTIMAL_TRACK_REDIS_KEY);
+      if (raw) {
+        const j = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (j && Array.isArray(j.entries)) { optimalTrackMem = normalizeOptimalTrackLog(j); return optimalTrackMem; }
+      }
+    } catch { /* Redis 장애 시 메모리·파일로 폴백 */ }
+  }
+  if (optimalTrackMem) return optimalTrackMem;
+  const file = readJsonFileSafe(optimalTrackFilePath());
+  if (file && Array.isArray(file.entries)) return normalizeOptimalTrackLog(file);
+  return emptyOptimalTrackLog();
+}
+async function writeOptimalTrackLog(log) {
+  const norm = normalizeOptimalTrackLog(log);
+  const nowIso = new Date().toISOString();
+  norm.updatedAt = nowIso;
+  if (!norm.createdAt) norm.createdAt = nowIso;
+  optimalTrackMem = norm;
+  let persisted = 'memory';
+  if (hasRedis()) {
+    try { await redisSetBody(OPTIMAL_TRACK_REDIS_KEY, JSON.stringify(norm)); persisted = 'redis'; }
+    catch { /* 아래 파일 저장 시도 */ }
+  }
+  if (persisted !== 'redis') {
+    try { writeJsonFileSafe(optimalTrackFilePath(), norm); persisted = 'file'; }
+    catch { /* 메모리만 유지 */ }
+  }
+  return { log: norm, persisted };
+}
+
+function finitePosNum(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+function finiteNum(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+function round2(v) {
+  const n = finiteNum(v);
+  return n === null ? null : Math.round(n * 100) / 100;
+}
+function pctChange(cur, base) {
+  const c = finitePosNum(cur), b = finitePosNum(base);
+  if (c === null || b === null) return null;
+  return round2((c / b - 1) * 100);
+}
+function avgFinite(list) {
+  const arr = (Array.isArray(list) ? list : []).map(finiteNum).filter(v => v !== null);
+  if (!arr.length) return null;
+  return round2(arr.reduce((a, b) => a + b, 0) / arr.length);
+}
+function kstDateSafe(iso) {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? kstDate(new Date(t)) : kstDate(new Date());
+}
+function optimalAxisFromResult(r) {
+  const out = {};
+  const items = (r && r.items) || {};
+  for (const k of OPTIMAL_TRACK_AXES) {
+    const it = items[k] || {};
+    out[k] = { pass: !!it.pass, label: String(it.label || '') };
+  }
+  return out;
+}
+function makeOptimalTrackEntry(r, payload) {
+  const basisIso = (payload && (payload.sourceStateAt || payload.updatedAt)) || new Date().toISOString();
+  const basisDate = kstDateSafe(basisIso);
+  return {
+    code: String(r.code),
+    name: String(r.name || r.code),
+    capturedDate: basisDate,                    // 포착일 = 신호 기준일(KST)
+    capturedAt: basisIso,
+    capturePrice: finitePosNum(r.price),        // 포착가
+    captureScore: round2(r.totalScore),
+    captureMatchCount: finiteNum(r.matchCount) || 0,
+    axis: optimalAxisFromResult(r),             // 5축 충족 배지
+    lastCapturedDate: basisDate,                // 최근 포착일 (연속 포착 시 갱신)
+    lastCapturedAt: (payload && payload.updatedAt) || basisIso,
+    lastScore: round2(r.totalScore),
+    lastMatchCount: finiteNum(r.matchCount) || 0,
+    signalCount: 1,                             // 포착일 기준 누적 포착 횟수
+    milestones: {},
+  };
+}
+
+/** /api/optimal-signals 결과에서 4/5 이상 종목을 추적 로그에 편입한다(중복 방지·최근 포착일만 갱신). */
+async function syncOptimalTrackFromSignals(payload) {
+  const results = payload && Array.isArray(payload.results) ? payload.results : [];
+  const hits = results.filter(r =>
+    r && /^\d{6}$/.test(String(r.code || '')) && (finiteNum(r.matchCount) || 0) >= OPTIMAL_TRACK_MIN_MATCHES
+  );
+  if (!hits.length) return { added: 0, updated: 0, total: null };
+  const log = await readOptimalTrackLog();
+  let added = 0, updated = 0;
+  for (const r of hits) {
+    const code = String(r.code);
+    const existing = log.entries.find(e => e.code === code);
+    const fresh = makeOptimalTrackEntry(r, payload);
+    if (existing) {
+      let changed = false;
+      if (!existing.lastCapturedDate || fresh.lastCapturedDate > existing.lastCapturedDate) {
+        existing.lastCapturedDate = fresh.lastCapturedDate;
+        existing.lastCapturedAt = fresh.lastCapturedAt;
+        existing.signalCount = (finiteNum(existing.signalCount) || 1) + 1;
+        existing.lastScore = fresh.lastScore;
+        existing.lastMatchCount = fresh.lastMatchCount;
+        changed = true;
+      }
+      if (changed) updated++;
+    } else {
+      log.entries.push(fresh);
+      added++;
+    }
+  }
+  if (added || updated) await writeOptimalTrackLog(log);
+  return { added, updated, total: log.entries.length };
+}
+
+/** 오름차순 일봉에서 date 이하 마지막 봉의 인덱스(없으면 -1). */
+function findBarIndexOnOrBefore(bars, dateStr) {
+  if (!Array.isArray(bars) || !bars.length || !dateStr) return -1;
+  let lo = 0, hi = bars.length - 1, ans = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (String(bars[mid].date) <= String(dateStr)) { ans = mid; lo = mid + 1; }
+    else hi = mid - 1;
+  }
+  return ans;
+}
+function barCloseOnOrBefore(bars, dateStr) {
+  const i = findBarIndexOnOrBefore(bars, dateStr);
+  return i >= 0 ? finitePosNum(bars[i].close) : null;
+}
+function latestBar(bars) {
+  return Array.isArray(bars) && bars.length ? bars[bars.length - 1] : null;
+}
+
+/** 추적 로그 → 현재 수익률·경과 거래일·벤치마크 대비·1M/3M 도달 기록 계산. */
+async function computeOptimalTrackView(log, opts) {
+  const now = (opts && opts.now) || new Date();
+  const nowIso = now.toISOString();
+  const entries = (log && Array.isArray(log.entries)) ? log.entries : [];
+  let logChanged = false;
+
+  const benchCharts = {};
+  const benchResults = await Promise.allSettled(
+    OPTIMAL_TRACK_BENCHMARKS.map(b => getTerminalChart(b.code, OPTIMAL_TRACK_BARS))
+  );
+  OPTIMAL_TRACK_BENCHMARKS.forEach((b, i) => {
+    const r = benchResults[i];
+    const bars = r.status === 'fulfilled' && r.value && Array.isArray(r.value.bars) ? r.value.bars : null;
+    benchCharts[b.key] = bars && bars.length ? bars : null;
+  });
+
+  const stockCharts = await mapLimit(entries, OPTIMAL_CONCURRENCY, async (entry) => {
+    try {
+      const ch = await getTerminalChart(entry.code, OPTIMAL_TRACK_BARS);
+      return ch && Array.isArray(ch.bars) ? ch.bars : null;
+    } catch (e) { return null; }
+  });
+
+  const views = entries.map((entry, idx) => {
+    const stockBars = stockCharts[idx] || [];
+    const calBars = benchCharts.kodex200 || benchCharts.nasdaq100 || (stockBars.length ? stockBars : null);
+    const capturedDate = String(entry.capturedDate || '');
+    const stockLatest = latestBar(stockBars);
+    const currentPrice = stockLatest ? finitePosNum(stockLatest.close) : null;
+    const capturePrice = finitePosNum(entry.capturePrice) || barCloseOnOrBefore(stockBars, capturedDate);
+    const elapsedDays = calBars ? calBars.filter(b => String(b.date) > capturedDate).length : null;
+    const returnPct = pctChange(currentPrice, capturePrice);
+
+    const benchPeriod = {};
+    for (const b of OPTIMAL_TRACK_BENCHMARKS) {
+      const bb = benchCharts[b.key];
+      const last = latestBar(bb);
+      const capClose = bb ? barCloseOnOrBefore(bb, capturedDate) : null;
+      benchPeriod[b.key] = {
+        captureClose: capClose,
+        currentClose: last ? finitePosNum(last.close) : null,
+        currentDate: last ? last.date : null,
+        returnPct: pctChange(last ? last.close : null, capClose),
+      };
+    }
+    const kodexRet = benchPeriod.kodex200.returnPct;
+    const nasdaqRet = benchPeriod.nasdaq100.returnPct;
+
+    if (!entry.milestones || typeof entry.milestones !== 'object') entry.milestones = {};
+    const milestones = {};
+    for (const m of OPTIMAL_TRACK_MILESTONES) {
+      const prev = (entry.milestones[m.key] && typeof entry.milestones[m.key] === 'object') ? entry.milestones[m.key] : null;
+      let ms = prev;
+      if (!ms || ms.returnPct == null) {
+        if (calBars && capturedDate) {
+          const capIdx = findBarIndexOnOrBefore(calBars, capturedDate);
+          const targetIdx = capIdx >= 0 ? capIdx + m.days : -1;
+          if (targetIdx >= 0 && targetIdx < calBars.length) {
+            const targetDate = calBars[targetIdx].date;
+            const targetPrice = barCloseOnOrBefore(stockBars, targetDate);
+            const msRet = pctChange(targetPrice, capturePrice);
+            if (msRet !== null) {
+              const benchMs = {};
+              for (const b of OPTIMAL_TRACK_BENCHMARKS) {
+                const bb = benchCharts[b.key];
+                const capClose = bb ? barCloseOnOrBefore(bb, capturedDate) : null;
+                const tgtClose = bb ? barCloseOnOrBefore(bb, targetDate) : null;
+                benchMs[b.key] = pctChange(tgtClose, capClose);
+              }
+              const kMs = benchMs.kodex200;
+              const nMs = benchMs.nasdaq100;
+              ms = {
+                key: m.key, label: m.label, days: m.days,
+                reachedDate: targetDate,
+                price: targetPrice,
+                returnPct: msRet,
+                kodex200ReturnPct: kMs,
+                nasdaq100ReturnPct: nMs,
+                excessKodex200Pct: (kMs !== null) ? round2(msRet - kMs) : null,
+                excessNasdaq100Pct: (nMs !== null) ? round2(msRet - nMs) : null,
+                recordedAt: (prev && prev.recordedAt) || nowIso,
+              };
+              entry.milestones[m.key] = ms;
+              logChanged = true;
+            }
+          }
+        }
+      }
+      milestones[m.key] = ms || null;
+    }
+
+    return {
+      code: entry.code,
+      name: entry.name || entry.code,
+      capturedDate,
+      capturedAt: entry.capturedAt || null,
+      capturePrice,
+      currentPrice,
+      currentDate: stockLatest ? stockLatest.date : null,
+      elapsedDays,
+      returnPct,
+      kodex200ReturnPct: kodexRet,
+      nasdaq100ReturnPct: nasdaqRet,
+      excessKodex200Pct: (returnPct !== null && kodexRet !== null) ? round2(returnPct - kodexRet) : null,
+      excessNasdaq100Pct: (returnPct !== null && nasdaqRet !== null) ? round2(returnPct - nasdaqRet) : null,
+      matchCount: finiteNum(entry.captureMatchCount) || 0,
+      totalScore: finiteNum(entry.captureScore),
+      lastCapturedDate: entry.lastCapturedDate || capturedDate,
+      lastCapturedAt: entry.lastCapturedAt || null,
+      lastScore: finiteNum(entry.lastScore),
+      lastMatchCount: finiteNum(entry.lastMatchCount),
+      signalCount: finiteNum(entry.signalCount) || 1,
+      axis: entry.axis || {},
+      milestones,
+      status: 'tracking',
+      note: !stockBars.length ? '일봉 데이터 없음' : null,
+    };
+  });
+
+  const graded = views.filter(v => v.returnPct !== null);
+  const summary = {
+    count: views.length,
+    openCount: views.length,
+    graded: graded.length,
+    avgReturnPct: avgFinite(graded.map(v => v.returnPct)),
+    winRatePct: graded.length ? round2(graded.filter(v => v.returnPct > 0).length / graded.length * 100) : null,
+    wins: graded.filter(v => v.returnPct > 0).length,
+    losses: graded.filter(v => v.returnPct < 0).length,
+    flat: graded.filter(v => v.returnPct === 0).length,
+    avgKodex200ReturnPct: avgFinite(graded.map(v => v.kodex200ReturnPct)),
+    avgNasdaq100ReturnPct: avgFinite(graded.map(v => v.nasdaq100ReturnPct)),
+    avgExcessKodex200Pct: avgFinite(graded.map(v => v.excessKodex200Pct)),
+    avgExcessNasdaq100Pct: avgFinite(graded.map(v => v.excessNasdaq100Pct)),
+    m1Reached: views.filter(v => v.milestones && v.milestones.m1).length,
+    m3Reached: views.filter(v => v.milestones && v.milestones.m3).length,
+    avgElapsedDays: avgFinite(views.map(v => v.elapsedDays)),
+  };
+
+  const earliest = views.map(v => v.capturedDate).filter(Boolean).sort()[0] || null;
+  const benchmarks = OPTIMAL_TRACK_BENCHMARKS.map(b => {
+    const bb = benchCharts[b.key];
+    const last = latestBar(bb);
+    const capClose = bb && earliest ? barCloseOnOrBefore(bb, earliest) : null;
+    const curClose = last ? finitePosNum(last.close) : null;
+    return {
+      key: b.key, code: b.code, name: b.name,
+      currentClose: curClose, currentDate: last ? last.date : null,
+      fromDate: earliest, captureClose: capClose,
+      returnPct: pctChange(curClose, capClose),
+    };
+  });
+
+  views.sort((a, b) => {
+    if (a.returnPct === null && b.returnPct === null) {
+      return String(b.capturedDate).localeCompare(String(a.capturedDate)) || a.code.localeCompare(b.code);
+    }
+    if (a.returnPct === null) return 1;
+    if (b.returnPct === null) return -1;
+    return (b.returnPct - a.returnPct) || String(b.capturedDate).localeCompare(String(a.capturedDate)) || a.code.localeCompare(b.code);
+  });
+
+  const payload = {
+    ok: true,
+    updatedAt: nowIso,
+    minMatches: OPTIMAL_TRACK_MIN_MATCHES,
+    milestones: OPTIMAL_TRACK_MILESTONES.map(m => ({ key: m.key, label: m.label, days: m.days })),
+    disclaimer: CompositeSignal.DISCLAIMER,
+    summary,
+    benchmarks,
+    entries: views,
+  };
+  return { payload, log, logChanged };
+}
+
+/** /api/optimal-track 첫 호출 시 추적 로그가 비어 있으면 현재 스캔 결과로 초기 시드한다. */
+async function getOrBuildOptimalSignalsPayload() {
+  if (optimalCache && Date.now() - optimalCache.at < OPTIMAL_CACHE_MS) return optimalCache.payload;
+  if (optimalInFlight) return await optimalInFlight;
+  optimalInFlight = buildOptimalSignals().finally(() => { optimalInFlight = null; });
+  return await optimalInFlight;
+}
+
+app.get('/api/optimal-track', async (req, res) => {
+  try {
+    let log = await readOptimalTrackLog();
+    if (!log.entries.length) {
+      try {
+        const payload = await getOrBuildOptimalSignalsPayload();
+        if (payload) await syncOptimalTrackFromSignals(payload);
+        log = await readOptimalTrackLog();
+      } catch (e) { /* 초기 시드 실패해도 빈 추적 목록은 정상 응답 */ }
+    }
+    const view = await computeOptimalTrackView(log);
+    if (view.logChanged) {
+      try { await writeOptimalTrackLog(view.log); } catch (e) { /* 메모리 계산값은 그대로 응답 */ }
+    }
+    res.set('Cache-Control', 'no-store, must-revalidate');
+    res.json(view.payload);
   } catch (e) {
     res.status(502).json({ error: e.message });
   }
@@ -5465,7 +5864,7 @@ app.get('/api/dual-momentum/csv', async (req, res) => {
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-20h → 2026-12-21a 듀얼모멘텀 3전략 탭(나스닥100·듀얼모멘텀 최신·세계 지수 혼합)·KRX금현물(411060) 토글·나스닥100 비교군 + 젤리 10년 v2 8전략 경량화·v1 기각 표시 (기간 유지)';
+const BUILD = '2026-12-20h → 2026-12-21b 듀얼모멘텀 3전략 탭·KRX금현물(411060) 토글·나스닥100 비교군 + 젤리 10년 v2 8전략 경량화·v1 기각 표시 (기간 유지) + 종합 실전 성과 추적(포워드 테스트) + 전역 상단 탭 순서·숨기기(⚙ 탭)';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -5496,6 +5895,8 @@ app.get('/api/health', (_, res) => res.json({
     terminalFlow: true,             // /api/terminal/flow/:code 종목별 수급 (공개, 5분 캐시)
     optimalTab: true,               // /optimal.html '종합' 탭 (공개)
     optimalSignals: true,           // /api/optimal-signals 종합 점수(15분 캐시, 동시성 4, refresh 쿨다운 3분)
+    optimalTrack: true,             // /api/optimal-track 4/5 이상 실전 성과 추적(포워드 테스트 · Redis/로컬 폴백)
+    navTabSettings: true,           // 전역 상단 탭 순서·숨기기(localStorage fp_nav_prefs)
     jellyTab: true,                 // /jelly.html '젤리' 탭 (공개 · 가상 100만 원 전략)
     jellyPlan: true,                // /api/jelly-plan 실데이터 일봉 백테스트 + 다음 거래일 후보(20분 캐시, 동시성 4)
     jellyV2: true,                  // 젤리 v2 3전략 비교(v1 스윙 · v2 ① 저회전 추세추종 · v2 ② 지수+현금 스위칭) + 4곡선
@@ -5866,6 +6267,10 @@ module.exports = {
   getTerminalChart, fetchIndexBasic, getTerminalMinuteChart, fetchNaverMinuteBars, parseNaverMinuteBars, resampleMinuteBars, MINUTE_TF,
   isOwnerRequest, mapLimit, pickOptimalUniverse, buildOptimalSignals, CompositeSignal, MinuteArchive,
   OPTIMAL_MAX_STOCKS, OPTIMAL_CACHE_MS, OPTIMAL_REFRESH_COOLDOWN_MS, OPTIMAL_CONCURRENCY, OPTIMAL_BARS,
+  syncOptimalTrackFromSignals, computeOptimalTrackView, readOptimalTrackLog, writeOptimalTrackLog,
+  makeOptimalTrackEntry, optimalTrackFilePath, pctChange, findBarIndexOnOrBefore, barCloseOnOrBefore,
+  OPTIMAL_TRACK_REDIS_KEY, OPTIMAL_TRACK_MIN_MATCHES, OPTIMAL_TRACK_MILESTONES, OPTIMAL_TRACK_BENCHMARKS, OPTIMAL_TRACK_BARS,
+  __resetOptimalTrackMemory() { optimalTrackMem = null; },
   JellyStrategy, pickJellyUniverse, buildJellyPlan,
   JELLY_UNIVERSE, JELLY_BENCHMARK, JELLY_CACHE_MS, JELLY_REFRESH_COOLDOWN_MS, JELLY_CONCURRENCY, JELLY_FETCH_BARS, JELLY_BACKTEST_DAYS,
   JELLY_PERIOD_DEFS, JELLY_PERIOD_KEYS, JELLY_ALL_PERIOD_KEYS, JELLY_DEFAULT_PERIOD,
@@ -5883,6 +6288,7 @@ module.exports = {
     optimalCache = null;
     optimalBuiltAt = 0;
     optimalInFlight = null;
+    optimalTrackMem = null;
     jellyCache = null;
     jellyBuiltAt = 0;
     jellyInFlight = null;

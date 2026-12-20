@@ -867,7 +867,8 @@ html[data-theme="dark"] .charttip{box-shadow:0 10px 28px rgba(0,0,0,0.55),0 1px 
 @media (max-width:1650px) and (min-width:1025px){
   .topbar{gap:8px;padding:8px 12px}
   .vnav{gap:1px}
-  .vnav a{padding:5px 8px;font-size:12px}
+  .vnav a{padding:5px 7px;font-size:12px}
+  .vnav .navtabs-btn{padding:0 8px;margin-left:1px}
   .search{flex:0 100 260px}
 }
 @media (max-width:1024px){
@@ -1206,4 +1207,113 @@ details[open] summary{border-bottom:1px solid var(--line);color:var(--ink)}
    검색창이 흐릿하게 가리지 않도록 안전영역만큼 내리고, sticky를 풀어 문서 흐름대로 일반 스크롤시킨다. ── */
 @media (max-width:900px){
   .topbar{position:relative;top:auto;z-index:60;padding-top:calc(8px + env(safe-area-inset-top, 0px))}
+}
+
+/* ══════════════════════════════════════════════════════════════
+   전역 상단 탭 순서·숨기기 (⚙ 탭) — 2026-12-21
+   · 모든 페이지 공통 상단 내비게이션(.vnav) 끝에 작은 ⚙ 탭 버튼
+   · 클릭 시 공용 모달(≤600px 바텀시트): ↑↓ 순서 이동 + 보이기/숨기기 스위치
+   · 저장: localStorage fp_nav_prefs { order, hidden }
+   ══════════════════════════════════════════════════════════════ */
+.vnav .navtabs-btn{
+  position:sticky;right:0;z-index:2;flex:none;
+  display:inline-flex;align-items:center;justify-content:center;gap:3px;
+  height:27px;padding:0 9px;margin-left:2px;
+  background:var(--seg-track);border:0;border-radius:8px;
+  color:var(--ink2);font:600 12px/1 var(--font);letter-spacing:0;white-space:nowrap;
+  cursor:pointer;transition:background .15s,color .15s;
+}
+.vnav .navtabs-btn:hover{background:var(--seg-on);color:var(--ink)}
+.vnav .navtabs-btn:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
+.vnav .navtabs-btn .nt-ic{font-size:12.5px;line-height:1}
+body.navsheet-open{overflow:hidden}
+
+.navsheet-backdrop{
+  position:fixed;inset:0;z-index:300;
+  display:flex;align-items:center;justify-content:center;
+  padding:16px;background:rgba(0,0,0,.38);
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);
+}
+.navsheet-backdrop[hidden]{display:none!important}
+.navsheet{
+  width:100%;max-width:430px;max-height:min(78vh,640px);
+  display:flex;flex-direction:column;min-width:0;overflow:hidden;
+  background:var(--panel-bg);border:1px solid var(--panel-border);border-radius:20px;
+  box-shadow:0 18px 60px rgba(0,0,0,.26);
+}
+.navsheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:15px 16px 10px}
+.navsheet-head h2{margin:0;font:700 16px/1.3 var(--font);letter-spacing:-.02em;color:var(--ink-strong)}
+.navsheet-head p{margin:3px 0 0;font-size:11.5px;line-height:1.5;color:var(--ink3);word-break:keep-all}
+.navsheet-close{
+  flex:none;width:30px;height:30px;border:0;border-radius:999px;
+  background:var(--surface3);color:var(--ink2);
+  font:600 13px/1 var(--font);cursor:pointer;
+}
+.navsheet-close:hover{background:var(--hover);color:var(--ink)}
+.navsheet-list{
+  flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:4px 10px 8px;display:flex;flex-direction:column;gap:4px;
+}
+.navsheet-row{
+  display:flex;align-items:center;gap:8px;min-width:0;
+  padding:6px 7px 6px 12px;border-radius:12px;
+  background:var(--surface3);border:1px solid transparent;
+}
+.navsheet-row.current{border-color:var(--sel-bd);background:var(--sel-bg)}
+.navsheet-row.ishidden .navsheet-name{opacity:.45}
+.navsheet-name{
+  flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;
+  font:600 13px/1.3 var(--font);color:var(--ink);
+}
+.navsheet-name .ns-lbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.navsheet-name .cur{
+  flex:none;font:600 10px/1 var(--font);color:var(--accent-ink);
+  background:var(--sel-bg);border-radius:999px;padding:3px 6px;white-space:nowrap;
+}
+.navsheet-name .own{
+  flex:none;font:600 9.5px/1.2 var(--font);letter-spacing:0;color:var(--warn-fg);
+  background:var(--warn-bg);border-radius:999px;padding:2px 6px;white-space:nowrap;
+}
+.navsheet-move{display:inline-flex;gap:4px;flex:none}
+.navsheet-move button{
+  width:32px;height:32px;border:0;border-radius:9px;
+  background:var(--panel-bg);color:var(--ink2);
+  font:700 14px/1 var(--font);cursor:pointer;
+  transition:background .15s,color .15s;
+}
+.navsheet-move button:hover:not(:disabled){color:var(--ink)}
+.navsheet-move button:disabled{opacity:.28;cursor:default}
+.navsheet-toggle{
+  position:relative;flex:none;width:42px;height:26px;padding:0;
+  border:0;border-radius:999px;background:var(--line3);
+  cursor:pointer;transition:background .15s;
+}
+.navsheet-toggle[aria-checked="true"]{background:var(--green)}
+.navsheet-toggle[disabled]{opacity:.5;cursor:default}
+.navsheet-toggle::after{
+  content:"";position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;
+  background:#FFFFFF;box-shadow:0 1px 3px rgba(0,0,0,.28);transition:transform .15s;
+}
+.navsheet-toggle[aria-checked="true"]::after{transform:translateX(16px)}
+.navsheet-msg{padding:0 16px 8px;font-size:11.5px;line-height:1.5;color:var(--warn-fg);word-break:keep-all}
+.navsheet-msg.mut{color:var(--ink3)}
+.navsheet-foot{
+  display:flex;gap:8px;border-top:1px solid var(--line);
+  padding:10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+}
+.navsheet-foot button{
+  flex:1 1 0;height:40px;border:0;border-radius:12px;
+  font:600 13px/1 var(--font);cursor:pointer;
+}
+.navsheet-reset{background:var(--surface3);color:var(--ink2)}
+.navsheet-reset:hover{color:var(--ink)}
+.navsheet-apply{background:var(--act-bg);color:var(--act-fg)}
+.navsheet-apply:hover{background:var(--act-hover-bg);color:var(--act-hover-fg)}
+
+@media (max-width:600px){
+  .navsheet-backdrop{align-items:flex-end;padding:0}
+  .navsheet{max-width:none;max-height:82vh;border-radius:20px 20px 0 0;border-bottom:0}
+  .vnav .navtabs-btn{height:30px;padding:0 10px;font-size:12.5px}
+  .navsheet-move button{width:36px;height:36px}
+  .navsheet-row{padding:7px 8px 7px 12px}
 }
