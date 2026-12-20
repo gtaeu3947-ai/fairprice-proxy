@@ -78,6 +78,25 @@ const RET_1M_BARS = 21;        // 최근 1개월 수익률(약 21거래일)
 
 const DISCLAIMER = '실제 주문이 아닌 공개 일봉 실데이터 기반 참고용 시뮬레이션·매수 가이드이며 미래 수익을 보장하지 않습니다.';
 
+/* ───────────── 보조 방어 신호 (25.3년 탐색 통과 2종 · 참고) ───────────── */
+const RF_FALLBACK_NOTE = '금리 조회 실패 (0% 기준 폴백)';
+const TRAIL_STOP_PCT = 15;
+const DEFENSE_REFERENCE = {
+  period: '2001-09 ~ 2026-12',
+  years: 25.3,
+  warning: '과거 25.3년(2001-09 ~ 2026-12) 공통 구간 표본 내 탐색에서 기준선(126거래일 · 0% 기준)보다 나은 규칙을 고른 결과입니다. 과최적화 위험이 있어 기본 규칙을 바꾸지 않는 보조 참고 신호로만 표시합니다.',
+  rf: {
+    key: 'Base_126d_rf', name: '금리기준 (^IRX × 0.5)', period: '2001-09 ~ 2026-12', years: 25.3,
+    finalEquity: 2239301349.57, xirrPct: 16.35, mddPct: -41.74,
+    winRatePct: 68.75, profitFactor: 6.98, whipsawCount: 14,
+  },
+  trailStop15: {
+    key: 'DM_126d_TrailStop15', name: '추적손절 −15%', period: '2001-09 ~ 2026-12', years: 25.3,
+    finalEquity: 2142375090.86, xirrPct: 16.10, mddPct: -35.77,
+    winRatePct: 58.44, profitFactor: 4.35, whipsawCount: 23,
+  },
+};
+
 const RULES = {
   lookbackDays: LOOKBACK,
   investPct: 95,
@@ -1090,6 +1109,207 @@ function buildTodayGuide(data, fullCal, opts) {
   };
 }
 
+/* ───────────── 보조 방어 신호 (금리기준 · 추적손절) ─────────────
+ * 25.3년(2001-09 ~ 2026-12) 듀얼 모멘텀 최적 지표 탐색에서 전반부·후반부 모두 기준선(126일 · 0% 기준)보다
+ * 개선된 상위 2개 규칙을 보조 카드로만 보여 준다. 기본 3전략·오늘의 규칙 신호 계산은 바꾸지 않는다.
+ *  ① 금리기준(Base_126d_rf): 월말 1등 126거래일 수익률 > ^IRX(미국 13주 국채) × 0.5 이면 진입, 아니면 단기채 대피.
+ *  ② 추적손절(DM_126d_TrailStop15): 보유 중 일간 종가가 진입 후 최고 종가 대비 −15% 이하이면 다음 거래일 시가
+ *     단기채 대피, 다음 월말 재진입.
+ */
+
+/** ^IRX 인용 정규화 — 없거나 잘못되면 0% 기준 폴백(문턱 0%). */
+function normalizeRfQuote(rf) {
+  const out = {
+    available: false, irxAnnualPct: null, rfThresholdPct: 0, _thresholdRaw: 0,
+    fetchedDate: null, source: null, note: RF_FALLBACK_NOTE,
+  };
+  if (!rf) return out;
+  const raw = rf.irxAnnualPct;
+  if (raw === null || raw === undefined || raw === '') return out;
+  const p = Number(raw);
+  if (!Number.isFinite(p) || p < 0 || p >= 100) return out;
+  out.available = true;
+  out.irxAnnualPct = r2(p);
+  out._thresholdRaw = p * 0.5;
+  out.rfThresholdPct = r2(p * 0.5);
+  out.fetchedDate = rf.fetchedDate ? String(rf.fetchedDate) : null;
+  out.source = rf.source ? String(rf.source) : null;
+  out.note = null;
+  return out;
+}
+
+/** ① 금리기준 — 월말 공식 신호일 기준 1등 모멘텀 vs ^IRX × 0.5 문턱. */
+function buildRfFilter(data, fullCal, opts) {
+  opts = opts || {};
+  const riskCodes = Array.isArray(opts.riskCodes) && opts.riskCodes.length ? opts.riskCodes : RISK;
+  const asOf = fullCal[fullCal.length - 1];
+  const ends = monthEndDates(fullCal);
+  const lastSignalDate = ends.length ? ends[ends.length - 1] : asOf;
+  const sig = signalAt(data, lastSignalDate, riskCodes);
+  const rf = normalizeRfQuote(opts.rf);
+  const leaderCode = sig.best_code || null;
+  const leaderName = leaderCode ? (CODES[leaderCode] || leaderCode) : null;
+  const leaderRawPct = sig.best_m === null ? null : sig.best_m * 100;
+  const leaderMomPct = leaderRawPct === null ? null : r2(leaderRawPct);
+  const passes = leaderRawPct !== null && leaderRawPct > rf._thresholdRaw;
+  const signalCode = passes ? leaderCode : SAFE;
+  const baseCode = sig.target;
+  const rfRef = DEFENSE_REFERENCE.rf;
+  return {
+    asOf, signalDate: lastSignalDate,
+    irxAnnualPct: rf.irxAnnualPct,
+    rfThresholdPct: rf.rfThresholdPct,
+    fetchedDate: rf.fetchedDate,
+    source: rf.source,
+    available: rf.available,
+    fallback: !rf.available,
+    note: rf.note,
+    ruleLabel: '월말 126거래일 모멘텀 1위 > ^IRX × 0.5(6개월 단기금리 문턱)이면 95% 투자, 아니면 KODEX 단기채권(153130) 대피',
+    leader: leaderCode,
+    leaderName,
+    leaderMomPct,
+    passesRfThreshold: passes,
+    signal: passes ? leaderCode : 'CASH',
+    signalCode,
+    signalName: CODES[signalCode] || signalCode,
+    signalIsSafe: !passes,
+    baseSignal: baseCode,
+    baseSignalName: CODES[baseCode] || baseCode,
+    baseIsSafe: baseCode === SAFE,
+    matchesBase: signalCode === baseCode,
+    reference: rfRef,
+    referenceText: '25.3년(' + rfRef.period + ') 적립식: 최종 22.39억 · XIRR +' + rfRef.xirrPct.toFixed(2) + '% · MDD ' + rfRef.mddPct.toFixed(1) + '% · 승률 ' + rfRef.winRatePct.toFixed(1) + '% · 손익비 ' + rfRef.profitFactor.toFixed(2) + ' · 휩쏘 ' + rfRef.whipsawCount + '건',
+  };
+}
+
+/** ② 추적손절 −15% — 월말 공식 신호 자산 보유 중 일간 종가가 진입 후 최고 종가 대비 −15% 이하인지. */
+function buildTrailStop15(data, fullCal, opts) {
+  opts = opts || {};
+  const riskCodes = Array.isArray(opts.riskCodes) && opts.riskCodes.length ? opts.riskCodes : RISK;
+  const asOf = fullCal[fullCal.length - 1];
+  const ends = monthEndDates(fullCal);
+  const lastSignalDate = ends.length ? ends[ends.length - 1] : asOf;
+  const sig = signalAt(data, lastSignalDate, riskCodes);
+  const tr = DEFENSE_REFERENCE.trailStop15;
+  const base = {
+    stopPct: TRAIL_STOP_PCT,
+    asOf, signalDate: lastSignalDate,
+    ruleLabel: '보유 중 일간 종가가 진입 후 최고 종가 대비 −15% 이하이면 다음 거래일 시가 KODEX 단기채권(153130) 대피 · 다음 월말 재진입',
+    reference: tr,
+    referenceText: '25.3년(' + tr.period + ') 적립식: 최종 21.42억 · XIRR +' + tr.xirrPct.toFixed(2) + '% · MDD ' + tr.mddPct.toFixed(1) + '% · 승률 ' + tr.winRatePct.toFixed(1) + '% · 손익비 ' + tr.profitFactor.toFixed(2) + ' · 휩쏘 ' + tr.whipsawCount + '건',
+  };
+
+  if (sig.target === SAFE || !data[sig.target]) {
+    return Object.assign({}, base, {
+      status: 'CASH',
+      isSafe: true,
+      assetCode: SAFE,
+      assetName: CODES[SAFE],
+      message: '대피 중 — 추적손절 해당 없음',
+      triggered: false,
+      stoppedSinceEntry: false,
+      stoppedDate: null,
+      entryDate: null, entryClose: null,
+      peakDate: null, peakClose: null,
+      latestDate: asOf, latestClose: null,
+      drawdownFromPeakPct: null, stopPrice: null, distanceToStopPct: null,
+    });
+  }
+
+  const assetCode = sig.target;
+  const asset = data[assetCode];
+  const assetName = CODES[assetCode] || assetCode;
+  const calIdx = new Map();
+  for (let i = 0; i < fullCal.length; i++) calIdx.set(fullCal[i], i);
+
+  // 월말 신호 목록과 각 신호의 목표 자산(최근 10년 구간).
+  const endTargets = ends.map(e => signalAt(data, e, riskCodes).target);
+  // 현재 같은 자산이 연속 선택된 마지막 구간의 첫 월말 신호.
+  let streak = endTargets.length - 1;
+  while (streak > 0 && endTargets[streak - 1] === assetCode) streak -= 1;
+  const startSignalDate = ends.length ? ends[streak] : lastSignalDate;
+  const startSignalIdx = calIdx.get(startSignalDate);
+  const asOfIdx = fullCal.length - 1;
+  let i0 = (startSignalIdx !== undefined && startSignalIdx + 1 < fullCal.length) ? startSignalIdx + 1 : startSignalIdx;
+  if (i0 === undefined || i0 < 0) i0 = asOfIdx;
+
+  // 월말 신호 실행일(다음 거래일) → 목표 자산. 같은 자산이면 재진입일.
+  const execTargetByDay = new Map();
+  for (let k = 0; k < ends.length; k++) {
+    const ei = calIdx.get(ends[k]);
+    if (ei !== undefined && ei + 1 < fullCal.length) execTargetByDay.set(ei + 1, endTargets[k]);
+  }
+
+  const aBars = asset.bars, aIdx = asset.idx;
+  const stopMult = 1 - TRAIL_STOP_PCT / 100;
+  let holding = false, pendingStop = false;
+  let entryDate = null, entryClose = null, peakDate = null, peakClose = null;
+  let latestDate = asOf, latestClose = null;
+  let stopTriggerDate = null, exitedOut = false;
+
+  for (let i = i0; i <= asOfIdx; i++) {
+    const d = fullCal[i];
+    const bi = aIdx.get(d);
+    const c = bi === undefined ? null : aBars[bi].close;
+    const isExecSame = execTargetByDay.get(i) === assetCode;
+
+    // (1) 전일 종가 트리거 → 오늘 시가 대피 (오늘이 월말 재진입일이면 재진입이 우선).
+    if (pendingStop) {
+      if (isExecSame) { pendingStop = false; }
+      else { holding = false; pendingStop = false; exitedOut = true; }
+    }
+    // (2) 같은 자산 재진입(또는 구간 첫 진입) — 진입일 종가에서 고점 추적 시작.
+    if (!holding && c !== null && (i === i0 || isExecSame)) {
+      holding = true; exitedOut = false; pendingStop = false;
+      entryDate = d; entryClose = c; peakDate = d; peakClose = c;
+    }
+    if (c !== null) { latestDate = d; latestClose = c; }
+    // (3) 종가 평가 — 최고 종가 갱신 후 −15% 이하면 다음 거래일 시가 대피 예약.
+    if (holding && c !== null) {
+      if (c > peakClose) { peakClose = c; peakDate = d; }
+      if (c <= peakClose * stopMult) { pendingStop = true; stopTriggerDate = d; }
+    }
+  }
+
+  const stopRaw = peakClose !== null ? peakClose * stopMult : null;
+  const triggered = latestClose !== null && stopRaw !== null && latestClose <= stopRaw;
+  const drawdownFromPeakPct = (latestClose !== null && peakClose > 0) ? r2((latestClose / peakClose - 1) * 100) : null;
+  const distanceToStopPct = (latestClose !== null && stopRaw > 0) ? r2((latestClose / stopRaw - 1) * 100) : null;
+  const status = holding ? 'HOLDING' : 'STOPPED';
+  let message;
+  if (status === 'HOLDING') {
+    message = triggered
+      ? '오늘 종가가 손절선 이하 — 다음 거래일 시가 단기채 대피 대상'
+      : '보유 중 — 추적손절 미발동';
+  } else {
+    message = '추적손절 발동 후 단기채 대피 중 — 다음 월말 재진입';
+  }
+  return Object.assign({}, base, {
+    status,
+    isSafe: false,
+    assetCode, assetName,
+    message,
+    entryDate, entryClose: entryClose === null ? null : r2(entryClose),
+    peakDate, peakClose: peakClose === null ? null : r2(peakClose),
+    latestDate, latestClose: latestClose === null ? null : r2(latestClose),
+    drawdownFromPeakPct,
+    stopPrice: stopRaw === null ? null : r2(stopRaw),
+    triggered,
+    distanceToStopPct,
+    stoppedSinceEntry: exitedOut,
+    stoppedDate: exitedOut ? stopTriggerDate : null,
+  });
+}
+
+/** ①·② 보조 방어 신호 묶음 — buildPayload 응답의 rfFilter · trailStop15. */
+function buildDefenseSignals(data, fullCal, opts) {
+  opts = opts || {};
+  const riskCodes = Array.isArray(opts.riskCodes) && opts.riskCodes.length ? opts.riskCodes : RISK;
+  const rfFilter = buildRfFilter(data, fullCal, { riskCodes, rf: opts.rf });
+  const trailStop15 = buildTrailStop15(data, fullCal, { riskCodes });
+  return { rfFilter, trailStop15, reference: DEFENSE_REFERENCE };
+}
+
 /** ③ 세계 지수 혼합 오늘의 규칙 — 목표 비중 50/30/20과 다음 연 1회 리밸런싱 안내. */
 function buildGlobalMixGuide(data, fullCal) {
   const asOf = fullCal[fullCal.length - 1];
@@ -1368,6 +1588,7 @@ function buildPayload(seriesByCode, opts) {
 
   const todayGuide = buildTodayGuide(data, fullCal, { riskCodes, goldCode });
   const globalMixGuide = buildGlobalMixGuide(data, fullCal);
+  const defense = buildDefenseSignals(data, fullCal, { riskCodes, goldCode, rf: opts.rf });
 
   // 금 ETF 선택 메타 — 411060은 상장 전 구간(proxy)을 대체 데이터(GC=F×USD/KRW)로 채웠다.
   const goldMeta = buildAssetMeta(data, goldCode, goldOpt, periodStart);
@@ -1462,6 +1683,13 @@ function buildPayload(seriesByCode, opts) {
     accounting: ACCOUNT_ASSUMPTION,
     todayGuide,
     globalMixGuide,
+    rfFilter: defense.rfFilter,
+    trailStop15: defense.trailStop15,
+    defenseSignals: {
+      reference: DEFENSE_REFERENCE,
+      rfFilter: defense.rfFilter,
+      trailStop15: defense.trailStop15,
+    },
     simulation: {
       initial, monthly,
       periodStart,
@@ -1663,9 +1891,11 @@ module.exports = {
   LOOKBACK, INVEST_PCT, BUY_FEE, SELL_FEE, TAX,
   DEFAULT_INITIAL, DEFAULT_MONTHLY, MAX_INITIAL, MAX_MONTHLY,
   BACKTEST_DAYS, FETCH_BARS, CURVE_STEP, RET_1M_BARS, DISCLAIMER, RULES,
+  RF_FALLBACK_NOTE, TRAIL_STOP_PCT, DEFENSE_REFERENCE,
   parseGold, riskCodesForGold,
   clampParams, normalizeSeries, unionCalendar, momentumAt, signalAt, xirr,
   runDualMomentum, runBenchmarkDca, runBenchmarkKodex200, runGlobalMix, curveSampleIndices, safeHoldingSpans,
   buildYearly, buildSwitches, buildTodayGuide, buildGlobalMixGuide, monthEndDates, buildPayload, buildCsv,
+  normalizeRfQuote, buildRfFilter, buildTrailStop15, buildDefenseSignals,
   CSV_HEADERS,
 };

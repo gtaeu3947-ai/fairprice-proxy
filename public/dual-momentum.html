@@ -108,6 +108,38 @@
   .dm-compare-line::before{content:"월말 공식 vs 오늘 실시간  ·  ";font-weight:700;color:var(--ink3)}
   .dm-compare-line.diff::before{color:var(--warn-fg)}
 
+  /* ── 보조 방어 신호 (금리기준 ^IRX×0.5 · 추적손절 −15%) ── */
+  .dm-defense{margin-top:12px;padding:12px 13px;border-radius:14px;border:1px solid var(--line);background:var(--surface);min-width:0}
+  .dm-defense[hidden]{display:none!important}
+  .dm-defense-head{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;margin-bottom:8px;min-width:0}
+  .dm-defense-head h3{margin:0;font:700 13px/1.35 var(--font);color:var(--ink-strong);overflow-wrap:anywhere}
+  .dm-defense-head h3 small{font:500 10.5px/1.35 var(--font);color:var(--ink3);margin-left:4px;letter-spacing:0}
+  .dm-defense-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+  .dm-defense-item{display:flex;flex-direction:column;gap:7px;min-width:0;padding:11px 12px;border-radius:12px;background:var(--surface3);border:1px solid var(--line)}
+  .dm-defense-title{display:flex;align-items:center;justify-content:space-between;gap:5px 8px;flex-wrap:wrap;min-width:0}
+  .dm-defense-title b{font:700 12.5px/1.35 var(--font);color:var(--ink-strong);overflow-wrap:anywhere}
+  .dm-defense-title b small{font:600 10.5px/1.3 var(--font);color:var(--ink3);margin-left:3px}
+  .dm-defense-kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;min-width:0}
+  .dm-defense-kv>div{display:flex;flex-direction:column;gap:1px;min-width:0;padding:7px 8px;border-radius:9px;background:var(--surface);border:1px solid var(--line)}
+  .dm-defense-kv span{font:600 10px/1.3 var(--font);color:var(--ink3);overflow-wrap:anywhere}
+  .dm-defense-kv b{font:700 12px/1.35 var(--font);color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .dm-defense-kv b.on{color:var(--up-fg)} .dm-defense-kv b.warn{color:var(--warn-fg)} .dm-defense-kv b.safe{color:var(--cyan)} .dm-defense-kv b.mut{color:var(--ink3)}
+  .dm-defense-kv .dm-defense-empty{grid-column:1/-1}
+  .dm-defense-line{font:600 11.5px/1.55 var(--font);color:var(--ink2);word-break:keep-all;overflow-wrap:anywhere}
+  .dm-defense-line b{color:var(--ink)}
+  .dm-defense-note{font:500 10.5px/1.5 var(--font);color:var(--ink3);word-break:keep-all;overflow-wrap:anywhere}
+  .dm-defense-ref{font:500 10.5px/1.5 var(--font);color:var(--ink3);font-variant-numeric:tabular-nums;word-break:keep-all;overflow-wrap:anywhere;padding-top:6px;border-top:1px dashed var(--line2)}
+  .dm-defense-warn{margin-top:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--warnbox-b);background:var(--warnbox-bg);color:var(--warnbox-fg);font:500 10.5px/1.55 var(--font);word-break:keep-all;overflow-wrap:anywhere}
+  .dm-defense-empty{display:flex;flex-direction:column;gap:2px;padding:9px 10px;border-radius:10px;background:var(--surface);border:1px solid var(--line);min-width:0}
+  .dm-defense-empty b{font:700 12px/1.35 var(--font);color:var(--ink-strong);overflow-wrap:anywhere}
+  .dm-defense-empty span{font:500 10.5px/1.45 var(--font);color:var(--ink3);overflow-wrap:anywhere}
+  .dm-trail-track{position:relative;height:14px;border-radius:7px;background:var(--surface);border:1px solid var(--line2);overflow:hidden;min-width:0}
+  .dm-trail-track[hidden]{display:none!important}
+  .dm-trail-fill{position:absolute;top:2px;bottom:2px;left:2px;border-radius:5px;background:var(--up-fg);opacity:.85}
+  .dm-trail-fill.warn{background:var(--warn-fg)}
+  .dm-trail-stop,.dm-trail-peak{position:absolute;top:50%;transform:translateY(-50%);font:700 8.5px/1 var(--font);color:var(--ink3);pointer-events:none}
+  .dm-trail-stop{left:5px} .dm-trail-peak{right:5px}
+
   /* ── 여윳돈 계산기 ── */
   .dm-calc{margin-top:12px;padding:12px 13px;border-radius:14px;border:1px solid var(--panel-border);background:var(--surface);min-width:0}
   .dm-calc-head{display:flex;align-items:center;justify-content:space-between;gap:8px 10px;flex-wrap:wrap;min-width:0}
@@ -292,9 +324,9 @@
     .dm-hero-side{grid-template-columns:repeat(2,minmax(0,1fr))}
     .dm-calc-out{grid-template-columns:repeat(3,minmax(0,1fr))}
     .dm-tabs{grid-template-columns:minmax(0,1fr)}
-  }
-  @media (max-width:760px){
+  }  @media (max-width:760px){
     .dm-score-grid{grid-template-columns:minmax(0,1fr)}
+    .dm-defense-grid{grid-template-columns:minmax(0,1fr)}
     .dm-gold-opts{grid-template-columns:minmax(0,1fr)}
     .dm-mix-weights{grid-template-columns:minmax(0,1fr)}
     .dm-mix-cells{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -323,6 +355,8 @@
     .dm-wrap{padding:10px 10px 0}
     .pagehead{padding:12px 4px 10px}
     .pagehead h1{font-size:19px}
+    .dm-defense{padding:10px 10px}
+    .dm-defense-kv{grid-template-columns:repeat(2,minmax(0,1fr))}
     .dm-hero{padding:13px 12px 12px}
     .dm-hero-head h2{font-size:15.5px}
     .dm-hero-etf b{font-size:25px}
@@ -445,6 +479,41 @@
 
     <!-- 월말 공식 vs 오늘 실시간 비교 한 줄 (듀얼 모멘텀 탭 전용) -->
     <div class="dm-compare-line" id="diffNotice" role="status">—</div>
+
+    <!-- 보조 방어 신호 (25년 검증 통과 2종 · 참고) — 듀얼 모멘텀 탭 전용 -->
+    <div class="dm-defense" id="defenseCard" aria-label="보조 방어 신호">
+      <div class="dm-defense-head">
+        <h3>보조 방어 신호 <small>25년 검증 통과 2종 · 참고용</small></h3>
+        <span class="dm-badge mut" id="defenseBasisBadge">기본 규칙(0% 기준)은 그대로</span>
+      </div>
+      <div class="dm-defense-grid">
+        <article class="dm-defense-item" id="rfCard">
+          <div class="dm-defense-title">
+            <b>① 금리기준 <small>^IRX × 0.5</small></b>
+            <span class="dm-badge" id="rfMatchBadge">—</span>
+          </div>
+          <div class="dm-defense-kv">
+            <div><span>6개월 문턱</span><b id="rfThreshold">—</b></div>
+            <div><span>1위 수익률</span><b id="rfLeaderMom">—</b></div>
+            <div><span>신호 결과</span><b id="rfSignal">—</b></div>
+          </div>
+          <div class="dm-defense-line" id="rfCompareLine">—</div>
+          <div class="dm-defense-note" id="rfNote">—</div>
+          <div class="dm-defense-ref" id="rfRef">—</div>
+        </article>
+        <article class="dm-defense-item" id="trailCard">
+          <div class="dm-defense-title">
+            <b>② 추적손절 <small>−15%</small></b>
+            <span class="dm-badge" id="trailStatusBadge">—</span>
+          </div>
+          <div class="dm-defense-kv" id="trailKv"></div>
+          <div class="dm-trail-track" id="trailTrack" hidden aria-hidden="true"><span class="dm-trail-fill" id="trailFill"></span><span class="dm-trail-stop">손절</span><span class="dm-trail-peak">고점</span></div>
+          <div class="dm-defense-line" id="trailLine">—</div>
+          <div class="dm-defense-ref" id="trailRef">—</div>
+        </article>
+      </div>
+      <div class="dm-defense-warn" id="defenseWarn">—</div>
+    </div>
 
     <!-- 여윳돈 매수 수량 계산기 -->
     <div class="dm-calc" id="calcCard">
@@ -921,6 +990,133 @@
     var line = $('diffNotice');
     line.textContent = tg.diffNotice;
     line.className = 'dm-compare-line' + (tg.differs ? ' diff' : '');
+  }
+
+  /* ─────────── 보조 방어 신호 (금리기준 · 추적손절 −15%) ─────────── */
+  function fmtPctPlain(v, digits) {
+    var n = num(v); if (n === null) return '—';
+    return n.toFixed(digits === undefined ? 2 : digits) + '%';
+  }
+  function renderDefense(p) {
+    var card = $('defenseCard');
+    if (!card) return;
+    card.hidden = state.tab !== 'dualMomentum';
+    if (state.tab !== 'dualMomentum') return;
+    var rf = p.rfFilter || null;
+    var tr = p.trailStop15 || null;
+    var dref = (p.defenseSignals && p.defenseSignals.reference) || null;
+
+    // ① 금리기준 (^IRX × 0.5)
+    if (!rf) {
+      if ($('rfMatchBadge')) { $('rfMatchBadge').textContent = '—'; $('rfMatchBadge').className = 'dm-badge mut'; }
+      if ($('rfThreshold')) $('rfThreshold').textContent = '—';
+      if ($('rfLeaderMom')) $('rfLeaderMom').textContent = '—';
+      if ($('rfSignal')) $('rfSignal').textContent = '—';
+      if ($('rfCompareLine')) $('rfCompareLine').textContent = '금리기준 신호 데이터가 없습니다.';
+      if ($('rfNote')) $('rfNote').textContent = '—';
+      if ($('rfRef')) $('rfRef').textContent = '—';
+    } else {
+      var matchBadge = $('rfMatchBadge');
+      if (matchBadge) {
+        matchBadge.textContent = rf.matchesBase ? '0% 기준과 동일' : '0% 기준과 다름';
+        matchBadge.className = 'dm-badge ' + (rf.matchesBase ? 'cy' : 'warn');
+      }
+      var thrEl = $('rfThreshold');
+      if (thrEl) {
+        thrEl.textContent = rf.fallback ? '0% 폴백' : fmtPctPlain(rf.rfThresholdPct);
+        thrEl.className = rf.fallback ? 'warn' : '';
+      }
+      var lmEl = $('rfLeaderMom');
+      if (lmEl) lmEl.textContent = rf.leaderName ? (rf.leaderName + ' ' + fmtPct(rf.leaderMomPct)) : '—';
+      var sigEl = $('rfSignal');
+      if (sigEl) {
+        sigEl.textContent = rf.signalIsSafe ? 'KODEX 단기채권 대피' : (rf.signalName + ' 95% 투자');
+        sigEl.className = rf.signalIsSafe ? 'safe' : 'on';
+      }
+      var cmp = $('rfCompareLine');
+      if (cmp) {
+        if (rf.fallback) {
+          cmp.innerHTML = '<b>' + esc(rf.note || '금리 조회 실패 (0% 기준 폴백)') + '</b> — 문턱 0%로 계산해 기본 규칙과 같습니다.';
+        } else {
+          cmp.innerHTML = '월말(' + esc(rf.signalDate) + ') 1위 <b>' + esc(rf.leaderName) + ' ' + fmtPct(rf.leaderMomPct) + '</b> vs 6개월 문턱 <b>' + fmtPctPlain(rf.rfThresholdPct) + '</b> → ' +
+            (rf.passesRfThreshold
+              ? '<b>' + esc(rf.leaderName) + ' 95% 투자</b> (문턱 초과)'
+              : '<b>KODEX 단기채권 대피</b> (문턱 이하)');
+        }
+      }
+      var rfNote = $('rfNote');
+      if (rfNote) {
+        rfNote.textContent = rf.fallback
+          ? '^IRX 금리를 불러오지 못해 문턱 0%로 폴백했습니다 — 기본 규칙(0% 기준)과 동일합니다.'
+          : ('^IRX ' + fmtPctPlain(rf.irxAnnualPct) + ' × 0.5 = 6개월 문턱 ' + fmtPctPlain(rf.rfThresholdPct) +
+             ' · 기준일 ' + (rf.fetchedDate || '—') + (rf.source ? ' · ' + rf.source : '') + ' · 신호일 ' + rf.signalDate + ' 종가');
+      }
+      if ($('rfRef')) $('rfRef').textContent = rf.referenceText || '—';
+    }
+
+    // ② 추적손절 −15%
+    var badge = $('trailStatusBadge');
+    var kv = $('trailKv');
+    var track = $('trailTrack');
+    var fill = $('trailFill');
+    var line2 = $('trailLine');
+    if (!tr) {
+      if (badge) { badge.textContent = '—'; badge.className = 'dm-badge mut'; }
+      if (kv) kv.innerHTML = '<div class="dm-defense-empty"><b>추적손절 데이터가 없습니다.</b></div>';
+      if (track) track.hidden = true;
+      if (line2) line2.textContent = '—';
+      if ($('trailRef')) $('trailRef').textContent = '—';
+    } else {
+      if (badge) {
+        if (tr.status === 'CASH') { badge.textContent = '대피 중 · 손절 미적용'; badge.className = 'dm-badge on'; }
+        else if (tr.status === 'STOPPED') { badge.textContent = '발동 후 대피 중'; badge.className = 'dm-badge warn'; }
+        else if (tr.triggered) { badge.textContent = '발동'; badge.className = 'dm-badge warn'; }
+        else { badge.textContent = '보유 중 · 미발동'; badge.className = 'dm-badge cy'; }
+      }
+      if (tr.status === 'CASH') {
+        if (track) track.hidden = true;
+        if (kv) kv.innerHTML = '<div class="dm-defense-empty"><b>현재 단기채 대피 중 (손절선 미적용)</b><span>공식 신호 자산이 ' + esc(tr.assetName) + '(' + esc(tr.assetCode) + ')이라 추적손절 대상이 없습니다.</span></div>';
+        if (line2) line2.innerHTML = '다음 월말 종가 신호로 위험자산에 재진입하면 그때부터 <b>진입 후 최고 종가 대비 −15%</b> 추적손절을 적용합니다.';
+      } else {
+        var dd = num(tr.drawdownFromPeakPct);
+        var dist = num(tr.distanceToStopPct);
+        if (kv) {
+          kv.innerHTML =
+            '<div><span>진입일</span><b>' + esc(tr.entryDate || '—') + '</b></div>' +
+            '<div><span>진입 종가</span><b>' + fmtWon(tr.entryClose) + '</b></div>' +
+            '<div><span>고점 종가</span><b>' + fmtWon(tr.peakClose) + '</b></div>' +
+            '<div><span>현재 종가</span><b>' + fmtWon(tr.latestClose) + '</b></div>' +
+            '<div><span>손절가 (−15%)</span><b>' + fmtWon(tr.stopPrice) + '</b></div>' +
+            '<div><span>손절 여유</span><b class="' + (tr.triggered ? 'warn' : '') + '">' + (dist === null ? '—' : fmtPct(dist)) + '</b></div>';
+        }
+        if (track && fill) {
+          var peak = num(tr.peakClose), stop = num(tr.stopPrice), latest = num(tr.latestClose);
+          var ratio = 0;
+          if (peak !== null && stop !== null && latest !== null && peak > stop) {
+            ratio = Math.max(0, Math.min(100, (latest - stop) / (peak - stop) * 100));
+          }
+          track.hidden = false;
+          fill.className = 'dm-trail-fill' + (tr.triggered ? ' warn' : '');
+          fill.style.width = ratio.toFixed(1) + '%';
+        }
+        if (line2) {
+          if (tr.status === 'STOPPED') {
+            line2.innerHTML = (tr.stoppedDate ? '<b>' + esc(tr.stoppedDate) + '</b> 종가에 ' : '') +
+              '추적손절 발동 → 다음 거래일 시가 KODEX 단기채권(153130) 대피, 다음 월말 재진입 대기 중입니다.';
+          } else if (tr.triggered) {
+            line2.innerHTML = '<b>오늘(' + esc(tr.latestDate) + ') 종가 ' + fmtWon(tr.latestClose) + ' ≤ 손절가 ' + fmtWon(tr.stopPrice) + '</b> — 발동. 다음 거래일 시가 KODEX 단기채권(153130) 대피 대상입니다.';
+          } else {
+            line2.innerHTML = '고점 <b>' + esc(tr.peakDate || '—') + '</b> 대비 <b>' + fmtPct(dd) + '</b> — 손절가 ' + fmtWon(tr.stopPrice) +
+              '까지 여유 <b>' + (dist === null ? '—' : fmtPct(dist)) + '</b>. 오늘(' + esc(tr.latestDate || '—') + ') 종가 ' + fmtWon(tr.latestClose) + '.';
+          }
+        }
+      }
+      if ($('trailRef')) $('trailRef').textContent = tr.referenceText || '—';
+    }
+    var warnEl = $('defenseWarn');
+    if (warnEl) {
+      warnEl.textContent = '※ ' + ((dref && dref.warning) || '과거 25.3년(2001-09 ~ 2026-12) 표본 내 탐색 결과로 과최적화 위험이 있어, 기본 규칙(0% 기준)을 바꾸지 않는 보조 참고 신호로만 표시합니다.');
+    }
   }
 
   /* ─────────── 여윳돈 계산기 ─────────── */
@@ -1428,6 +1624,7 @@
     syncTabUi();
     renderHero(p);
     renderLive(p);
+    renderDefense(p);
     renderGoldBar(p);
     renderMixBox(p);
     renderCalc();

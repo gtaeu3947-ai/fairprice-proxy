@@ -274,6 +274,22 @@ async function main() {
       pageSrc.includes('sim.diffNasdaq') && pageSrc.includes('ndByYear') && pageSrc.includes('mixByYear'));
     check('dual-momentum.html — 모바일 390px 가로 넘침 0: 범례 색상 클래스가 terminal-shell.css의 표 클래스(.mx, min-width:520px)와 충돌하지 않게 i.gmx 사용',
       !pageSrc.includes('<i class="mx">') && pageSrc.includes('.dm-legend i.gmx') && pageSrc.includes('<i class="gmx">'));
+    const defIds = ['defenseCard', 'defenseBasisBadge', 'rfCard', 'rfMatchBadge', 'rfThreshold', 'rfLeaderMom', 'rfSignal', 'rfCompareLine', 'rfNote', 'rfRef', 'trailCard', 'trailStatusBadge', 'trailKv', 'trailTrack', 'trailFill', 'trailLine', 'trailRef', 'defenseWarn'];
+    check('dual-momentum.html — 보조 방어 신호 카드(25년 검증 통과 2종): 필수 ID ' + defIds.length + '종 존재 · 금리기준(^IRX × 0.5)·추적손절 −15% · 0% 기준 동일/다름 배지 · 단기채 대피 중 문구 · 폴백 문구 · 과최적화 경고 · Apple HIG 토큰/다크·라이트 · 760px 1열',
+      defIds.every(id => pageSrc.includes('id="' + id + '"')) &&
+      pageSrc.includes('보조 방어 신호') && pageSrc.includes('25년 검증 통과 2종') &&
+      pageSrc.includes('① 금리기준') && pageSrc.includes('^IRX × 0.5') && pageSrc.includes('② 추적손절') && pageSrc.includes('−15%') &&
+      pageSrc.includes('0% 기준과 동일') && pageSrc.includes('0% 기준과 다름') &&
+      pageSrc.includes('현재 단기채 대피 중 (손절선 미적용)') && pageSrc.includes('금리 조회 실패 (0% 기준 폴백)') &&
+      pageSrc.includes('과최적화') && pageSrc.includes('function renderDefense(p)') && pageSrc.includes('renderDefense(p);') &&
+      pageSrc.includes('dm-defense') && pageSrc.includes('var(--surface3)') && pageSrc.includes('var(--warnbox-bg)') &&
+      pageSrc.includes('.dm-defense-grid{grid-template-columns:minmax(0,1fr)}') && pageSrc.includes('id="defenseCard"') &&
+      pageSrc.indexOf('id="diffNotice"') < pageSrc.indexOf('id="defenseCard"') && pageSrc.indexOf('id="defenseCard"') < pageSrc.indexOf('id="calcCard"'));
+    check('server.js — 보조 방어 신호: ^IRX(Yahoo ^IRX) 조회 + Treasury 13주 폴백 · 1시간 캐시 · 실패 시 null 폴백 · buildPayload에 rf 전달 · health dualMomentumDefense · BUILD 갱신',
+      srvSrc.includes('DM_RF_CACHE_MS = 60 * 60 * 1000') && srvSrc.includes('function fetchIrxYahoo()') && srvSrc.includes('function fetchIrxTreasury()') &&
+      srvSrc.includes("%5EIRX?range=1mo&interval=1d") && srvSrc.includes('daily_treasury_bill_rates') && srvSrc.includes('13\\s*WEEKS?\\s*BANK\\s*DISCOUNT') &&
+      srvSrc.includes('async function getDualMomentumRf()') && srvSrc.includes('rf: rfQuote') && srvSrc.includes('getDualMomentumRf().catch(() => null)') &&
+      srvSrc.includes('dualMomentumDefense: true') && /const BUILD = '[^']*보조 방어 신호[^']*'/.test(srvSrc));
   }
 
   console.log('\n[2] 파라미터 파싱 · 안전 범위 클램핑');
@@ -777,6 +793,120 @@ async function main() {
       pageSrc.includes('renderCalc();'));
   }
 
+  console.log('\n[9b] 보조 방어 신호 — 금리기준(^IRX × 0.5) · 추적손절 −15% 단위 검사');
+  {
+    const fb = base.rfFilter, fbTr = base.trailStop15;
+    check('기본 payload — rfFilter·trailStop15·defenseSignals 객체 포함 · rf 인용 없으면 0% 기준 폴백(available false · fallback true · rfThresholdPct 0 · note "금리 조회 실패 (0% 기준 폴백)" · matchesBase true)',
+      !!fb && fb.available === false && fb.fallback === true && fb.irxAnnualPct === null && fb.rfThresholdPct === 0 &&
+      fb.note === '금리 조회 실패 (0% 기준 폴백)' && fb.matchesBase === true && fb.signal === 'CASH' && fb.signalCode === '153130' &&
+      fb.signalIsSafe === true && fb.baseSignal === '153130' && fb.leaderMomPct === base.todayGuide.signalTarget.bestMomentumPct &&
+      fb.signalDate === '2026-11-30' && fb.reference && fb.reference.xirrPct === 16.35 && fb.reference.mddPct === -41.74 && fb.reference.whipsawCount === 14 &&
+      typeof fb.referenceText === 'string' && fb.referenceText.includes('25.3년') && fb.referenceText.includes('16.35') && fb.referenceText.includes('68.8'),
+      fb);
+    check('픽스처(공식 신호 153130) trailStop15 — status CASH · message "대피 중 — 추적손절 해당 없음" · triggered false · stopPct 15 · 참고 수치(XIRR 16.10 · MDD −35.77 · 21.42억) · 과최적화 경고 포함',
+      !!fbTr && fbTr.status === 'CASH' && fbTr.isSafe === true && fbTr.assetCode === '153130' && fbTr.assetName === 'KODEX 단기채권' &&
+      fbTr.message === '대피 중 — 추적손절 해당 없음' && fbTr.triggered === false && fbTr.stopPct === 15 &&
+      fbTr.entryDate === null && fbTr.peakClose === null && fbTr.latestClose === null &&
+      fbTr.reference && fbTr.reference.xirrPct === 16.10 && fbTr.reference.mddPct === -35.77 && fbTr.reference.whipsawCount === 23 &&
+      fbTr.referenceText.includes('21.42억') && fbTr.referenceText.includes('16.10') &&
+      base.defenseSignals && base.defenseSignals.reference && base.defenseSignals.reference.warning.includes('과최적화'),
+      fbTr);
+    const pRf = DM.buildPayload(fxSeries, { initial: 10000000, monthly: 500000, gold: '132030', rf: { irxAnnualPct: 4.28, fetchedDate: '2026-12-18', source: 'test ^IRX' } });
+    check('buildPayload에 ^IRX 인용 전달 — 4.28% → rfThresholdPct 2.14% · available true · fallback false · note null · source/fetchedDate 유지 · 기존 시뮬레이션 수치 불변',
+      pRf.rfFilter.available === true && pRf.rfFilter.fallback === false && pRf.rfFilter.irxAnnualPct === 4.28 &&
+      pRf.rfFilter.rfThresholdPct === 2.14 && pRf.rfFilter.fetchedDate === '2026-12-18' && pRf.rfFilter.source === 'test ^IRX' && pRf.rfFilter.note === null &&
+      pRf.rfFilter.signal === 'CASH' && pRf.rfFilter.matchesBase === true &&
+      near(pRf.simulation.dualMomentum.finalEquity, REF.dm.finalEquity, 0.01) && pRf.trailStop15.status === 'CASH');
+    check('normalizeRfQuote — 잘못된 값(NaN·음수·빈값)은 0% 기준 폴백 · 0%는 유효 인용(available true · 문턱 0%) · 4.28 → 2.14',
+      DM.normalizeRfQuote({ irxAnnualPct: 'abc' }).available === false && DM.normalizeRfQuote({ irxAnnualPct: -1 }).available === false &&
+      DM.normalizeRfQuote({ irxAnnualPct: 120 }).available === false && DM.normalizeRfQuote({}).available === false &&
+      DM.normalizeRfQuote({ irxAnnualPct: 0 }).available === true && DM.normalizeRfQuote({ irxAnnualPct: 0 }).rfThresholdPct === 0 &&
+      DM.normalizeRfQuote({ irxAnnualPct: 4.28 }).rfThresholdPct === 2.14 && DM.normalizeRfQuote({ irxAnnualPct: 4.3 }).rfThresholdPct === 2.15);
+
+    // 합성 일봉(300거래일 · 2026-12-18 종료) — 069500 KODEX 200만 추세를 바꾼다.
+    const N = 300, ds = tradingDates(N), iPeak = N - 10;
+    function mkSeries(fn069500) {
+      const out = {};
+      for (const code of ['069500', '133690', '132030', '153130']) {
+        const bars = ds.map((date, i) => {
+          const c = code === '069500' ? fn069500(i)
+            : code === '133690' ? 10000 * Math.pow(0.9985, i)
+            : code === '132030' ? 10000 * Math.pow(0.998, i)
+            : 100000 * Math.pow(1.0001, i);
+          return { date, open: c, high: c, low: c, close: c, volume: 1000 };
+        });
+        out[code] = { code, name: DM.CODES[code], bars };
+      }
+      return out;
+    }
+    const RC = ['069500', '133690', '132030'];
+    const steadyData = DM.normalizeSeries(mkSeries(i => 10000 * Math.pow(1.003, i)));
+    const steadyCal = DM.unionCalendar(steadyData);
+    const dSteady = DM.buildDefenseSignals(steadyData, steadyCal, { riskCodes: RC, rf: { irxAnnualPct: 4.0, fetchedDate: '2026-12-18', source: 'test ^IRX' } });
+    check('금리기준 정상(문턱 통과) — 1위 KODEX 200 +45.85% > 문턱 2.00% → passesRfThreshold true · signal 069500 · signalCode 069500 · signalIsSafe false · matchesBase true · 신호일 2026-11-30',
+      dSteady.rfFilter.leader === '069500' && dSteady.rfFilter.leaderName === 'KODEX 200' && dSteady.rfFilter.leaderMomPct === 45.85 &&
+      dSteady.rfFilter.rfThresholdPct === 2 && dSteady.rfFilter.passesRfThreshold === true && dSteady.rfFilter.signal === '069500' &&
+      dSteady.rfFilter.signalCode === '069500' && dSteady.rfFilter.signalIsSafe === false && dSteady.rfFilter.matchesBase === true &&
+      dSteady.rfFilter.signalDate === '2026-11-30' && dSteady.rfFilter.asOf === '2026-12-18', dSteady.rfFilter);
+    const steadyPeak = 10000 * Math.pow(1.003, N - 1);
+    check('추적손절 보유 중(상승 추세) — status HOLDING · 진입일 2026-05-01(첫 유효 월말 신호 다음 거래일) · 고점=오늘 2026-12-18 · drawdownFromPeakPct 0 · stopPrice = 고점×0.85 · triggered false · distanceToStopPct +17.65%',
+      dSteady.trailStop15.status === 'HOLDING' && dSteady.trailStop15.isSafe === false && dSteady.trailStop15.assetCode === '069500' &&
+      dSteady.trailStop15.entryDate === '2026-05-01' && dSteady.trailStop15.entryClose === r2(10000 * Math.pow(1.003, ds.indexOf('2026-05-01'))) &&
+      dSteady.trailStop15.peakDate === '2026-12-18' && dSteady.trailStop15.latestDate === '2026-12-18' &&
+      dSteady.trailStop15.peakClose === r2(steadyPeak) && dSteady.trailStop15.latestClose === r2(steadyPeak) &&
+      dSteady.trailStop15.drawdownFromPeakPct === 0 && dSteady.trailStop15.stopPrice === r2(steadyPeak * 0.85) &&
+      dSteady.trailStop15.triggered === false && dSteady.trailStop15.distanceToStopPct === 17.65 && dSteady.trailStop15.message.includes('미발동'),
+      dSteady.trailStop15);
+
+    const lowData = DM.normalizeSeries(mkSeries(i => 10000 * Math.pow(1.0005, i)));
+    const dLow = DM.buildDefenseSignals(lowData, DM.unionCalendar(lowData), { riskCodes: RC, rf: { irxAnnualPct: 20 } });
+    check('금리기준 문턱 미달(기본 0% 기준과 다름) — 1위 +6.50% ≤ 문턱 10.00% → passesRfThreshold false · signal "CASH" · signalCode 153130 · signalIsSafe true · matchesBase false (기본 0% 기준은 069500)',
+      dLow.rfFilter.leaderMomPct === 6.5 && dLow.rfFilter.rfThresholdPct === 10 && dLow.rfFilter.passesRfThreshold === false &&
+      dLow.rfFilter.signal === 'CASH' && dLow.rfFilter.signalCode === '153130' && dLow.rfFilter.signalIsSafe === true &&
+      dLow.rfFilter.baseSignal === '069500' && dLow.rfFilter.baseIsSafe === false && dLow.rfFilter.matchesBase === false,
+      dLow.rfFilter);
+    check('추적손절은 공식 0% 기준 신호 자산(069500) 기준 — dLow trailStop15 status HOLDING · assetCode 069500 (금리기준 대피와 별개)',
+      dLow.trailStop15.status === 'HOLDING' && dLow.trailStop15.assetCode === '069500' && dLow.trailStop15.triggered === false, dLow.trailStop15);
+
+    const dFb = DM.buildDefenseSignals(steadyData, steadyCal, { riskCodes: RC, rf: null });
+    check('^IRX 조회 실패 폴백(sys null) — available false · fallback true · irxAnnualPct null · rfThresholdPct 0 · note "금리 조회 실패 (0% 기준 폴백)" · 문턱 0%로 1위(+45.85%) 통과 → 069500 · matchesBase true',
+      dFb.rfFilter.available === false && dFb.rfFilter.fallback === true && dFb.rfFilter.irxAnnualPct === null &&
+      dFb.rfFilter.rfThresholdPct === 0 && dFb.rfFilter.note === '금리 조회 실패 (0% 기준 폴백)' &&
+      dFb.rfFilter.passesRfThreshold === true && dFb.rfFilter.signal === '069500' && dFb.rfFilter.signalCode === '069500' && dFb.rfFilter.matchesBase === true &&
+      dFb.rfFilter.fetchedDate === null && dFb.rfFilter.source === null, dFb.rfFilter);
+
+    // 추적손절 경계값 — 마지막 종가 = 고점×0.85 (정확히 경계) / 경계 위 / 경계 아래 · 중간 발동 후 회복(STOPPED)
+    const peak = 10000 * Math.pow(1.002, iPeak);
+    function fallSeries(endC) {
+      return DM.normalizeSeries(mkSeries(i => i <= iPeak ? 10000 * Math.pow(1.002, i) : peak + (endC - peak) * ((i - iPeak) / (N - 1 - iPeak))));
+    }
+    const dataExact = fallSeries(peak * 0.85);
+    const tExact = DM.buildTrailStop15(dataExact, DM.unionCalendar(dataExact), { riskCodes: RC });
+    check('추적손절 발동 경계값(종가 = 고점×0.85 정확히) — triggered true(≤) · peakDate 2026-12-07 · peakClose ' + r2(peak) + ' · stopPrice ' + r2(peak * 0.85) + ' · latestClose === stopPrice · drawdownFromPeakPct −15 · distanceToStopPct 0',
+      tExact.status === 'HOLDING' && tExact.triggered === true && tExact.peakDate === '2026-12-07' && tExact.peakClose === r2(peak) &&
+      tExact.stopPrice === r2(peak * 0.85) && tExact.latestClose === tExact.stopPrice && tExact.latestDate === '2026-12-18' &&
+      tExact.drawdownFromPeakPct === -15 && tExact.distanceToStopPct === 0 && tExact.message.includes('다음 거래일 시가 단기채 대피'), tExact);
+    const dataAbove = fallSeries(peak * 0.85 * 1.0001);
+    const tAbove = DM.buildTrailStop15(dataAbove, DM.unionCalendar(dataAbove), { riskCodes: RC });
+    const dataBelow = fallSeries(peak * 0.85 * 0.999);
+    const tBelow = DM.buildTrailStop15(dataBelow, DM.unionCalendar(dataBelow), { riskCodes: RC });
+    check('추적손절 경계 바로 위(고점 대비 −14.99%) — triggered false · distanceToStopPct +0.01% · 발동 전 / 바로 아래(−15.08%) — triggered true · distanceToStopPct −0.1%',
+      tAbove.triggered === false && near(tAbove.drawdownFromPeakPct, -14.99, 0.005) && near(tAbove.distanceToStopPct, 0.01, 0.005) &&
+      tBelow.triggered === true && near(tBelow.drawdownFromPeakPct, -15.08, 0.005) && near(tBelow.distanceToStopPct, -0.1, 0.005), { above: tAbove, below: tBelow });
+    const iTrig = ds.indexOf('2026-12-10');
+    const trigClose = peak * 0.84, endClose = peak * 0.95;
+    const dataStop = DM.normalizeSeries(mkSeries(i => {
+      if (i <= iPeak) return 10000 * Math.pow(1.002, i);
+      if (i <= iTrig) return peak + (trigClose - peak) * ((i - iPeak) / (iTrig - iPeak));
+      return trigClose + (endClose - trigClose) * ((i - iTrig) / (N - 1 - iTrig));
+    }));
+    const tStop = DM.buildTrailStop15(dataStop, DM.unionCalendar(dataStop), { riskCodes: RC });
+    check('추적손절 중간 발동 후 회복(STOPPED) — 2026-12-10 종가 −16% 발동 → 다음 거래일 시가 대피 · stoppedSinceEntry true · stoppedDate 2026-12-10 · 오늘 종가 +5%p 회복돼 triggered false · message "추적손절 발동 후 단기채 대피 중 — 다음 월말 재진입"',
+      tStop.status === 'STOPPED' && tStop.stoppedSinceEntry === true && tStop.stoppedDate === '2026-12-10' &&
+      tStop.triggered === false && tStop.peakDate === '2026-12-07' && tStop.peakClose === r2(peak) &&
+      near(tStop.drawdownFromPeakPct, -5, 0.01) && tStop.message.includes('다음 월말 재진입'), tStop);
+  }
+
   console.log('\n[10] 서버 통합 — mock 업스트림 일봉 · GET /api/dual-momentum · /csv · 캐시 재사용(TTL 6시간)');
   {
     const fx = fixtureFx();
@@ -852,8 +982,12 @@ async function main() {
       h0.json.features.dualMomentumCsv === true && /듀얼모멘텀/.test(h0.json.build || '') &&
       h0.json.features.jellyTab === true && h0.json.features.jellyPlan === true && h0.json.features.jellyV2 === true &&
       h0.json.features.jellyPeriods === true && h0.json.features.jelly10y === true && h0.json.features.jelly8strat === true &&
-      h0.json.features.dualMomentumTabs3 === true && h0.json.features.dualMomentumGoldToggle === true && h0.json.features.dualMomentumNasdaqBenchmark === true && h0.json.features.jelly10yLite === true,
+      h0.json.features.dualMomentumTabs3 === true && h0.json.features.dualMomentumGoldToggle === true && h0.json.features.dualMomentumNasdaqBenchmark === true && h0.json.features.jelly10yLite === true &&
+      h0.json.features.dualMomentumDefense === true,
       h0.json && h0.json.features);
+    check('server.js — 보조 방어 신호 유틸: parseCsvRow 따옴표 처리 · getDualMomentumRf 실패해도 null(예외 없음)',
+      server.parseCsvRow('a,"b,c",d').join('|') === 'a|b,c|d' && server.DM_RF_CACHE_MS === 3600000 &&
+      (await server.getDualMomentumRf()) === null);
 
     const page = await http('GET', '/dual-momentum.html');
     check('GET /dual-momentum.html — 공개 200 HTML · no-store · 셸·히어로·계산기·차트·표 요소 포함',
@@ -896,6 +1030,13 @@ async function main() {
       j1.goldComparison && near(j1.goldComparison['132030'].finalEquity, 261714945.56, 0.02),
       { final: j1.simulation.dualMomentum.finalEquity, xirr: j1.simulation.dualMomentum.xirrPct, gold: j1.params.gold, tabs: j1.tabs });
     const r1b = await http('GET', '/api/dual-momentum?gold=132030');
+    check('GET /api/dual-momentum — 보조 방어 신호 rfFilter·trailStop15 포함 · 테스트 환경(외부 ^IRX 조회 실패) 0% 기준 폴백 · 공식 신호 153130이라 trailStop15 CASH · rfQuote null',
+      j1.rfFilter && j1.rfFilter.available === false && j1.rfFilter.fallback === true && j1.rfFilter.rfThresholdPct === 0 &&
+      j1.rfFilter.note === '금리 조회 실패 (0% 기준 폴백)' && j1.rfFilter.matchesBase === true && j1.rfFilter.signal === 'CASH' &&
+      j1.rfFilter.signalCode === '153130' && j1.rfFilter.leader && j1.rfFilter.leaderMomPct === j1.todayGuide.signalTarget.bestMomentumPct &&
+      j1.trailStop15 && j1.trailStop15.status === 'CASH' && j1.trailStop15.message === '대피 중 — 추적손절 해당 없음' &&
+      j1.trailStop15.triggered === false && j1.rfQuote === null && j1.defenseSignals && j1.defenseSignals.reference.rf.xirrPct === 16.35,
+      { rf: j1.rfFilter, tr: j1.trailStop15 && j1.trailStop15.status });
     const j1b = r1b.json;
     check('GET /api/dual-momentum?gold=132030 — 기존 환헤지 132030 값 그대로 재현(261,714,945.56원 · XIRR 21.28% · MDD −40.74% · 교체 26회 · 132030 모멘텀 −19.63%) · 업스트림 추가 호출 0', 
       r1b.status === 200 && j1b.ok === true && j1b.cached === true && calls.chart === 6 &&

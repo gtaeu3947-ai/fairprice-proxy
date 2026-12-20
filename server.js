@@ -5706,6 +5706,8 @@ app.get('/api/jelly-plan', async (req, res) => {
  *  · 실제 주문 API는 절대 호출하지 않는다. 모든 숫자는 공개 일봉 실데이터 계산값이다.
  */
 const DM_CACHE_MS = 6 * 60 * 60 * 1000;
+const DM_RF_CACHE_MS = 60 * 60 * 1000;       // ^IRX 금리 인용 1시간 캐시
+const DM_RF_FAIL_CACHE_MS = 10 * 60 * 1000;  // 조회 실패 시 10분만 쉬었다 재시도
 const DM_FETCH_BARS = DualMomentum.FETCH_BARS;   // 2,950봉 — 2,500거래일 + 126거래일 워밍업 여유
 const DM_ETFS = [
   { code: '069500', name: 'KODEX 200' },
@@ -5723,6 +5725,8 @@ const DM_CONCURRENCY = 2;
 let dualMomentumCache = null;      // { at, data } — 원본 10년 일봉 전용 6시간 캐시
 let dualMomentumInFlight = null;
 let dmPrelistingCache = null;
+let dmRfCache = null;              // { at, quote } — ^IRX 금리 인용 1시간 캐시(실패는 10분)
+let dmRfInFlight = null;
 
 /** 상장 전 대체 데이터(정적 JSON) 로드 — 411060(GC=F×USD/KRW) · 360750(143850) 배율 연속 맞춤. */
 function loadDmPrelisting() {
@@ -5827,16 +5831,129 @@ function dualMomentumDataMeta(hit) {
   };
 }
 
+/* ── 보조 방어 신호용 ^IRX(미국 13주 국채 수익률) 조회 ──
+ * primary: Yahoo Finance 공개 차트 API(^IRX) — query1 → query2.
+ * fallback: 미국 재무부(Treasury.gov) 일별 국채(T-bill) 금리 CSV의 13주 할인율(BANK DISCOUNT).
+ * 실패해도 /api/dual-momentum 은 죽지 않는다 — 금리인용 null 을 돌려주고 buildPayload 가 0% 기준으로 폴백한다.
+ */
+function parseCsvRow(line) {
+  const out = [];
+  let cur = '', inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQ) {
+      if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else inQ = false; }
+      else cur += ch;
+    } else if (ch === '"') inQ = true;
+    else if (ch === ',') { out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
+async function fetchIrxYahoo() {
+  const errors = [];
+  for (const host of ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']) {
+    try {
+      const url = 'https://' + host + '/v8/finance/chart/%5EIRX?range=1mo&interval=1d';
+      const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept': 'application/json' } });
+      if (res.status === 429) throw new Error('429 한도 초과');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const j = JSON.parse(await res.text());
+      const r = j && j.chart && j.chart.result && j.chart.result[0];
+      const ts = r && r.timestamp;
+      const closes = r && r.indicators && r.indicators.quote && r.indicators.quote[0] && r.indicators.quote[0].close;
+      if (!Array.isArray(ts) || !Array.isArray(closes) || !ts.length) throw new Error('^IRX 응답에 일봉 없음');
+      for (let i = ts.length - 1; i >= 0; i--) {
+        const c = Number(closes[i]);
+        if (Number.isFinite(c) && c > 0 && c < 100) {
+          return {
+            irxAnnualPct: c,
+            fetchedDate: new Date(ts[i] * 1000).toISOString().slice(0, 10),
+            source: 'Yahoo Finance ^IRX (' + host.split('.')[0] + ')',
+          };
+        }
+      }
+      throw new Error('^IRX 종가 없음');
+    } catch (e) { errors.push(e && e.message ? e.message : String(e)); }
+  }
+  throw new Error('yahoo: ' + errors.join(' | '));
+}
+
+async function fetchIrxTreasury() {
+  const yr = new Date().getUTCFullYear();
+  const errors = [];
+  for (const y of [yr, yr - 1]) {
+    try {
+      const url = 'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/' + y +
+        '/all?type=daily_treasury_bill_rates&field_tdr_date_value=' + y + '&page&_format=csv';
+      const res = await fetch(url, { headers: { 'User-Agent': UA, 'Accept': 'text/csv, text/plain, */*' } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const text = await res.text();
+      const lines = text.trim().split(/\r?\n/);
+      if (lines.length < 2) throw new Error('CSV 비어 있음');
+      const header = parseCsvRow(lines[0]);
+      let col = header.findIndex(h => /13\s*WEEKS?\s*BANK\s*DISCOUNT/i.test(h));
+      if (col < 0) col = header.findIndex(h => /13\s*WEEKS?\s*COUPON/i.test(h));
+      if (col < 0) throw new Error('13주 열 없음');
+      let best = null;
+      for (let i = 1; i < lines.length; i++) {
+        const cells = parseCsvRow(lines[i]);
+        if (cells.length <= col) continue;
+        const ds = String(cells[0] || '').trim();
+        const v = Number(cells[col]);
+        if (!ds || !Number.isFinite(v) || v <= 0 || v >= 100) continue;
+        const m = ds.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        const iso = m ? (m[3] + '-' + m[1].padStart(2, '0') + '-' + m[2].padStart(2, '0')) : ds;
+        if (!best || iso > best.fetchedDate) best = { irxAnnualPct: v, fetchedDate: iso };
+      }
+      if (best) {
+        return {
+          irxAnnualPct: best.irxAnnualPct,
+          fetchedDate: best.fetchedDate,
+          source: 'US Treasury 13주 할인율 (daily_treasury_bill_rates)',
+        };
+      }
+      throw new Error('13주 값 없음');
+    } catch (e) { errors.push(y + ': ' + (e && e.message ? e.message : String(e))); }
+  }
+  throw new Error('treasury: ' + errors.join(' | '));
+}
+
+/** ^IRX 금리 인용 — 1시간 캐시(실패는 10분) · 실패해도 예외를 던지지 않고 null. */
+async function getDualMomentumRf() {
+  const now = Date.now();
+  if (dmRfCache) {
+    const ttl = dmRfCache.quote ? DM_RF_CACHE_MS : DM_RF_FAIL_CACHE_MS;
+    if ((now - dmRfCache.at) < ttl) return dmRfCache.quote;
+  }
+  if (dmRfInFlight) return dmRfInFlight;
+  dmRfInFlight = (async () => {
+    let quote = null;
+    const errs = [];
+    try { quote = await fetchIrxYahoo(); } catch (e1) { errs.push(e1 && e1.message ? e1.message : String(e1)); }
+    if (!quote) {
+      try { quote = await fetchIrxTreasury(); } catch (e2) { errs.push(e2 && e2.message ? e2.message : String(e2)); }
+    }
+    dmRfCache = { at: Date.now(), quote: quote || null };
+    return quote || null;
+  })().finally(() => { dmRfInFlight = null; });
+  return dmRfInFlight;
+}
+
 app.get('/api/dual-momentum', async (req, res) => {
   try {
     const hit = await getDualMomentumData();
+    const rfQuote = await getDualMomentumRf().catch(() => null);
     const payload = DualMomentum.buildPayload(hit.data.seriesByCode, {
       initial: req.query.initial,
       monthly: req.query.monthly,
       gold: req.query.gold,
+      rf: rfQuote,
     });
     res.set('Cache-Control', 'no-store, must-revalidate');
-    res.json({ ...payload, cached: hit.cached, cacheAgeSec: hit.cacheAgeSec, data: dualMomentumDataMeta(hit) });
+    res.json({ ...payload, cached: hit.cached, cacheAgeSec: hit.cacheAgeSec, rfQuote: rfQuote || null, data: dualMomentumDataMeta(hit) });
   } catch (e) {
     res.status(502).json({ ok: false, error: e && e.message ? e.message : String(e) });
   }
@@ -5864,7 +5981,7 @@ app.get('/api/dual-momentum/csv', async (req, res) => {
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-20h → 2026-12-21b 듀얼모멘텀 3전략 탭·KRX금현물(411060) 토글·나스닥100 비교군 + 젤리 10년 v2 8전략 경량화·v1 기각 표시 (기간 유지) + 종합 실전 성과 추적(포워드 테스트) + 전역 상단 탭 순서·숨기기(⚙ 탭)';
+const BUILD = '2026-12-21a 듀얼모멘텀 보조 방어 신호(금리기준 ^IRX×0.5 · 추적손절 −15%) + 2026-12-20h → 2026-12-21b 듀얼모멘텀 3전략 탭·KRX금현물(411060) 토글·나스닥100 비교군 + 젤리 10년 v2 8전략 경량화·v1 기각 표시 (기간 유지) + 종합 실전 성과 추적(포워드 테스트) + 전역 상단 탭 순서·숨기기(⚙ 탭)';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -5909,6 +6026,7 @@ app.get('/api/health', (_, res) => res.json({
     dualMomentumTabs3: true,        // 3전략 탭(나스닥100 · 듀얼 모멘텀 최신 · 세계 지수 혼합 50/30/20 연 1회 리밸런싱)
     dualMomentumGoldToggle: true,   // 금 ETF 411060(환노출 기본) ↔ 132030(환헤지) 토글 · 상장 전 대체 데이터 배지
     dualMomentumNasdaqBenchmark: true, // 나스닥100(133690) 주 비교군 · KODEX 200(069500) 참고 비교군
+    dualMomentumDefense: true,      // 보조 방어 신호(rfFilter 금리기준 ^IRX×0.5 · trailStop15 추적손절 −15%)
     jelly10yLite: true,             // 젤리 10년 응답 경량화(곡선 격주 251점 · 매매 일지 최근 30건 · 목표 300KB 이하)
   },
   universeSourceInUse: LAST_UNIVERSE_SOURCE,
@@ -6278,6 +6396,7 @@ module.exports = {
   buildJelly10yPlan, getJellyLongChart, jellyCurveSampleIndices,
   DualMomentum, DM_CACHE_MS, DM_FETCH_BARS, DM_ETFS, DM_CONCURRENCY,
   buildDualMomentumData, getDualMomentumData,
+  DM_RF_CACHE_MS, getDualMomentumRf, fetchIrxYahoo, fetchIrxTreasury, parseCsvRow,
   // 테스트에서 캐시 상태를 리셋하기 위한 것. alsoLastGood=true면 '마지막 성공 목록'까지 지운다.
   __clearCaches(alsoLastGood) {
     cache.clear();
@@ -6297,6 +6416,8 @@ module.exports = {
     jelly10yInFlight = null;
     dualMomentumCache = null;
     dualMomentumInFlight = null;
+    dmRfCache = null;
+    dmRfInFlight = null;
     if (alsoLastGood) LAST_GOOD_UNIVERSE.clear();
   },
   // 테스트에서 15분 캐시·3분 쿨다운 경과를 흉내 낼 때 사용
@@ -6318,6 +6439,10 @@ module.exports = {
   __ageDualMomentumCache(ms) {
     const d = Math.max(0, Number(ms) || 0);
     if (dualMomentumCache) dualMomentumCache.at -= d;
+  },
+  __ageDualMomentumRfCache(ms) {
+    const d = Math.max(0, Number(ms) || 0);
+    if (dmRfCache) dmRfCache.at -= d;
   },
   __resetWatchlistMemory() { watchlistMem = null; intradayStateMem = null; },
 };
