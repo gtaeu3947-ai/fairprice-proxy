@@ -202,6 +202,13 @@
     .jl-alloc-legend{grid-template-columns:minmax(0,1fr);gap:5px}
     .jl-levels{grid-template-columns:repeat(3,minmax(0,1fr))}
     .jl-watch-note{text-align:left}
+    /* 390px 폭에서는 매매 일지가 가로로 넘치지 않도록 날짜·종목·수익률·청산 사유만 남깁니다(진입가·청산가·보유는 PC에서). */
+    .jl-table{min-width:0;width:100%}
+    .jl-table th, .jl-table td{padding:6px 6px}
+    .jl-table th:nth-child(3), .jl-table td:nth-child(3),
+    .jl-table th:nth-child(4), .jl-table td:nth-child(4),
+    .jl-table th:nth-child(7), .jl-table td:nth-child(7){display:none}
+    .jl-table td.name span{display:block;margin-left:0}
   }
 </style>
 </head>
