@@ -69,7 +69,7 @@
     font:700 11.5px/1.4 var(--font);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;min-width:0;max-width:100%;
   }
   .jl-period-badge.loading{background:var(--warn-bg);border-color:var(--warn-bd);color:var(--warn-fg)}
-  .jl-periods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;min-width:0}
+  .jl-periods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;min-width:0}
   .jl-period{
     display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;min-height:52px;padding:8px 11px;
     border-radius:12px;border:1px solid var(--panel-border);background:var(--surface3);color:var(--ink2);
@@ -104,8 +104,29 @@
   .jl-cmp-t b{font:700 12.5px/1.35 var(--font);color:var(--ink-strong);letter-spacing:-.01em}
   .jl-cmp-t small{font:500 10.5px/1.35 var(--font);color:var(--ink3)}
 
+  /* ── 연도별 수익률 표 (전체 10년) ── */
+  .jl-yearly-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;min-width:0;border-radius:12px;border:1px solid var(--line)}
+  .jl-yearly-table{width:100%;min-width:760px;border-collapse:collapse;font:600 12px/1.4 var(--font);font-variant-numeric:tabular-nums}
+  .jl-yearly-table th{text-align:right;padding:9px 10px;background:var(--surface3);color:var(--ink3);font:600 10.5px/1.3 var(--font);white-space:nowrap;border-bottom:1px solid var(--line)}
+  .jl-yearly-table th:first-child,.jl-yearly-table th:last-child{text-align:left}
+  .jl-yearly-table td{padding:9px 10px;border-bottom:1px solid var(--line);color:var(--ink);text-align:right;white-space:nowrap}
+  .jl-yearly-table td:first-child{text-align:left;font-weight:700;color:var(--ink-strong)}
+  .jl-yearly-table td small{display:block;margin-top:1px;font:500 10px/1.3 var(--font);color:var(--ink3);font-variant-numeric:tabular-nums}
+  .jl-yearly-table td.up{color:var(--up-fg)} .jl-yearly-table td.down{color:var(--down-fg)} .jl-yearly-table td.mut{color:var(--ink3);font-weight:500}
+  .jl-yearly-table td.win{background:var(--fair-bg);box-shadow:inset 0 0 0 1px var(--fair-bd)}
+  .jl-yearly-table td .jl-yr-tag{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:6px;background:var(--surface3);border:1px solid var(--line2);font:600 9.5px/1.25 var(--font);color:var(--ink3);vertical-align:middle}
+  .jl-yearly-table td.jl-yr-winner{text-align:left;white-space:normal;font:700 11px/1.35 var(--font);color:var(--fair-fg)}
+  .jl-yearly-table td.jl-yr-winner b{font-variant-numeric:tabular-nums}
+  .jl-yearly-table td.jl-yr-winner b.up{color:var(--up-fg)} .jl-yearly-table td.jl-yr-winner b.down{color:var(--down-fg)}
+  .jl-yearly-table tr:last-child td{border-bottom:0}
+  .jl-yearly-table tr.jl-yr-partial td:first-child{color:var(--ink2)}
+  .jl-card[hidden]{display:none!important}
+  #listingNote{color:var(--ink2);font-weight:500}
+  #listingNote[hidden]{display:none!important}
+
   /* ── 자산 곡선 ── */
   .jl-toggles{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px;min-width:0}
+  .jl-toggle.jl-log-toggle{margin-left:auto;border-style:dashed;white-space:nowrap}
   .jl-toggle{
     display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:6px 11px;border-radius:999px;
     border:1px solid var(--panel-border);background:var(--surface3);color:var(--ink2);
@@ -272,6 +293,7 @@
     .jl-period{min-height:44px;flex-direction:row;align-items:baseline;gap:4px 8px;flex-wrap:wrap}
   }
   @media (max-width:760px){
+    .jl-periods{grid-template-columns:repeat(2,minmax(0,1fr))}
     /* 4전략 비교표 — 390px 등 좁은 화면에서는 전략별 카드로 펼쳐 가로 넘침 0 */
     .jl-compare-wrap{border:0;border-radius:0;overflow:visible}
     .jl-compare-table{min-width:0;display:block}
@@ -284,6 +306,20 @@
     .jl-compare-table td::before{content:attr(data-label);flex:none;font:600 10.5px/1.4 var(--font);color:var(--ink3);text-align:left}
     .jl-compare-table td.jl-cmp-name{display:block;padding:0 0 6px;margin-bottom:4px;border-bottom:1px dashed var(--line2);text-align:left}
     .jl-compare-table td.jl-cmp-name::before{content:none}
+    /* 연도별 수익률 표 — 좁은 화면에서는 연도별 카드로 펼쳐 가로 넘침 0 */
+    .jl-yearly-wrap{border:0;border-radius:0;overflow:visible}
+    .jl-yearly-table{min-width:0;display:block}
+    .jl-yearly-table thead{display:none}
+    .jl-yearly-table tbody{display:block}
+    .jl-yearly-table tr{display:block;padding:10px 11px;margin-bottom:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface3)}
+    .jl-yearly-table tr:last-child{margin-bottom:0}
+    .jl-yearly-table td{display:flex;align-items:baseline;justify-content:space-between;gap:10px;width:100%;padding:3px 0;border:0;white-space:normal;text-align:right;background:transparent!important;box-shadow:none!important;overflow-wrap:anywhere}
+    .jl-yearly-table td::before{content:attr(data-label);flex:none;font:600 10.5px/1.4 var(--font);color:var(--ink3);text-align:left}
+    .jl-yearly-table td:first-child{display:block;padding:0 0 6px;margin-bottom:4px;border-bottom:1px dashed var(--line2);text-align:left;font-size:14px}
+    .jl-yearly-table td:first-child::before{content:none}
+    .jl-yearly-table td small{display:inline;margin-left:5px}
+    .jl-yearly-table td.win{color:var(--fair-fg)}
+    .jl-yearly-table td.jl-yr-winner{justify-content:flex-start;gap:6px}
   }
   @media (max-width:560px){
     .jl-wrap{padding:10px 10px 0}
@@ -325,13 +361,13 @@
 <div class="page jl-wrap">
   <header class="pagehead">
     <span class="eyebrow">JELLY · PAPER 1,000,000 KRW · 3 STRATEGIES · REAL DAILY BARS</span>
-    <h1>젤리 100만 원 전략 v2 <small>가상 모의투자 · 최근 1년·직전 1년·전체 2년 실데이터 검증 · 4곡선 비교</small></h1>
+    <h1>젤리 100만 원 전략 v2 <small>가상 모의투자 · 최근 1년·직전 1년·전체 2년·전체 10년 실데이터 검증 · 4곡선 비교</small></h1>
     <p class="sub">
       같은 <b>가상 100만 원</b>·같은 규칙을 세 전략으로 나란히 굴려 공개 일봉 실데이터로 비교합니다 —
       <b>v1 스윙</b>(60% 엔진 A · 20만 원 이하 3종목 · RSI≤42·Squeeze·UT Bot 진입 · -4%/+6%/+14%/12일 · 월 -6% 쿨다운),
       <b>v2 ① 저회전 추세추종</b>(투입 90% · 최대 3종목 · 추세 돌파 진입 · -8%/2.5×ATR 손절 · SMA60 2일 이탈 청산 · 고정 익절·시간 손절 없음),
       <b>v2 ② 지수+현금 스위칭</b>(KODEX 200 · 종가 &gt; SMA60 ON 90% 매수 · SMA60 2일 이탈 OFF 현금 · ETF 거래세 0%).
-      기간 토글로 <b>최근 1년</b>·<b>직전 1년</b>·<b>전체 2년</b>을 같은 규칙 그대로 검증하며(손실이 나도 파라미터를 바꾸지 않음),
+      기간 토글로 <b>최근 1년</b>·<b>직전 1년</b>·<b>전체 2년</b>·<b>전체 10년</b>을 같은 규칙 그대로 검증하며(손실이 나도 파라미터를 바꾸지 않음),
       모든 전략은 <b>i일 종가 신호 → i+1일 시가 체결</b>이며 실제 주문 API는 호출하지 않습니다.
     </p>
     <div class="jl-disclaimer" role="note">⚠ 실제 주문이 아닌 가상 100만 원 전략 시뮬레이션·참고용 백테스트이며 미래 수익을 보장하지 않습니다.</div>
@@ -348,8 +384,10 @@
       <button type="button" class="jl-period" role="tab" data-period="recent1y" aria-selected="true"><b>최근 1년</b><small data-period-range>날짜 불러오는 중…</small></button>
       <button type="button" class="jl-period" role="tab" data-period="prev1y" aria-selected="false"><b>직전 1년</b><small data-period-range>날짜 불러오는 중…</small></button>
       <button type="button" class="jl-period" role="tab" data-period="2y" aria-selected="false"><b>전체 2년</b><small data-period-range>날짜 불러오는 중…</small></button>
+      <button type="button" class="jl-period" role="tab" data-period="10y" aria-selected="false"><b>전체 10년</b><small data-period-range>2016~2026 · 약 2,500거래일</small></button>
     </div>
     <div class="jl-period-note" id="periodNote">기간을 누르면 4전략 비교표·4곡선·전략 상세가 그 기간 실데이터로 다시 계산됩니다.</div>
+    <div class="jl-period-note" id="listingNote" hidden></div>
   </section>
 
   <!-- 0. 4전략 비교 테이블 -->
@@ -383,9 +421,27 @@
       <button type="button" class="jl-toggle" data-series="trendSwing" aria-pressed="true"><i class="sw trendSwing"></i>v2 ① 저회전 추세추종</button>
       <button type="button" class="jl-toggle" data-series="indexSwitch" aria-pressed="true"><i class="sw indexSwitch"></i>v2 ② 지수+현금 스위칭</button>
       <button type="button" class="jl-toggle" data-series="benchmark" aria-pressed="true"><i class="sw benchmark"></i>KODEX 200 단순 보유</button>
+      <button type="button" class="jl-toggle jl-log-toggle" id="logToggle" aria-pressed="false">Y축 로그 스케일</button>
     </div>
     <div class="jl-chart-wrap"><canvas id="equityChart" role="img" aria-label="v1 스윙, v2 ① 저회전 추세추종, v2 ② 지수+현금 스위칭, KODEX 200 단순 보유 자산 곡선 비교"></canvas></div>
     <div class="jl-chart-meta" id="chartMeta">자산 곡선을 불러오는 중…</div>
+  </section>
+
+  <!-- 1-1. 연도별 수익률 비교 (전체 10년) -->
+  <section class="jl-card" id="yearlyCard" aria-label="연도별 수익률 비교 2016~2026" hidden>
+    <div class="jl-card-head">
+      <h2>연도별 수익률 비교 <small>2016~2026 · 해마다 4전략 중 1위 강조 · KODEX 200 대비 %p</small></h2>
+      <span class="jl-stamp" id="yearlyStamp">—</span>
+    </div>
+    <div class="jl-yearly-wrap">
+      <table class="jl-yearly-table" aria-label="연도별 전략 수익률 비교표">
+        <thead>
+          <tr><th>연도</th><th>v1 스윙</th><th>v2 ① 저회전</th><th>v2 ② 지수 스위칭</th><th>KODEX 200</th><th>1위</th></tr>
+        </thead>
+        <tbody id="yearlyBody"></tbody>
+      </table>
+    </div>
+    <div class="jl-chart-meta" id="yearlyNote">—</div>
   </section>
 
   <!-- 2. 전략 상세 전환 탭 -->
@@ -507,14 +563,20 @@
     payload: null, loading: true, err: null,
     period: 'recent1y', periodLoading: false, periodErr: null,
     active: 'v1',
+    logScale: false, logPeriod: null,
+    periodInfo: {},
     show: { v1: true, trendSwing: true, indexSwitch: true, benchmark: true }
   };
   var STRATEGY_KEYS = ['v1', 'trendSwing', 'indexSwitch'];
   var PERIOD_DEFS = [
     { key: 'recent1y', label: '최근 1년' },
     { key: 'prev1y', label: '직전 1년' },
-    { key: '2y', label: '전체 2년' }
+    { key: '2y', label: '전체 2년' },
+    { key: '10y', label: '전체 10년' }
   ];
+  var YEARLY_KEYS = ['v1', 'trendSwing', 'indexSwitch', 'benchmark'];
+  var YEARLY_LABELS = { v1: 'v1 스윙', trendSwing: 'v2 ① 저회전', indexSwitch: 'v2 ② 지수 스위칭', benchmark: 'KODEX 200' };
+  var YEARLY_FULL_LABELS = { v1: 'v1 스윙', trendSwing: 'v2 ① 저회전 추세추종', indexSwitch: 'v2 ② 지수+현금 스위칭', benchmark: 'KODEX 200 단순 보유' };
   var loadSeq = 0;
   var SERIES_DEFS = [
     { key: 'v1', label: 'v1 스윙', dashed: false },
@@ -590,8 +652,12 @@
   function renderPeriodBar(p) {
     var btns = document.querySelectorAll('.jl-period[data-period]');
     var periods = (p && p.availablePeriods) || [];
-    var byKey = {};
-    for (var i = 0; i < periods.length; i++) byKey[periods[i].key] = periods[i];
+    // 기간별 날짜 범위는 응답마다 합쳐 기억한다 — 전체 10년 응답에는 10y가, 기존 3기간 응답에는 3기간이 들어 있다.
+    var byKey = state.periodInfo || {};
+    for (var i = 0; i < periods.length; i++) {
+      if (periods[i] && periods[i].key && periods[i].ok !== false && periods[i].startDate) byKey[periods[i].key] = periods[i];
+    }
+    state.periodInfo = byKey;
     for (var j = 0; j < btns.length; j++) {
       var k = btns[j].getAttribute('data-period');
       var info = byKey[k];
@@ -619,6 +685,7 @@
       var rec = byKey['recent1y'];
       if (state.period === 'prev1y') txt += ' (최근 1년' + (rec && rec.startDate ? ' ' + rec.startDate + ' ~ ' + rec.endDate : '') + '의 직전 구간)';
       else if (state.period === '2y') txt += ' (최근 1년' + (rec && rec.startDate ? ' ' + rec.startDate + ' ~ ' + rec.endDate : '') + ' 포함)';
+      else if (state.period === '10y') txt += ' (2016~2026 연도별 수익률 포함)'; 
       badge.textContent = txt;
     }
     var note = $('periodNote');
@@ -626,9 +693,17 @@
       if (state.periodErr) {
         note.textContent = '기간을 불러오지 못했습니다: ' + state.periodErr + ' — ' + periodLabelOf(state.period) + ' 화면을 그대로 보여 주고 있습니다.';
       } else if (p) {
-        note.textContent = (p.nextDayNote ? p.nextDayNote + ' · ' : '') +
-          '모든 기간은 같은 720봉 원본 일봉에서 잘라 계산하며, 어떤 기간에서 손실이 나더라도 파라미터를 바꾸지 않고 그대로 표시합니다.';
+        var baseNote = state.period === '10y'
+          ? '전체 10년은 2,700봉 별도 조회(6시간 전용 캐시)로 계산하며, 곡선은 주간(5거래일) 샘플로 줄이고 최종 평가액·MDD·연도별 수익률은 일봉 전체 기준입니다. 어떤 기간에서 손실이 나더라도 파라미터를 바꾸지 않고 그대로 표시합니다.'
+          : '모든 기간은 같은 720봉 원본 일봉에서 잘라 계산하며, 어떤 기간에서 손실이 나더라도 파라미터를 바꾸지 않고 그대로 표시합니다.';
+        note.textContent = (p.nextDayNote ? p.nextDayNote + ' · ' : '') + baseNote;
       }
+    }
+    var ln = $('listingNote');
+    if (ln) {
+      var listing = (p && p.listingNote) ? String(p.listingNote) : '';
+      if (listing) { ln.hidden = false; ln.textContent = '※ 생존편향·상장 시점 고지 — ' + listing; }
+      else { ln.hidden = true; ln.textContent = ''; }
     }
   }
 
@@ -703,6 +778,44 @@
       '<td data-label="벤치마크 대비" class="' + diffCls + '">' + (isBench ? '기준' : fmtDiff(diff)) + '</td>' +
     '</tr>';
   }
+  /* ─────────── 연도별 수익률 표 (전체 10년) ─────────── */
+  function renderYearly(p) {
+    var card = $('yearlyCard'), body = $('yearlyBody');
+    if (!card || !body) return;
+    var y = p && p.yearly;
+    if (!y || !Array.isArray(y.rows) || !y.rows.length) {
+      card.hidden = true; body.innerHTML = ''; return;
+    }
+    card.hidden = false;
+    var rows = y.rows;
+    var years = (y.years && y.years.length) ? y.years : rows.map(function (r) { return r.year; });
+    $('yearlyStamp').textContent = years[0] + '~' + years[years.length - 1] + ' · ' + rows.length + '개 연도';
+    body.innerHTML = rows.map(function (r) {
+      var rts = r.returns || {};
+      var dfs = r.diffs || {};
+      function cell(key) {
+        var v = num(rts[key]);
+        var d = num(dfs[key]);
+        var cls = v === null ? 'mut' : (v > 0 ? 'up' : (v < 0 ? 'down' : ''));
+        if (r.winner === key) cls += ' win';
+        var sub = key === 'benchmark'
+          ? (r.winner === key ? '1위 · 기준' : '기준')
+          : (d === null ? '대비 —' : fmtDiff(d) + ' 대비');
+        return '<td data-label="' + esc(YEARLY_LABELS[key]) + '" class="' + cls.trim() + '">' + fmtPct(v) + '<small>' + esc(sub) + '</small></td>';
+      }
+      var winLabel = r.winner ? (YEARLY_FULL_LABELS[r.winner] || r.winner) : '—';
+      var winRet = num(r.winnerReturnPct);
+      var winCls = winRet === null ? '' : (winRet > 0 ? 'up' : (winRet < 0 ? 'down' : ''));
+      return '<tr class="' + (r.partial ? 'jl-yr-partial' : '') + '" data-year="' + esc(r.year) + '">' +
+        '<td data-label="연도">' + esc(r.year) + (r.partial ? '<span class="jl-yr-tag">부분</span>' : '') +
+          '<small>' + esc(String(r.startDate || '').slice(5)) + ' ~ ' + esc(String(r.endDate || '').slice(5)) + ' · ' + fmtNum(r.tradingDays) + '거래일</small></td>' +
+        cell('v1') + cell('trendSwing') + cell('indexSwitch') + cell('benchmark') +
+        '<td data-label="1위" class="jl-yr-winner">' + esc(winLabel) + (winRet === null ? '' : ' <b class="' + winCls + '">' + fmtPct(winRet) + '</b>') + '</td>' +
+      '</tr>';
+    }).join('');
+    $('yearlyNote').textContent = (y.note || '') + ' 이 표의 수익률은 곡선 샘플과 무관하게 일봉 전체 자산 곡선에서 계산했습니다.';
+  }
+
   function renderCompare(p) {
     var body = $('compareBody'); if (!body) return;
     var st = getStrategies(p);
@@ -837,17 +950,26 @@
       $('chartMeta').textContent = '모든 곡선이 꺼져 있습니다.';
       return;
     }
-    var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
-    if (!(max > min)) { max = min + 1000; }
-    var span = max - min;
-    min -= span * 0.06; max += span * 0.06;
+    var rawMin = Math.min.apply(null, vals), rawMax = Math.max.apply(null, vals);
+    if (!(rawMax > rawMin)) { rawMax = rawMin + 1000; }
+    var useLog = !!state.logScale && rawMin > 0 && (rawMax / rawMin) > 1.02;
+    var min, max;
+    if (useLog) {
+      min = Math.log(rawMin); max = Math.log(rawMax);
+      var lspan = max - min; min -= lspan * 0.06; max += lspan * 0.06;
+    } else {
+      min = rawMin; max = rawMax;
+      var span = max - min; min -= span * 0.06; max += span * 0.06;
+    }
     function X(i) { return padL + plotW * (i / (N - 1)); }
-    function Y(v) { return padT + plotH * (1 - (v - min) / (max - min)); }
+    function Y(v) { return useLog ? (padT + plotH * (1 - (Math.log(v) - min) / (max - min))) : (padT + plotH * (1 - (v - min) / (max - min))); }
+    function logToggleUi() { var lt = $('logToggle'); if (lt) lt.setAttribute('aria-pressed', state.logScale ? 'true' : 'false'); }
+    logToggleUi();
 
     ctx.font = '500 10px -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", Pretendard, sans-serif';
     ctx.textBaseline = 'middle';
     for (var g = 0; g <= 4; g++) {
-      var gv = min + (max - min) * (g / 4);
+      var gv = useLog ? Math.exp(min + (max - min) * (g / 4)) : (min + (max - min) * (g / 4));
       var gy = Math.round(Y(gv)) + 0.5;
       ctx.strokeStyle = pal.line2; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(W - padR, gy); ctx.stroke();
@@ -856,7 +978,8 @@
     }
 
     // 초기 자본(1,000,000원) 기준선
-    if (1000000 >= min && 1000000 <= max) {
+    var yLo = useLog ? Math.exp(min) : min, yHi = useLog ? Math.exp(max) : max;
+    if (1000000 >= yLo && 1000000 <= yHi) {
       var by = Math.round(Y(1000000)) + 0.5;
       ctx.save();
       ctx.strokeStyle = pal.line2; ctx.lineWidth = 1;
@@ -916,7 +1039,8 @@
       var mv = lastVals[visible[mi].key];
       if (mv !== undefined && mv !== null) metaParts.push(visible[mi].label + ' ' + fmtWon(mv));
     }
-    $('chartMeta').textContent = '기준일 ' + dates[N - 1] + ' · ' + metaParts.join(' · ') + ' · 시작 1,000,000원(초기 자본) · 세로축 단위: 만 원';
+    var sampleNote = (p.meta && p.meta.curveSampling) ? ' · 곡선 주간 샘플 ' + p.meta.curveSampling.points + '점(일봉 ' + p.meta.curveSampling.fullPoints + '개 전체로 MDD·최종 평가액·연도별 수익률 계산)' : '';
+    $('chartMeta').textContent = '기준일 ' + dates[N - 1] + ' · ' + metaParts.join(' · ') + ' · 시작 1,000,000원(초기 자본) · 세로축 ' + (useLog ? '로그 스케일' : '단위: 만 원') + sampleNote;
   }
 
   /* ─────────── 주문 후보 · 포지션 ─────────── */
@@ -1081,11 +1205,14 @@
 
   function renderBreakerList(p, bt) {
     var brk = (bt && bt.breakers) || [];
-    $('breakerList').innerHTML = brk.length
-      ? '<b>서킷브레이커 발동 ' + brk.length + '회</b> · ' + brk.map(function (k) {
+    if (brk.length) {
+      var shown = brk.length > 8 ? brk.slice(-8) : brk;
+      $('breakerList').innerHTML = '<b>서킷브레이커 발동 ' + brk.length + '회</b>' + (brk.length > shown.length ? ' (최근 ' + shown.length + '회)' : '') + ' · ' + shown.map(function (k) {
           return esc(k.triggerDate) + ' 월 누적 ' + fmtPct(k.lossPct) + ' → ' + esc(k.cooldownFrom || '') + '~' + esc(k.cooldownTo || '') + ' ' + k.cooldownDays + '거래일 매수 중단';
-        }).join(' · ')
-      : ((p && p.periodLabel ? p.periodLabel : '최근 1년') + ' 백테스트 기간 동안 월 누적 손실 -6% 서킷브레이커 발동은 없었습니다.');
+        }).join(' · ');
+    } else {
+      $('breakerList').innerHTML = (p && p.periodLabel ? p.periodLabel : '최근 1년') + ' 백테스트 기간 동안 월 누적 손실 -6% 서킷브레이커 발동은 없었습니다.';
+    }
   }
 
   function renderOrdersTrend(p, active) {
@@ -1236,7 +1363,9 @@
       $('orderList').innerHTML = '';
       $('ordersEmpty').hidden = false;
       $('ordersEmpty').innerHTML = '<b>' + esc(p.nextDayNote || '과거 검증 구간 — 다음 거래일 주문표는 최근 1년 기준') + '</b><br>' +
-        '이 구간은 이미 지난 과거 검증 기간이라 다음 거래일 가상 주문표가 없습니다. 최근 1년·전체 2년을 선택하면 다음 거래일 주문표를 볼 수 있습니다.';
+        (p.period === '10y'
+          ? '전체 10년 구간에서는 다음 거래일 가상 주문표 대신 4전략 비교·연도별 수익률을 보여 줍니다. 최근 1년·전체 2년을 선택하면 다음 거래일 주문표를 볼 수 있습니다.'
+          : '이 구간은 이미 지난 과거 검증 기간이라 다음 거래일 가상 주문표가 없습니다. 최근 1년·전체 2년을 선택하면 다음 거래일 주문표를 볼 수 있습니다.');
       $('positionsBox').hidden = true;
       $('standbyBox').hidden = true;
       $('watchBox').hidden = true;
@@ -1276,7 +1405,9 @@
     }).join('');
     var nd = active.nextDay || {};
     if (p && p.nextDayAvailable === false) {
-      v2Note.innerHTML = '<b>과거 검증 구간</b> · 규칙은 다른 기간과 동일하게 적용했습니다. 다음 거래일 주문표는 최근 1년 기준으로 표시됩니다.';
+      v2Note.innerHTML = p.period === '10y'
+        ? '<b>전체 10년 검증 구간</b> · 규칙은 다른 기간과 동일하게 적용했습니다. 다음 거래일 주문표는 최근 1년 탭에서 표시됩니다.'
+        : '<b>과거 검증 구간</b> · 규칙은 다른 기간과 동일하게 적용했습니다. 다음 거래일 주문표는 최근 1년 기준으로 표시됩니다.';
       return;
     }
     if (key === 'trendSwing') {
@@ -1358,6 +1489,7 @@
     if (p) {
       renderPeriodBar(p);
       renderCompare(p);
+      renderYearly(p);
       renderTabs(p);
       renderHero(p);
       if (p.backtest || p.strategies) {
@@ -1403,6 +1535,7 @@
     return fetchJelly(key, withRefresh).then(function (j) {
       if (seq !== loadSeq) return;
       state.payload = j; state.err = null; state.loading = false; state.periodLoading = false;
+      applyLogDefault(j);
       showErr('');
       setBusy(false);
       render();
@@ -1415,6 +1548,17 @@
       showErr('젤리 전략 데이터를 불러오지 못했습니다: ' + state.err + (hadPayload ? ' — 이전 화면을 그대로 보여 주고 있습니다.' : ''));
       render();
     });
+  }
+
+  function applyLogDefault(j) {
+    // 전체 10년은 자산 격차가 커서 로그 스케일을 기본으로 켠다(사용자가 토글로 끌 수 있다).
+    // 같은 기간의 60초 자동 새로고침에서는 사용자가 바꾼 토글 상태를 유지한다.
+    var per = j && j.period;
+    if (state.logPeriod === per) return;
+    state.logPeriod = per;
+    state.logScale = per === '10y';
+    var lt = $('logToggle');
+    if (lt) lt.setAttribute('aria-pressed', state.logScale ? 'true' : 'false');
   }
 
   function switchPeriod(key) {
@@ -1432,6 +1576,7 @@
     fetchJelly(key, false).then(function (j) {
       if (seq !== loadSeq) return;
       state.payload = j; state.err = null; state.loading = false; state.periodLoading = false;
+      applyLogDefault(j);
       showErr('');
       setBusy(false);
       render();
@@ -1466,6 +1611,13 @@
       var sk = tg.getAttribute('data-series');
       state.show[sk] = !state.show[sk];
       tg.setAttribute('aria-pressed', state.show[sk] ? 'true' : 'false');
+      drawChart();
+      return;
+    }
+    var lt = t && t.closest ? t.closest('#logToggle') : null;
+    if (lt) {
+      state.logScale = !state.logScale;
+      lt.setAttribute('aria-pressed', state.logScale ? 'true' : 'false');
       drawChart();
       return;
     }

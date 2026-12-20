@@ -365,6 +365,97 @@
   }
 
   /**
+   * 연도별 수익률 — 일봉 전체 자산 곡선에서 해마다 수익률(%)과 KODEX 200 대비(%p)를 계산한다.
+   *  · 각 해 수익률 = (그 해 마지막 거래일 자산 ÷ 직전 해 마지막 거래일 자산 − 1) × 100
+   *    (첫 해의 직전 자산은 초기 자본 initialCapital)
+   *  · dates: 공통 거래일 배열(YYYY-MM-DD 오름차순)
+   *  · seriesByKey: { v1, trendSwing, indexSwitch, benchmark } — 각 값은 [{ date, equity }] 배열 또는 숫자 배열
+   *    (숫자 배열일 때는 dates와 같은 순서. benchmark는 KODEX 200 단순 보유 평가액 곡선)
+   *  · 다운샘플링 전 일봉 전체 곡선을 그대로 넣어야 한다.
+   * 반환: { ok, initialCapital, years, rows, strategies, note }
+   */
+  function computeYearlyReturns(dates, seriesByKey, initialCapital) {
+    const cap = num(initialCapital) > 0 ? num(initialCapital) : INITIAL_CAPITAL;
+    const ds = Array.isArray(dates) ? dates : [];
+    const KEYS = ['v1', 'trendSwing', 'indexSwitch', 'benchmark'];
+    const values = {};
+    for (const k of KEYS) {
+      const raw = seriesByKey ? seriesByKey[k] : null;
+      const arr = Array.isArray(raw) ? raw.map(x => (x && typeof x === 'object') ? num(x.equity) : num(x)) : [];
+      values[k] = arr;
+    }
+
+    // 연도별 첫/마지막 인덱스 (날짜 순서 그대로)
+    const years = [];
+    const yearSpan = new Map();
+    for (let i = 0; i < ds.length; i++) {
+      const y = String(ds[i] || '').slice(0, 4);
+      if (!/^\d{4}$/.test(y)) continue;
+      if (!yearSpan.has(y)) { yearSpan.set(y, { year: y, first: i, last: i }); years.push(y); }
+      else yearSpan.get(y).last = i;
+    }
+
+    const strategies = {};
+    for (const k of KEYS) strategies[k] = { key: k, byYear: {} };
+    const rows = [];
+    const prev = {};
+    for (const k of KEYS) prev[k] = cap;
+    const lastYear = years.length ? years[years.length - 1] : null;
+
+    for (const y of years) {
+      const span = yearSpan.get(y);
+      const startDate = ds[span.first];
+      const endDate = ds[span.last];
+      const tradingDays = span.last - span.first + 1;
+      const returns = {}, diffs = {}, startEqs = {}, endEqs = {};
+      for (const k of KEYS) {
+        const arr = values[k];
+        let lastEquity = null;
+        for (let i = Math.min(span.last, arr.length - 1); i >= span.first; i--) {
+          const v = arr[i];
+          if (v !== null && v !== undefined && isFinite(v)) { lastEquity = v; break; }
+        }
+        const startEq = prev[k];
+        startEqs[k] = startEq;
+        endEqs[k] = lastEquity;
+        returns[k] = (lastEquity != null && startEq > 0) ? r2((lastEquity / startEq - 1) * 100) : null;
+        if (lastEquity != null) prev[k] = lastEquity;
+      }
+      const bm = returns.benchmark;
+      for (const k of KEYS) {
+        diffs[k] = (returns[k] != null && bm != null) ? r2(returns[k] - bm) : null;
+      }
+      let winner = null, best = -Infinity;
+      for (const k of KEYS) {
+        if (returns[k] == null) continue;
+        if (returns[k] > best) { best = returns[k]; winner = k; }
+      }
+      const partial = (y === lastYear && String(endDate || '') < y + '-12-31') || tradingDays < 200;
+      rows.push({
+        year: y, startDate, endDate, tradingDays, partial,
+        returns, diffs, winner,
+        winnerReturnPct: winner ? returns[winner] : null,
+      });
+      for (const k of KEYS) {
+        strategies[k].byYear[y] = {
+          returnPct: returns[k], diffPct: diffs[k],
+          startEquity: r2(startEqs[k]), endEquity: endEqs[k] != null ? r2(endEqs[k]) : null,
+          startDate, endDate, tradingDays, partial,
+        };
+      }
+    }
+
+    return {
+      ok: true,
+      initialCapital: cap,
+      years,
+      rows,
+      strategies,
+      note: '연도별 수익률은 각 해 첫 거래일 전일 자산(첫 해는 초기 1,000,000원) 대비 그 해 마지막 거래일 종가 자산 기준이며 일봉 전체 자산 곡선에서 계산합니다. 표본이 200거래일 미만이거나 진행 중인 해는 부분 연도입니다. 벤치마크 대비(%p)는 같은 해 KODEX 200 단순 보유 수익률과의 차이입니다.',
+    };
+  }
+
+  /**
    * backtestJellyPortfolio(seriesByCode, opts)
    *
    * seriesByCode: { '005930': { code, name, bars:[{date,open,high,low,close,volume}] }, ..., '069500': {...} }
@@ -2175,7 +2266,7 @@
     atrWilder, computeIndicators,
     evalTrend, evalTiming, evaluateEntry,
     stopPctFor, buildPricePlan, compareCandidates,
-    normalizeSeries, sliceCalendar,
+    normalizeSeries, sliceCalendar, computeYearlyReturns,
     backtestJellyPortfolio, buildNextDayPlan,
     priorHigh, trendStopPct, evaluateTrendSwingEntry, compareTrendCandidates, buildSimpleBenchmark,
     backtestTrendSwing, buildNextDayTrendSwingPlan,

@@ -4458,13 +4458,23 @@ const JELLY_CONCURRENCY = 4;
 const JELLY_FETCH_BARS = 720;          // 직전 1년 250 + 최근 1년 250 + SMA120 워밍업 220거래일 여유 (3개 기간이 같은 원본에서 잘라 계산)
 const JELLY_BACKTEST_DAYS = 250;       // 최근 약 1년
 const JELLY_BENCHMARK = { code: '069500', name: 'KODEX 200' };
+// 전체 10년 — 무거워서 20분 캐시(jellyCache)와 분리된 전용 캐시(jelly10yCache, 6시간)를 쓴다.
+const JELLY_10Y_CACHE_MS = 6 * 60 * 60 * 1000;
+const JELLY_10Y_REFRESH_COOLDOWN_MS = 10 * 60 * 1000;
+const JELLY_FETCH_BARS_10Y = 2700;     // 최근 10년 약 2,500거래일 + SMA120 워밍업 여유 (네이버 일봉 약 2,700봉)
+const JELLY_10Y_DAYS = 2500;           // 전체 10년 백테스트 거래일 (최신 2,500거래일 = 약 2016-10 ~ 2026-12)
+const JELLY_CURVE_SAMPLE_STEP = 5;     // 10년 곡선 응답은 주간(5거래일 간격) 샘플 — MDD·최종 평가액·연도별 수익률은 일봉 전체 기준
+const JELLY_10Y_LISTING_NOTE = '현재 대표 유니버스(관심종목 포함) 기준으로 과거 10년을 되돌려 본 결과입니다. 과거 상장 전 종목은 데이터가 없어 상장 후 SMA120 워밍업이 끝난 뒤부터 진입 대상에 포함되며(생존편향·상장 시점 차이 있음), 하락장·횡보장의 손실도 파라미터 보정 없이 그대로 표시합니다.';
 // 기간 토글 — 최근 1년 / 직전 1년 / 전체 2년. 한 번 받은 720봉 원본 캐시에서 잘라 쓰므로 업스트림을 추가 호출하지 않는다.
+// 10y는 별도 2,700봉 조회 + 전용 6시간 캐시(jelly10yCache)로 따로 계산한다.
 const JELLY_PERIOD_DEFS = {
   recent1y: { key: 'recent1y', label: '최근 1년', days: 250, offset: 0, latest: true },
   prev1y: { key: 'prev1y', label: '직전 1년', days: 250, offset: 250, latest: false },
   '2y': { key: '2y', label: '전체 2년', days: 500, offset: 0, latest: true },
+  '10y': { key: '10y', label: '전체 10년', days: JELLY_10Y_DAYS, offset: 0, latest: false, long: true },
 };
 const JELLY_PERIOD_KEYS = ['recent1y', 'prev1y', '2y'];
+const JELLY_ALL_PERIOD_KEYS = ['recent1y', 'prev1y', '2y', '10y'];
 const JELLY_DEFAULT_PERIOD = 'recent1y';
 // 20만 원 이하 대표 종목 15개 + 20만 원 초과 고가주 6개(필터 제외 사유 표시용).
 // 관심종목(watchlist.json)에 다른 종목이 있으면 뒤에 자동으로 합친다.
@@ -4494,6 +4504,9 @@ const JELLY_UNIVERSE = [
 let jellyCache = null;
 let jellyBuiltAt = 0;
 let jellyInFlight = null;
+let jelly10yCache = null;      // { at, payload } — 전체 10년 전용 6시간 캐시
+let jelly10yBuiltAt = 0;
+let jelly10yInFlight = null;
 
 /** 젤리 전략에 넣을 종목 목록 — 대표 종목 먼저, 이어서 관심종목 중 겹치지 않는 종목. */
 function pickJellyUniverse(watchSource) {
@@ -4581,9 +4594,24 @@ function buildJellyPeriodPayload(seriesByCode, periodKey, ctx) {
   };
   const startYear = String(backtest.startDate || '').slice(0, 4);
   const endYear = String(backtest.endDate || '').slice(0, 4);
-  const nextDayNote = def.latest ? null : ('과거 검증 구간(' + startYear + '~' + endYear + ') — 다음 거래일 주문표는 최근 1년 기준');
+  const nextDayNote = def.long
+    ? '전체 10년 검증 구간 — 다음 거래일 주문표는 최근 1년 탭에서 확인'
+    : (def.latest ? null : ('과거 검증 구간(' + startYear + '~' + endYear + ') — 다음 거래일 주문표는 최근 1년 기준'));
 
-  return {
+  // 전체 10년 — 연도별 수익률은 다운샘플링 전 일봉 전체 곡선에서 계산한다.
+  let yearly = null;
+  if (def.long) {
+    const v1CurveFull = (backtest && Array.isArray(backtest.equityCurve)) ? backtest.equityCurve : [];
+    const datesFull = v1CurveFull.map(p => p.date);
+    yearly = JellyStrategy.computeYearlyReturns(datesFull, {
+      v1: v1CurveFull,
+      trendSwing: (trendBacktest && trendBacktest.ok && Array.isArray(trendBacktest.equityCurve)) ? trendBacktest.equityCurve : [],
+      indexSwitch: (indexBacktest && indexBacktest.ok && Array.isArray(indexBacktest.equityCurve)) ? indexBacktest.equityCurve : [],
+      benchmark: (backtest && backtest.benchmark && Array.isArray(backtest.benchmark.curve)) ? backtest.benchmark.curve : [],
+    }, backtest.initialCapital);
+  }
+
+  const payload = {
     ok: true,
     period: periodKey,
     periodLabel: def.label,
@@ -4594,6 +4622,7 @@ function buildJellyPeriodPayload(seriesByCode, periodKey, ctx) {
     nextDayAvailable: !!def.latest,
     nextDayNote,
     disclaimer: JellyStrategy.DISCLAIMER,
+    ...(def.long ? { yearly, listingNote: JELLY_10Y_LISTING_NOTE } : {}),
     strategy: {
       name: '젤리 100만 원 전략',
       initialCapital: JellyStrategy.INITIAL_CAPITAL,
@@ -4616,12 +4645,53 @@ function buildJellyPeriodPayload(seriesByCode, periodKey, ctx) {
       failed: ctx.failed,
       benchmark: { code: JELLY_BENCHMARK.code, name: JELLY_BENCHMARK.name, ok: ctx.benchmarkOk },
       concurrency: JELLY_CONCURRENCY,
-      fetchBars: JELLY_FETCH_BARS,
+      fetchBars: def.long ? JELLY_FETCH_BARS_10Y : JELLY_FETCH_BARS,
       backtestDays: def.days,
       warmupBars: backtest.warmupBars != null ? backtest.warmupBars : null,
       sources: ctx.sources,
+      ...(def.long ? {
+        requestedBars: ctx.requestedBars || JELLY_FETCH_BARS_10Y,
+        barsFetched: ctx.barsSummary || null,
+        firstBarDate: ctx.firstBarDate || null,
+        lastBarDate: ctx.lastBarDate || null,
+        benchmarkBars: ctx.benchmarkBars || null,
+        barsByCode: ctx.barsByCode || null,
+        cacheTtlMs: JELLY_10Y_CACHE_MS,
+        listingNote: JELLY_10Y_LISTING_NOTE,
+      } : {}),
     },
   };
+
+  // 전체 10년 — 응답 곡선만 주간(5거래일) 샘플로 다운샘플링한다. summary·MDD·최종 평가액·yearly는 위에서 일봉 전체로 이미 계산됐다.
+  if (def.long) {
+    const fullLen = (payload.backtest.equityCurve || []).length;
+    const idxs = jellyCurveSampleIndices(fullLen, JELLY_CURVE_SAMPLE_STEP);
+    const fullV1 = payload.backtest.equityCurve || [];
+    payload.backtest.equityCurve = idxs.map(i => fullV1[i]);
+    for (const k of ['v1', 'trendSwing', 'indexSwitch']) {
+      const sc = payload.strategies[k];
+      if (sc && Array.isArray(sc.curve) && sc.curve.length === fullLen) sc.curve = idxs.map(i => sc.curve[i]);
+    }
+    const bm = payload.backtest.benchmark;
+    if (bm && Array.isArray(bm.curve) && bm.curve.length === fullLen) bm.curve = idxs.map(i => bm.curve[i]);
+    payload.meta.curveSampling = {
+      step: JELLY_CURVE_SAMPLE_STEP, method: 'weekly(5거래일 간격)',
+      points: idxs.length, fullPoints: fullLen,
+      note: '응답 곡선만 주간 샘플로 다운샘플링 — 최종 평가액·MDD·연도별 수익률은 일봉 전체 기준',
+    };
+  }
+  return payload;
+}
+
+/** 10년 곡선 다운샘플 인덱스 — step 간격 + 마지막 봉 포함 */
+function jellyCurveSampleIndices(n, step) {
+  const total = Math.max(0, Math.floor(Number(n) || 0));
+  const s = Math.max(1, Math.floor(Number(step) || JELLY_CURVE_SAMPLE_STEP));
+  if (!total) return [];
+  const idx = [];
+  for (let i = 0; i < total; i += s) idx.push(i);
+  if (idx[idx.length - 1] !== total - 1) idx.push(total - 1);
+  return idx;
 }
 
 function jellyPeriodErrorPayload(periodKey, err) {
@@ -4638,6 +4708,127 @@ function jellyPeriodErrorPayload(periodKey, err) {
     nextDayNote: def.latest ? null : '과거 검증 구간 — 다음 거래일 주문표는 최근 1년 기준',
     periodRange: { startDate: null, endDate: null, tradingDays: 0 },
   };
+}
+
+/** 전체 10년 일봉 — getTerminalChart 상한(1500봉)과 분리해 최대 3000봉까지 받는다(자체 차트 캐시 없이 jelly10yCache 6시간 캐시에 담김). */
+async function getJellyLongChart(code, barsWanted) {
+  const days = Math.max(1500, Math.min(3000, Math.floor(Number(barsWanted) || JELLY_FETCH_BARS_10Y)));
+  const calendarDays = Math.ceil(days * 1.55) + 20;
+  let bars, source = 'chart-api';
+  try {
+    bars = await fetchOhlcvChartApi(code, calendarDays);
+  } catch (e1) {
+    source = 'fchart';
+    bars = await fetchOhlcvFchart(code, Math.min(3000, Math.ceil(calendarDays * 0.72) + 30));
+  }
+  const list = Array.isArray(bars) ? bars : [];
+  if (list.length < 30) throw new Error('10년 일봉을 읽지 못함 (' + list.length + '개)');
+  return { code, days, source, bars: list.slice(-days), fetchedAt: new Date().toISOString() };
+}
+
+/** 전체 10년 젤리 계획 — 2,700봉 별도 조회 · jellyCache(20분)와 분리된 jelly10yCache(6시간)에 저장. */
+async function buildJelly10yPlan() {
+  let watchSource = { categories: [] };
+  try { watchSource = await getWatchlistSource(); } catch { /* 파일 없음 → 대표 종목만 */ }
+  const universe = pickJellyUniverse(watchSource);
+  const fetchList = universe.concat([{ code: JELLY_BENCHMARK.code, name: JELLY_BENCHMARK.name, benchmark: true }]);
+
+  const fetched = await mapLimit(fetchList, JELLY_CONCURRENCY, async (item) => {
+    try {
+      const chart = await getJellyLongChart(item.code, JELLY_FETCH_BARS_10Y);
+      const bars = chart && Array.isArray(chart.bars) ? chart.bars : [];
+      if (bars.length < 30) return { ok: false, item, error: '일봉 부족 (' + bars.length + '개)' };
+      return { ok: true, item, bars, source: chart.source || null };
+    } catch (e) {
+      return { ok: false, item, error: e && e.message ? e.message : String(e) };
+    }
+  });
+
+  const seriesByCode = {};
+  const sources = {};
+  const failed = [];
+  const barsByCode = {};
+  let benchmarkOk = false;
+  for (const r of fetched) {
+    if (!r) continue;
+    if (!r.ok) { failed.push({ code: r.item.code, name: r.item.name, error: r.error }); continue; }
+    seriesByCode[r.item.code] = { code: r.item.code, name: r.item.name, bars: r.bars };
+    sources[r.item.code] = r.source;
+    barsByCode[r.item.code] = {
+      name: r.item.name, bars: r.bars.length,
+      startDate: r.bars[0].date, endDate: r.bars[r.bars.length - 1].date, source: r.source,
+    };
+    if (r.item.benchmark) benchmarkOk = true;
+  }
+  if (!Object.keys(seriesByCode).length) throw new Error('전체 10년 일봉을 조회한 종목이 없습니다');
+
+  const counts = Object.values(barsByCode).map(x => x.bars).sort((a, b) => a - b);
+  const firsts = Object.values(barsByCode).map(x => x.startDate).sort();
+  const lasts = Object.values(barsByCode).map(x => x.endDate).sort();
+  const bench = barsByCode[JELLY_BENCHMARK.code] || null;
+  const ctx = {
+    updatedAt: new Date().toISOString(), fetchList, failed, sources, benchmarkOk,
+    requestedBars: JELLY_FETCH_BARS_10Y,
+    barsSummary: counts.length ? {
+      requested: JELLY_FETCH_BARS_10Y, min: counts[0], max: counts[counts.length - 1],
+      median: counts[Math.floor(counts.length / 2)],
+      total: counts.reduce((s, v) => s + v, 0), stocks: counts.length,
+    } : null,
+    firstBarDate: firsts[0] || null,
+    lastBarDate: lasts[lasts.length - 1] || null,
+    benchmarkBars: bench ? { count: bench.bars, startDate: bench.startDate, endDate: bench.endDate } : null,
+    barsByCode,
+  };
+  const payload = buildJellyPeriodPayload(seriesByCode, '10y', ctx);
+
+  // 10y 응답의 availablePeriods — 최근 1년/직전 1년/전체 2년은 기존 720봉 캐시에서, 전체 10년은 이 응답의 기간 정보
+  const availablePeriods = JELLY_PERIOD_KEYS.map(k => {
+    const sp = jellyCache && jellyCache.payloads && jellyCache.payloads[k];
+    const r = (sp && sp.periodRange) || {};
+    return {
+      key: k, label: JELLY_PERIOD_DEFS[k].label, ok: !!(sp && sp.ok === true),
+      startDate: r.startDate || null, endDate: r.endDate || null, tradingDays: r.tradingDays || 0,
+    };
+  });
+  availablePeriods.push({
+    key: '10y', label: JELLY_PERIOD_DEFS['10y'].label, ok: true,
+    startDate: payload.periodRange.startDate, endDate: payload.periodRange.endDate, tradingDays: payload.periodRange.tradingDays,
+  });
+  payload.availablePeriods = availablePeriods;
+
+  jelly10yBuiltAt = Date.now();
+  jelly10yCache = { at: Date.now(), payload };
+  return payload;
+}
+
+/** GET /api/jelly-plan?period=10y — 전용 6시간 캐시(jelly10yCache)로 응답한다. 기존 20분 캐시(jellyCache)와 완전히 분리. */
+async function handleJellyPlan10y(req, res) {
+  const now = Date.now();
+  const refreshReq = String(req.query.refresh || '') === '1';
+  const owner = isOwnerRequest(req);
+  const cacheAge = jelly10yCache ? now - jelly10yCache.at : Infinity;
+  const cooldownRemainMs = Math.max(0, JELLY_10Y_REFRESH_COOLDOWN_MS - (now - jelly10yBuiltAt));
+  const refreshAllowed = refreshReq && (owner || !jelly10yBuiltAt || cooldownRemainMs <= 0);
+  res.set('Cache-Control', 'no-store, must-revalidate');
+  if (jelly10yCache && jelly10yCache.payload && cacheAge < JELLY_10Y_CACHE_MS && !refreshAllowed) {
+    const body = { ...jelly10yCache.payload, cached: true, cacheAgeSec: Math.round(cacheAge / 1000) };
+    if (refreshReq && !owner && cooldownRemainMs > 0) {
+      body.refreshSkipped = 'cooldown';
+      body.cooldownRemainSec = Math.ceil(cooldownRemainMs / 1000);
+    }
+    return res.json(body);
+  }
+  if (jelly10yInFlight) {
+    await jelly10yInFlight;
+    const shared = jelly10yCache && jelly10yCache.payload;
+    if (!shared) throw new Error('젤리 10y 데이터를 계산하지 못했습니다');
+    return res.json({ ...shared, cached: true, shared: true });
+  }
+  jelly10yInFlight = buildJelly10yPlan().finally(() => { jelly10yInFlight = null; });
+  await jelly10yInFlight;
+  const payload = jelly10yCache && jelly10yCache.payload;
+  if (!payload) throw new Error('젤리 10y 데이터를 계산하지 못했습니다');
+  res.json({ ...payload, cached: false });
 }
 
 async function buildJellyPlan() {
@@ -4709,8 +4900,12 @@ app.get('/api/jelly-plan', async (req, res) => {
         ok: false,
         error: '지원하지 않는 period입니다: ' + periodRaw,
         period,
-        availablePeriods: JELLY_PERIOD_KEYS.map(k => ({ key: k, label: JELLY_PERIOD_DEFS[k].label })),
+        availablePeriods: JELLY_ALL_PERIOD_KEYS.map(k => ({ key: k, label: JELLY_PERIOD_DEFS[k].label })),
       });
+    }
+    if (period === '10y') {
+      await handleJellyPlan10y(req, res);
+      return;
     }
     const now = Date.now();
     const refreshReq = String(req.query.refresh || '') === '1';
@@ -4750,7 +4945,7 @@ app.get('/api/jelly-plan', async (req, res) => {
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-20e 젤리 탭 v2 · 기간 토글(최근 1년·직전 1년·전체 2년) 실데이터 검증';
+const BUILD = '2026-12-20f 젤리 탭 v2 · 기간 토글(최근 1년·직전 1년·전체 2년·전체 10년) 실데이터 검증 · 연도별 수익률';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -4785,6 +4980,7 @@ app.get('/api/health', (_, res) => res.json({
     jellyPlan: true,                // /api/jelly-plan 실데이터 일봉 백테스트 + 다음 거래일 후보(20분 캐시, 동시성 4)
     jellyV2: true,                  // 젤리 v2 3전략 비교(v1 스윙 · v2 ① 저회전 추세추종 · v2 ② 지수+현금 스위칭) + 4곡선
     jellyPeriods: true,             // 젤리 기간 토글 ?period=recent1y|prev1y|2y (720봉 원본 캐시에서 잘라 계산)
+    jelly10y: true,                 // 젤리 전체 10년 ?period=10y (2,700봉 별도 조회 · 6시간 전용 캐시 · 연도별 수익률)
   },
   universeSourceInUse: LAST_UNIVERSE_SOURCE,
   cache: cache.size,
@@ -5144,7 +5340,9 @@ module.exports = {
   OPTIMAL_MAX_STOCKS, OPTIMAL_CACHE_MS, OPTIMAL_REFRESH_COOLDOWN_MS, OPTIMAL_CONCURRENCY, OPTIMAL_BARS,
   JellyStrategy, pickJellyUniverse, buildJellyPlan,
   JELLY_UNIVERSE, JELLY_BENCHMARK, JELLY_CACHE_MS, JELLY_REFRESH_COOLDOWN_MS, JELLY_CONCURRENCY, JELLY_FETCH_BARS, JELLY_BACKTEST_DAYS,
-  JELLY_PERIOD_DEFS, JELLY_PERIOD_KEYS, JELLY_DEFAULT_PERIOD,
+  JELLY_PERIOD_DEFS, JELLY_PERIOD_KEYS, JELLY_ALL_PERIOD_KEYS, JELLY_DEFAULT_PERIOD,
+  JELLY_10Y_CACHE_MS, JELLY_10Y_REFRESH_COOLDOWN_MS, JELLY_FETCH_BARS_10Y, JELLY_10Y_DAYS, JELLY_CURVE_SAMPLE_STEP, JELLY_10Y_LISTING_NOTE,
+  buildJelly10yPlan, getJellyLongChart, jellyCurveSampleIndices,
   // 테스트에서 캐시 상태를 리셋하기 위한 것. alsoLastGood=true면 '마지막 성공 목록'까지 지운다.
   __clearCaches(alsoLastGood) {
     cache.clear();
@@ -5158,6 +5356,9 @@ module.exports = {
     jellyCache = null;
     jellyBuiltAt = 0;
     jellyInFlight = null;
+    jelly10yCache = null;
+    jelly10yBuiltAt = 0;
+    jelly10yInFlight = null;
     if (alsoLastGood) LAST_GOOD_UNIVERSE.clear();
   },
   // 테스트에서 15분 캐시·3분 쿨다운 경과를 흉내 낼 때 사용
@@ -5170,6 +5371,11 @@ module.exports = {
     const d = Math.max(0, Number(ms) || 0);
     if (jellyCache) jellyCache.at -= d;
     if (jellyBuiltAt) jellyBuiltAt -= d;
+  },
+  __ageJelly10yCache(ms) {
+    const d = Math.max(0, Number(ms) || 0);
+    if (jelly10yCache) jelly10yCache.at -= d;
+    if (jelly10yBuiltAt) jelly10yBuiltAt -= d;
   },
   __resetWatchlistMemory() { watchlistMem = null; intradayStateMem = null; },
 };
