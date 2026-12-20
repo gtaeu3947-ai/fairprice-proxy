@@ -725,6 +725,42 @@ body.focus-open #chartCanvas{touch-action:none}
 .chartreadout::-webkit-scrollbar{display:none}
 .chartreadout b{color:var(--ink);font-weight:600}
 
+/* ── 터치 십자선·플로팅 정보 툴팁 카드 (Apple HIG 라이트/다크 자동) ── */
+.charttip[hidden]{display:none!important}
+.charttip{
+  position:absolute;top:8px;z-index:6;pointer-events:none;
+  padding:9px 11px 8px;border-radius:14px;
+  background:var(--dropdown-bg);color:var(--ink);
+  border:1px solid var(--line2);
+  box-shadow:0 8px 24px rgba(0,0,0,0.16),0 1px 3px rgba(0,0,0,0.08);
+  -webkit-backdrop-filter:var(--topbar-blur);backdrop-filter:var(--topbar-blur);
+  font:500 11px/1.35 var(--font);font-variant-numeric:tabular-nums;-webkit-user-select:none;user-select:none;
+  min-width:126px;max-width:240px;
+}
+html[data-theme="dark"] .charttip{box-shadow:0 10px 28px rgba(0,0,0,0.55),0 1px 3px rgba(0,0,0,0.4);border-color:var(--line3)}
+.charttip.side-left{left:10px;right:auto}
+.charttip.side-right{right:10px;left:auto}
+.charttip .ct-date{font-size:11px;font-weight:700;letter-spacing:-.01em;color:var(--ink);margin-bottom:1px;white-space:nowrap}
+.charttip .ct-close{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.charttip .ct-close b{font-size:16px;font-weight:700;letter-spacing:-.02em;color:var(--ink);line-height:1.2}
+.charttip .ct-chg{font-size:11.5px;font-weight:700}
+.charttip .ct-chg.g{color:var(--up-fg)}
+.charttip .ct-chg.r{color:var(--down-fg)}
+.charttip .ct-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 10px;padding:5px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.charttip .ct-grid span{display:flex;flex-direction:column;align-items:flex-start;gap:0;min-width:0;line-height:1.2}
+.charttip .ct-grid i{font-style:normal;color:var(--ink3);font-weight:500;font-size:9px;letter-spacing:.01em}
+.charttip .ct-grid b{font-weight:600;color:var(--ink);font-size:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.charttip .ct-ind{margin-top:5px;color:var(--ink2);font-size:10px;line-height:1.45;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.charttip .ct-ind span{white-space:nowrap}
+@media (max-width:560px){
+  .charttip{top:6px;padding:7px 9px 6px;border-radius:12px;min-width:108px}
+  .charttip .ct-close b{font-size:15px}
+  .charttip .ct-grid{gap:2px 8px}
+  .charttip .ct-grid b{font-size:10.5px}
+  .charttip .ct-ind{font-size:9.5px}
+}
+
 /* ── 하단 그리드: 매트릭스 + 시나리오 랩 ── */
 .bottom-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:12px;min-width:0}
 .mx{width:100%;min-width:520px;border-collapse:collapse}

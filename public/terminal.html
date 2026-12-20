@@ -78,6 +78,7 @@
       <div class="waveguide" id="waveGuideBar" hidden></div>
       <div class="chartwrap" id="chartWrap">
         <canvas id="chartCanvas" aria-label="일봉 주가 차트와 적정주가 기준선"></canvas>
+        <div class="charttip" id="chartTip" hidden></div>
         <div class="chartmsg" id="chartMsg">차트 불러오는 중…</div>
       </div>
       <div class="chartreadout" id="chartReadout">—</div>
@@ -159,6 +160,7 @@
   <div class="waveguide" id="focusWaveGuideBar" hidden></div>
   <div class="focus-chartwrap" id="focusChartWrap">
     <canvas id="focusChartCanvas" aria-label="집중 일봉 주가 차트와 적정주가 기준선"></canvas>
+    <div class="charttip" id="focusChartTip" hidden></div>
     <div class="chartmsg" id="focusChartMsg">차트 불러오는 중…</div>
   </div>
   <div class="chartreadout" id="focusChartReadout">—</div>
@@ -497,7 +499,7 @@
     if (prev === tf){ closeMinuteMenu(); return; }
     S.timeframe = tf;
     S.rangeKey = tf === '1d' ? (S.lastDailyRange || '3M') : 'ALL';
-    S.viewEnd = null; S.hoverIdx = null; S.focusHoverIdx = null;
+    S.viewEnd = null; S.hoverIdx = null; S.focusHoverIdx = null; S.pinnedIdx = null; S.focusPinnedIdx = null;
     syncTimeframeButtons();
     closeMinuteMenu();
     loadChart(false);
@@ -506,7 +508,7 @@
     S.timeframe = '1d';
     S.optimalPreset = false;   // 사용자가 직접 고른 기간이 우선
     S.rangeKey = rk; S.lastDailyRange = rk;
-    S.viewEnd = null; S.hoverIdx = null; S.focusHoverIdx = null;
+    S.viewEnd = null; S.hoverIdx = null; S.focusHoverIdx = null; S.pinnedIdx = null; S.focusPinnedIdx = null;
     syncTimeframeButtons();
     closeMinuteMenu();
     loadChart(false);
@@ -542,9 +544,9 @@
     catId:null, sigTab:'newlyEntered',
     selected:null, selectedName:'',
     fund:null, fundErr:null, fundLoading:false,
-    chart:null, chartErr:null, chartLoading:false, chartMode:'line', hoverIdx:null, chartMeta:null,
+    chart:null, chartErr:null, chartLoading:false, chartMode:'line', hoverIdx:null, pinnedIdx:null, chartMeta:null,
     viewEnd:null, viewCount:65, rangeKey:'3M', lastDailyRange:'3M', timeframe:'1d', optimalPreset:false, minuteMenuOpen:false, minuteMenuBtn:null,
-    focusOpen:false, focusHoverIdx:null, focusChartMeta:null, focusPrevOverflow:'',
+    focusOpen:false, focusHoverIdx:null, focusPinnedIdx:null, focusChartMeta:null, focusPrevOverflow:'',
     ind:null, indModalOpen:false, indModalPrevOverflow:'', indModalCloseGuardUntil:0, favInd:null,
     flow:null, flowErr:null, flowLoading:false, flowDays:10,
     lab:{ regime:'up', kbasePct:4.64, kAdj:Number(FVREG.up.kAdj), w:Number(FVREG.up.w) },
@@ -994,9 +996,46 @@
   var SQZ_DOT_MIN_PX = 3.2;            // Squeeze 0선 응축/해제 점 최소 중심 간격(px)
   var SQZ_TURN_MIN_PX = 18;            // Squeeze 하늘색 전환(▲) 마커 최소 중심 간격(px) — 1200봉 전체에서 겹침 방지
   var CHART_TARGETS = {
-    main:  { cv:'chartCanvas', wrap:'chartWrap', readout:'chartReadout', legend:'chartLegend', msg:'chartMsg', hover:'hoverIdx', meta:'chartMeta' },
-    focus: { cv:'focusChartCanvas', wrap:'focusChartWrap', readout:'focusChartReadout', legend:'focusChartLegend', msg:'focusChartMsg', hover:'focusHoverIdx', meta:'focusChartMeta' }
+    main:  { cv:'chartCanvas', wrap:'chartWrap', readout:'chartReadout', legend:'chartLegend', msg:'chartMsg', hover:'hoverIdx', pin:'pinnedIdx', tip:'chartTip', meta:'chartMeta' },
+    focus: { cv:'focusChartCanvas', wrap:'focusChartWrap', readout:'focusChartReadout', legend:'focusChartLegend', msg:'focusChartMsg', hover:'focusHoverIdx', pin:'focusPinnedIdx', tip:'focusChartTip', meta:'focusChartMeta' }
   };
+  /* 터치 십자선 제스처 임계값 — 짧은 탭(이동 < 8px · < 260ms)은 봉 고정, 롱프레스(≥ 240ms · 이동 < 8px)는 검사 모드 */
+  var CHART_TAP_MOVE = 8;         // 탭 허용 최대 이동 거리(px)
+  var CHART_TAP_MS = 260;         // 탭 허용 최대 지속 시간(ms)
+  var CHART_LONGPRESS_MS = 240;   // 롱프레스 검사 모드 진입 시간(ms)
+  var CHART_LONG_MOVE = 8;        // 롱프레스 진입 허용 이동 거리(px)
+  var CHART_PAN_MOVE_MOUSE = 6;   // 마우스 드래그 패닝 시작 임계(px)
+
+  function chartIsIntraday(){ return !!(S.chart && S.chart.isIntraday) || chartTf() !== '1d'; }
+  /* X축 날짜/시간 배지용 — 일봉 '2026-05-11' · 분봉 '26-12-18 14:30' */
+  function fmtBadgeTime(dateStr, isIntraday){
+    var s = String(dateStr || '');
+    if (!isIntraday) return s.slice(0, 10);
+    return s.length >= 16 ? s.slice(2, 16) : s.slice(2);
+  }
+  /* 플로팅 툴팁용 — 일봉 '2026-05-11' · 분봉 '2026-12-18 14:30' */
+  function fmtTipTime(dateStr, isIntraday){
+    var s = String(dateStr || '');
+    if (!isIntraday) return s.slice(0, 10);
+    return s.length >= 16 ? s.slice(0, 16) : s;
+  }
+  /* 고정된 봉(S[T.pin], 전체 봉 기준 인덱스) → 현재 뷰포트 표시 인덱스 */
+  function chartPinnedRel(target){
+    var T = CHART_TARGETS[target || 'main'] || CHART_TARGETS.main;
+    var m = S[T.meta];
+    var p = S[T.pin];
+    if (!m || p === null || p === undefined) return null;
+    var rel = p - m.baseIdx;
+    return (rel >= 0 && rel < m.n) ? rel : null;
+  }
+  /* 지금 십자선을 그릴 봉 — 호버(터치 검사 포함) 우선, 없으면 고정 봉 */
+  function chartActiveIdx(target){
+    var T = CHART_TARGETS[target || 'main'] || CHART_TARGETS.main;
+    var m = S[T.meta]; if (!m) return null;
+    var h = S[T.hover];
+    if (h !== null && h !== undefined && h >= 0 && h < m.n) return h;
+    return chartPinnedRel(target);
+  }
 
   function sma(closes, n){
     var out = new Array(closes.length).fill(null);
@@ -1221,8 +1260,9 @@
     refreshRangeLegend();
     drawChart('main');
     if (S.focusOpen) drawChart('focus');
-    updateReadout(null, 'main');
-    if (S.focusOpen) updateReadout(null, 'focus');
+    // 고정된 봉(핀)은 전체 봉 인덱스로 유지된다 — 뷰포트 안에 있으면 그 봉을 계속 읽는다
+    updateReadout(chartActiveIdx('main'), 'main');
+    if (S.focusOpen) updateReadout(chartActiveIdx('focus'), 'focus');
   }
 
   function renderChartPanel(){
@@ -1357,8 +1397,8 @@
     renderFocusHeader();
     drawChart('main');
     if (S.focusOpen) drawChart('focus');
-    if (S.hoverIdx === null) updateReadout(null, 'main');
-    if (S.focusOpen && S.focusHoverIdx === null) updateReadout(null, 'focus');
+    updateReadout(chartActiveIdx('main'), 'main');
+    if (S.focusOpen) updateReadout(chartActiveIdx('focus'), 'focus');
   }
 
   function renderFocusHeader(){
@@ -1377,7 +1417,7 @@
 
   function openChartFocus(){
     var el = $('chartFocus'); if (!el || S.focusOpen) return;
-    S.focusOpen = true; S.focusHoverIdx = null;
+    S.focusOpen = true; S.focusHoverIdx = null; S.focusPinnedIdx = null;
     el.hidden = false;
     document.body.classList.add('focus-open');
     S.focusPrevOverflow = document.body.style.overflow || '';
@@ -1388,7 +1428,7 @@
   }
   function closeChartFocus(){
     var el = $('chartFocus'); if (!el || !S.focusOpen) return;
-    S.focusOpen = false; S.focusHoverIdx = null;
+    S.focusOpen = false; S.focusHoverIdx = null; S.focusPinnedIdx = null;
     el.hidden = true;
     document.body.classList.remove('focus-open');
     document.body.style.overflow = S.focusPrevOverflow || '';   // 배경 페이지 스크롤 복원
@@ -1405,6 +1445,75 @@
     return '';
   }
 
+  /* 켜져 있는 지표의 해당 봉 핵심값 — 하단 읽기줄과 플로팅 툴팁이 같은 목록을 쓴다 */
+  function chartIndicatorBits(md, indR, gI, i){
+    var bits = [];
+    if (!md || !md.sub) return bits;
+    if (indR.sma && md.sub.sma20 && md.sub.sma20[gI] !== null && md.sub.sma20[gI] !== undefined) bits.push('SMA20 ' + fmt(Math.round(md.sub.sma20[gI])));
+    if (indR.sma && md.sub.sma60 && md.sub.sma60[gI] !== null && md.sub.sma60[gI] !== undefined) bits.push('SMA60 ' + fmt(Math.round(md.sub.sma60[gI])));
+    if (indR.cci && md.sub.cci) bits.push('CCI(20) ' + fmtSubVal(md.sub.cci[gI], 1));
+    if (indR.obv && md.sub.obv && md.sub.obv.obv) bits.push('OBV ' + fmtObv(md.sub.obv.obv[gI]));
+    if (indR.rsi && md.sub.rsi) bits.push('RSI(14) ' + fmtSubVal(md.sub.rsi[gI], 1));
+    if (indR.st && md.sub.st && md.sub.st.dir){
+      var stdv = md.sub.st.dir[gI];
+      bits.push('ST ' + (stdv === 1 ? '매수' : (stdv === -1 ? '매도' : '—')));
+    }
+    if (indR.psar && md.sub.psar && md.sub.psar.dir){
+      var psdv = md.sub.psar.dir[gI];
+      bits.push('PSAR ' + (psdv === 1 ? '상승' : (psdv === -1 ? '하락' : '—')));
+    }
+    if (indR.adx && md.sub.adx) bits.push('ADX ' + fmtSubVal(md.sub.adx.adx[gI], 1));
+    if (indR.macd && md.sub.macd) bits.push('MACD ' + fmtSubVal(md.sub.macd.macd[gI], 1));
+    if (indR.cmf && md.sub.cmf) bits.push('CMF ' + fmtSubVal(md.sub.cmf[gI], 2));
+    if (indR.wr && md.sub.wr) bits.push('W%R ' + fmtSubVal(md.sub.wr[gI], 1));
+    if (indR.vwap && md.sub.vwap && md.sub.vwap[i] !== null && md.sub.vwap[i] !== undefined) bits.push('VWAP ' + fmt(Math.round(md.sub.vwap[i])));
+    if (indR.sqz && md.sub.sqz && md.sub.sqz.val[gI] !== null && md.sub.sqz.val[gI] !== undefined) bits.push('SQZ ' + fmtSubVal(md.sub.sqz.val[gI], 1) + (md.sub.sqz.sqzOn[gI] ? ' 응축' : '') + sqzTurnTag(md.sub.sqz, gI));
+    if (indR.ut && md.sub.ut && md.sub.ut.pos) bits.push('UT ' + (md.sub.ut.pos[gI] === 1 ? '롱' : (md.sub.ut.pos[gI] === -1 ? '숏' : '대기')));
+    return bits;
+  }
+
+  /* ── 플로팅 정보 툴팁 카드 — 선택한 봉이 오른쪽 절반이면 왼쪽, 왼쪽 절반이면 오른쪽에 배치해 봉·손가락을 가리지 않는다 ── */
+  function updateChartTip(target, idx){
+    var T = CHART_TARGETS[target || 'main'] || CHART_TARGETS.main;
+    var el = $(T.tip); if (!el) return;
+    var md = S[T.meta];
+    if (idx === null || idx === undefined || !md || !md.disp || idx < 0 || idx >= md.n){
+      el.hidden = true; el.innerHTML = ''; el.className = 'charttip';
+      return;
+    }
+    var b = md.disp[idx];
+    var gI = md.baseIdx + idx;
+    var allBars = chartAll();
+    var prevBar = (idx > 0) ? md.disp[idx - 1] : (gI > 0 ? allBars[gI - 1] : null);
+    var prevClose = (prevBar && prevBar.close > 0) ? prevBar.close : null;
+    var chg = (prevClose !== null && b.close > 0) ? (b.close / prevClose - 1) * 100 : null;
+    var chgCls = chg === null ? '' : (chg > 0 ? 'g' : (chg < 0 ? 'r' : ''));
+    var intra = chartIsIntraday();
+    var indR = S.ind || IND_DEFAULT;
+    var bits = chartIndicatorBits(md, indR, gI, idx);
+    var html = '<div class="ct-date">' + esc(fmtTipTime(b.date, intra)) + '</div>' +
+      '<div class="ct-close"><b>' + fmt(b.close) + '</b>' +
+        (chg === null ? '' : '<span class="ct-chg ' + chgCls + '">' + fmtSigned(chg, 2, '%') + '</span>') + '</div>' +
+      '<div class="ct-grid">' +
+        '<span><i>시</i><b>' + fmt(b.open) + '</b></span>' +
+        '<span><i>고</i><b>' + fmt(b.high) + '</b></span>' +
+        '<span><i>저</i><b>' + fmt(b.low) + '</b></span>' +
+        '<span><i>거래량</i><b>' + fmtVol(b.volume) + '</b></span>' +
+      '</div>' +
+      (bits.length ? '<div class="ct-ind">' + bits.map(function(t){ return '<span>' + esc(t) + '</span>'; }).join(' · ') + '</div>' : '');
+    el.innerHTML = html;
+    /* 선택 봉이 오른쪽 절반 → 카드 왼쪽, 왼쪽 절반 → 카드 오른쪽 (플롯 절반 폭 안에 제한) */
+    var onRightHalf = idx >= (md.n - 1) / 2;
+    el.className = 'charttip ' + (onRightHalf ? 'side-left' : 'side-right');
+    var padR2 = Math.max(0, md.W - (md.padL + md.plotW));
+    /* 카드 폭은 플롯 절반 이하 → 선택한 봉이 반대쪽 절반에 있어도 가리지 않는다 */
+    var maxW = Math.max(112, Math.floor(md.plotW * 0.5) - 6);
+    el.style.maxWidth = maxW + 'px';
+    if (onRightHalf){ el.style.left = Math.round(md.padL + 4) + 'px'; el.style.right = 'auto'; }
+    else { el.style.right = Math.round(padR2 + 4) + 'px'; el.style.left = 'auto'; }
+    el.hidden = false;
+  }
+
   function updateReadout(idx, target){
     var T = CHART_TARGETS[target || 'main'] || CHART_TARGETS.main;
     var el = $(T.readout); if (!el) return;
@@ -1417,28 +1526,11 @@
     el.innerHTML = '<b>' + esc(b.date) + '</b> · 시 <b>' + fmt(b.open) + '</b> · 고 <b>' + fmt(b.high) + '</b> · 저 <b>' + fmt(b.low) + '</b> · 종 <b class="' + (chg === null ? '' : (chg > 0 ? 'g' : chg < 0 ? 'r' : '')) + '">' + fmt(b.close) + '</b>' +
       (chg === null ? '' : ' (' + fmtSigned(chg, 2, '%') + ')') +
       ' · 거래량 <b>' + fmtVol(b.volume) + '</b>' + (idx === null ? ' · 최근 봉' : '');
-    /* 켜진 보조 지표(CCI·OBV·RSI·슈퍼트렌드)의 해당 봉 값을 읽기줄에 이어 붙인다 */
+    /* 켜진 지표(이평선·CCI·OBV·RSI·슈퍼트렌드 등)의 해당 봉 값을 읽기줄에 이어 붙인다 */
     var md = S[T.meta], indR = S.ind || IND_DEFAULT;
     if (md && md.sub){
-      var gI = viewStart() + i, bits = [];
-      if (indR.cci && md.sub.cci) bits.push('CCI(20) ' + fmtSubVal(md.sub.cci[gI], 1));
-      if (indR.obv && md.sub.obv && md.sub.obv.obv) bits.push('OBV ' + fmtObv(md.sub.obv.obv[gI]));
-      if (indR.rsi && md.sub.rsi) bits.push('RSI(14) ' + fmtSubVal(md.sub.rsi[gI], 1));
-      if (indR.st && md.sub.st && md.sub.st.dir){
-        var stdv = md.sub.st.dir[gI];
-        bits.push('ST ' + (stdv === 1 ? '매수' : (stdv === -1 ? '매도' : '—')));
-      }
-      if (indR.psar && md.sub.psar && md.sub.psar.dir){
-        var psdv = md.sub.psar.dir[gI];
-        bits.push('PSAR ' + (psdv === 1 ? '상승' : (psdv === -1 ? '하락' : '—')));
-      }
-      if (indR.adx && md.sub.adx) bits.push('ADX ' + fmtSubVal(md.sub.adx.adx[gI], 1));
-      if (indR.macd && md.sub.macd) bits.push('MACD ' + fmtSubVal(md.sub.macd.macd[gI], 1));
-      if (indR.cmf && md.sub.cmf) bits.push('CMF ' + fmtSubVal(md.sub.cmf[gI], 2));
-      if (indR.wr && md.sub.wr) bits.push('W%R ' + fmtSubVal(md.sub.wr[gI], 1));
-      if (indR.vwap && md.sub.vwap && md.sub.vwap[i] !== null && md.sub.vwap[i] !== undefined) bits.push('VWAP ' + fmt(Math.round(md.sub.vwap[i])));
-      if (indR.sqz && md.sub.sqz && md.sub.sqz.val[gI] !== null && md.sub.sqz.val[gI] !== undefined) bits.push('SQZ ' + fmtSubVal(md.sub.sqz.val[gI], 1) + (md.sub.sqz.sqzOn[gI] ? ' 응축' : '') + sqzTurnTag(md.sub.sqz, gI));
-      if (indR.ut && md.sub.ut && md.sub.ut.pos) bits.push('UT ' + (md.sub.ut.pos[gI] === 1 ? '롱' : (md.sub.ut.pos[gI] === -1 ? '숏' : '대기')));
+      var gI = viewStart() + i;
+      var bits = chartIndicatorBits(md, indR, gI, i);
       if (bits.length) el.innerHTML += ' · <span class="mut">' + bits.join(' · ') + '</span>';
     }
   }
@@ -1467,6 +1559,8 @@
       pillBg:'#1C1C1E', pillBg2:'rgba(44,44,46,0.94)',
       curBg:'#F5F5F7', curFg:'#000000', curLine:'rgba(245,245,247,0.28)',
       cross:'rgba(235,235,245,0.32)', readBg:'#F5F5F7', readFg:'#000000',
+      crossStrong:'rgba(235,235,245,0.58)', halo:'rgba(10,132,255,0.26)', haloDot:'#0A84FF', haloRing:'#1C1C1E',
+      crossBadgeBg:'#F5F5F7', crossBadgeFg:'#000000',
       /* 일목균형표 · 볼린저밴드 · 매물대 (다크) */
       tenkan:'#FF9F0A', kijun:'#5E5CE6', chikou:'#BF5AF2',
       cloudUpFill:'rgba(48,209,88,0.18)', cloudUpLine:'rgba(48,209,88,0.58)',
@@ -1514,6 +1608,8 @@
       pillBg:'#FFFFFF', pillBg2:'rgba(255,255,255,0.94)',
       curBg:'#1D1D1F', curFg:'#FFFFFF', curLine:'rgba(0,0,0,0.20)',
       cross:'rgba(60,60,67,0.35)', readBg:'#1D1D1F', readFg:'#FFFFFF',
+      crossStrong:'rgba(29,29,31,0.58)', halo:'rgba(0,122,255,0.18)', haloDot:'#007AFF', haloRing:'#FFFFFF',
+      crossBadgeBg:'#1D1D1F', crossBadgeFg:'#FFFFFF',
       /* 일목균형표 · 볼린저밴드 · 매물대 (라이트) */
       tenkan:'#FF9500', kijun:'#5856D6', chikou:'#AF52DE',
       cloudUpFill:'rgba(52,199,89,0.16)', cloudUpLine:'rgba(52,199,89,0.55)',
@@ -2907,29 +3003,64 @@
       }
     }
 
-    var meta = { padL: padL, plotW: plotW, slot: slot, n: n, baseIdx: baseIdx, xC: xC, yP: yP, priceTop: priceTop, priceBot: priceBot, volTop: volTop, volBot: volBot, W: W, disp: disp, lo: lo, hi: hi, subBlock: subBlock, subKeys: subKeys, sub: { cci: cciArr, obv: obvRes, rsi: rsiArr, st: stRes, psar: psarRes, adx: adxRes, macd: macdRes, cmf: cmfArr, wr: wrArr, vwap: vwapView, sqz: sqzRes, ut: utRes } };
+    var meta = { padL: padL, plotW: plotW, slot: slot, n: n, baseIdx: baseIdx, xC: xC, yP: yP, priceTop: priceTop, priceBot: priceBot, volTop: volTop, volBot: volBot, W: W, disp: disp, lo: lo, hi: hi, subBlock: subBlock, subKeys: subKeys, sub: { sma20: s20, sma60: s60, cci: cciArr, obv: obvRes, rsi: rsiArr, st: stRes, psar: psarRes, adx: adxRes, macd: macdRes, cmf: cmfArr, wr: wrArr, vwap: vwapView, sqz: sqzRes, ut: utRes } };
     S[T.meta] = meta;
 
-    /* 호버 크로스헤어 */
-    var hoverIdx = S[T.hover];
-    if (hoverIdx !== null && hoverIdx >= 0 && hoverIdx < n){
-      var hi2 = hoverIdx;
-      var hx = Math.round(xC(hi2)) + 0.5;
-      ctx.strokeStyle = P.cross; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
-      ctx.beginPath(); ctx.moveTo(hx, priceTop); ctx.lineTo(hx, volBot + subBlock); ctx.stroke();
+    /* 호버·고정·롱프레스 십자선 — 세로 점선(서브차트까지 관통) · 가로 점선(종가) · 강조 점(halo) · X/Y축 배지 */
+    var activeIdx = chartActiveIdx(target);
+    if (activeIdx !== null && activeIdx >= 0 && activeIdx < n){
+      var hi2 = activeIdx;
       var hb = disp[hi2];
+      var hx = Math.round(xC(hi2)) + 0.5;
       var hy = Math.round(yP(hb.close)) + 0.5;
-      ctx.beginPath(); ctx.moveTo(padL, hy); ctx.lineTo(W - padR, hy); ctx.stroke();
+      var plotRight = padL + plotW;
+      ctx.save();
+      ctx.strokeStyle = P.crossStrong; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(hx, priceTop); ctx.lineTo(hx, volBot + subBlock); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(padL, hy); ctx.lineTo(plotRight, hy); ctx.stroke();
       ctx.setLineDash([]);
+      ctx.restore();
+      /* 해당 봉 종가 위치 강조 점(halo dot) */
+      ctx.save();
+      ctx.beginPath(); ctx.arc(xC(hi2), yP(hb.close), isFocus ? 7 : 6, 0, Math.PI * 2);
+      ctx.fillStyle = P.halo; ctx.fill();
+      ctx.beginPath(); ctx.arc(xC(hi2), yP(hb.close), isFocus ? 3.4 : 3, 0, Math.PI * 2);
+      ctx.fillStyle = P.haloDot; ctx.fill();
+      ctx.strokeStyle = P.haloRing; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.restore();
+      /* Y축 가격 배지 — 우측 축 위치에 종가 pill (현재가·적정가 pill과 겹치지 않는 빈 자리를 찾아 배치) */
       var hLabelY = Math.max(priceTop + 11, Math.min(priceBot - 11, hy));
-      var clash = rightLabels.some(function(L){ return Math.abs(L.y - hLabelY) < minGap; });
-      if (clash) hLabelY = (hy + minGap <= priceBot - 11) ? hy + minGap : hy - minGap;
-      hLabelY = Math.max(priceTop + 11, Math.min(priceBot - 11, hLabelY));
-      drawPill(fmt(hb.close), axisX, hLabelY, { bg: P.readBg, fg: P.readFg, h: narrow ? 16 : (isFocus ? 19 : 17), maxW: axisMaxW });
+      function pillClash(yy){ return rightLabels.some(function(L){ return Math.abs(L.y - yy) < minGap + 2; }); }
+      if (pillClash(hLabelY)){
+        var sep = minGap + 4, moved = false;
+        for (var ci = 1; ci <= 6 && !moved; ci++){
+          var cands = [hy + sep * ci, hy - sep * ci];
+          for (var cj = 0; cj < cands.length; cj++){
+            var cy2 = cands[cj];
+            if (cy2 < priceTop + 11 || cy2 > priceBot - 11) continue;
+            if (!pillClash(cy2)){ hLabelY = cy2; moved = true; break; }
+          }
+        }
+      }
+      drawPill(fmt(Math.round(hb.close)), axisX, hLabelY, { bg: P.crossBadgeBg, fg: P.crossBadgeFg, h: narrow ? 16 : (isFocus ? 19 : 17), maxW: axisMaxW });
+      /* X축 날짜/시간 배지 — 하단 축 위치에 진한 pill (핀치 파란에 맞춰 선택 봉 중앙 X에 정렬) */
+      var xbTxt = fmtBadgeTime(hb.date, isIntraday);
+      ctx.font = '700 ' + (isFocus ? 11 : 10) + 'px ' + P.font;
+      var xbTw = ctx.measureText(xbTxt).width;
+      var xbW = Math.ceil(xbTw) + 16;
+      var xbH = isFocus ? 19 : 17;
+      var xbX = Math.max(padL, Math.min(plotRight - xbW, hx - xbW / 2));
+      var xbY = volBot + subBlock + padB / 2 + 1;
+      roundRect(ctx, xbX, xbY - xbH / 2, xbW, xbH, xbH / 2);
+      ctx.fillStyle = P.crossBadgeBg; ctx.fill();
+      ctx.fillStyle = P.crossBadgeFg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(xbTxt, xbX + 8, xbY + 0.5);
     }
+    /* 플로팅 정보 툴팁 카드 갱신 (선택 봉이 오른쪽 절반이면 왼쪽, 왼쪽 절반이면 오른쪽) */
+    updateChartTip(target, activeIdx);
   }
 
-  /* ── 차트 제스처: 좌우 드래그(패닝) · 핀치 줌 · 휠 줌 · 짧은 탭 → 집중 뷰 ── */
+  /* ── 차트 제스처: 좌우 드래그(패닝) · 핀치 줌 · 휠 줌 · 마우스 호버 · 짧은 탭/클릭=십자선 고정·해제 · 롱프레스=검사 모드 ── */
   function bindChartGestures(cvId, target){
     var cv = $(cvId); if (!cv) return;
     var T = CHART_TARGETS[target] || CHART_TARGETS.main;
@@ -2946,6 +3077,40 @@
     function pts(){ var a = []; pointers.forEach(function(p){ a.push(p); }); return a; }
     function dist(a, b){ var dx = a.x - b.x, dy = a.y - b.y; return Math.sqrt(dx * dx + dy * dy); }
     function mid(a, b){ return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+    /* X 위치의 가장 가까운 봉 — 플롯(padL..padL+plotW) 밖이면 -1 */
+    function nearestIdx(clientX){
+      var m = metaOf(); if (!m) return -1;
+      var rect = cv.getBoundingClientRect();
+      var x = clientX - rect.left;
+      if (x < m.padL || x > m.padL + m.plotW) return -1;
+      var idx = Math.floor((x - m.padL) / Math.max(0.0001, m.slot));
+      if (idx < 0) idx = 0; if (idx >= m.n) idx = m.n - 1;
+      return idx;
+    }
+    function setHover(idx){
+      if (S[T.hover] === idx) return;
+      S[T.hover] = idx; drawChart(target); updateReadout(idx, target);
+    }
+    function pinchAt(idx){
+      var m = metaOf(); if (!m || idx === null || idx === undefined || idx < 0) return;
+      S[T.pin] = m.baseIdx + idx;
+      S[T.hover] = null;
+      drawChart(target); updateReadout(idx, target);
+    }
+    function unpin(){
+      S[T.pin] = null; S[T.hover] = null;
+      drawChart(target); updateReadout(null, target);
+    }
+    /* 같은 봉을 다시 탭/클릭하면 해제, 다른 봉이면 그 봉을 고정 */
+    function togglePin(idx){
+      var m = metaOf(); if (!m || idx < 0) return;
+      var gIdx = m.baseIdx + idx;
+      if (S[T.pin] === gIdx){ unpin(); return; }
+      pinchAt(idx);
+    }
+    function clearLongTimer(g){
+      if (g && g.longTimer){ clearTimeout(g.longTimer); g.longTimer = null; }
+    }
 
     function startPinch(){
       var p = pts(); if (p.length < 2) return;
@@ -2962,24 +3127,39 @@
       try { cv.setPointerCapture(e.pointerId); } catch (err) {}
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 1){
-        gesture = { startX: e.clientX, startY: e.clientY, startEnd: S.viewEnd, moved: false, pinched: false };
+        gesture = { startX: e.clientX, startY: e.clientY, startEnd: S.viewEnd, moved: false, pinched: false,
+                    pointerType: e.pointerType, downAt: Date.now(), inspecting: false, longTimer: null };
         pinch = null;
+        /* 터치 롱프레스(≥ 240ms · 이동 < 8px) → 검사 모드: 패닝 대신 십자선 봉 이동 */
+        if (e.pointerType !== 'mouse'){
+          var gref = gesture, pid = e.pointerId;
+          gref.longTimer = setTimeout(function(){
+            gref.longTimer = null;
+            if (gesture !== gref || gref.moved || gref.pinched || gref.inspecting) return;
+            if (pointers.size !== 1) return;
+            gref.inspecting = true;
+            try { navigator.vibrate?.(10); } catch (err) {}
+            var cur = pointers.get(pid) || { x: gref.startX, y: gref.startY };
+            var idx = nearestIdx(cur.x);
+            if (idx >= 0) setHover(idx);
+          }, CHART_LONGPRESS_MS);
+        }
       } else if (pointers.size === 2){
-        if (gesture){ gesture.moved = true; gesture.pinched = true; }
+        if (gesture){ gesture.moved = true; gesture.pinched = true; gesture.inspecting = false; clearLongTimer(gesture); }
         startPinch();
       }
     });
 
     cv.addEventListener('pointermove', function(e){
       if (!pointers.has(e.pointerId)){
-        // 마우스 호버 (누르지 않은 상태) — 크로스헤어 + 시고저종 리드아웃
+        /* 마우스 호버 (누르지 않은 상태) — 실시간 십자선 + 툴팁 + 읽기줄 */
         if (e.pointerType === 'mouse' && chartAll().length){
           var m = metaOf(); if (!m) return;
           var rect = cv.getBoundingClientRect();
           var x = e.clientX - rect.left;
           var idx = Math.floor((x - m.padL) / m.slot);
           if (idx < 0) idx = 0; if (idx >= m.n) idx = m.n - 1;
-          if (S[T.hover] !== idx){ S[T.hover] = idx; drawChart(target); updateReadout(idx, target); }
+          setHover(idx);
         }
         return;
       }
@@ -3002,9 +3182,16 @@
       }
 
       if (gesture && pointers.size === 1){
+        /* 롱프레스 검사 모드 — 좌우 이동이 패닝 대신 십자선 봉 이동으로 작동 */
+        if (gesture.inspecting){
+          var insIdx = nearestIdx(e.clientX);
+          if (insIdx >= 0 && insIdx !== S[T.hover]) setHover(insIdx);
+          return;
+        }
         var dx = e.clientX - gesture.startX, dy = e.clientY - gesture.startY;
-        if (!gesture.moved && Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
-        gesture.moved = true;
+        var moveThr = gesture.pointerType === 'mouse' ? CHART_PAN_MOVE_MOUSE : CHART_TAP_MOVE;
+        if (!gesture.moved && Math.abs(dx) < moveThr && Math.abs(dy) < moveThr) return;
+        if (!gesture.moved){ clearLongTimer(gesture); gesture.moved = true; }
         var m2 = metaOf(); if (!m2) return;
         var len2 = chartAll().length;
         var barsDelta = Math.round(dx / Math.max(0.01, m2.slot));
@@ -3023,19 +3210,40 @@
       if (pointers.size < 2) pinch = null;
       if (pointers.size === 0){
         var g = gesture; gesture = null;
-        // 이동거리 < 6px 인 짧은 탭/클릭이면 집중 차트 뷰를 연다 (드래그·취소와 구분)
-        if (!cancelled && g && !g.moved && !g.pinched && target === 'main' && !S.focusOpen) openChartFocus();
+        if (g) clearLongTimer(g);
+        if (!g) return;
+        /* 롱프레스 검사 모드 종료 — 손가락을 떼면 마지막 봉을 고정해 계속 본다 */
+        if (g.inspecting){
+          var hi = S[T.hover];
+          if (hi !== null && hi !== undefined && hi >= 0) pinchAt(hi);
+          return;
+        }
+        if (cancelled || g.pinched || g.moved) return;
+        /* 짧은 탭/클릭 판정 — 터치는 이동 < 8px · 탭 시간 < 260ms (마우스 클릭은 이동 없음) */
+        var isTap = true;
+        if (g.pointerType !== 'mouse'){
+          var dt = Date.now() - g.downAt;
+          var tdx = Math.abs(e.clientX - g.startX), tdy = Math.abs(e.clientY - g.startY);
+          isTap = dt < CHART_TAP_MS && tdx < CHART_TAP_MOVE && tdy < CHART_TAP_MOVE;
+        }
+        if (!isTap) return;
+        var idx = nearestIdx(e.clientX);
+        if (idx < 0){ unpin(); return; }   // 플롯 밖 빈 곳 → 해제
+        togglePin(idx);
         return;
       }
       if (pointers.size === 1){
         var rest = pts()[0];
-        gesture = { startX: rest.x, startY: rest.y, startEnd: S.viewEnd, moved: true, pinched: true };
+        gesture = { startX: rest.x, startY: rest.y, startEnd: S.viewEnd, moved: true, pinched: true,
+                    pointerType: e.pointerType, downAt: Date.now(), inspecting: false, longTimer: null };
       }
     }
     cv.addEventListener('pointerup', function(e){ endPointer(e, false); });
     cv.addEventListener('pointercancel', function(e){ endPointer(e, true); });
     cv.addEventListener('pointerleave', function(e){
-      if (e.pointerType === 'mouse' && S[T.hover] !== null){ S[T.hover] = null; drawChart(target); updateReadout(null, target); }
+      if (e.pointerType === 'mouse' && S[T.hover] !== null){
+        S[T.hover] = null; drawChart(target); updateReadout(chartActiveIdx(target), target);
+      }
     });
     cv.addEventListener('wheel', function(e){
       if (!chartAll().length) return;
@@ -3389,14 +3597,14 @@
     var fetchDays = CHART_FETCH_DAYS;
     var memKey = chartMemKey(code, tf);
     if (!force && chartMem.has(memKey)){
-      S.chart = chartMem.get(memKey); S.chartErr = null; S.chartLoading = false; S.hoverIdx = null; S.focusHoverIdx = null;
+      S.chart = chartMem.get(memKey); S.chartErr = null; S.chartLoading = false; S.hoverIdx = null; S.focusHoverIdx = null; S.pinnedIdx = null; S.focusPinnedIdx = null;
       if (S.viewEnd === null || (tf === '1d' && S.optimalPreset)) chartInitialRange(tf); else clampView();
       renderChartPanel(); renderHeader(); renderDiag();
       return;
     }
     S.chartLoading = true;
     if (!S.chart || S.chart.code !== code || ((S.chart.timeframe || '1d') !== tf)){ S.chart = null; }
-    S.chartErr = null; S.hoverIdx = null; S.focusHoverIdx = null;
+    S.chartErr = null; S.hoverIdx = null; S.focusHoverIdx = null; S.pinnedIdx = null; S.focusPinnedIdx = null;
     renderChartPanel();
     var chartUrl = tf === '1d' ? ('api/chart/' + code + '?days=' + fetchDays) : ('api/chart/' + code + '?tf=' + encodeURIComponent(tf));
     fetchJson(chartUrl).then(function(j){
@@ -3441,7 +3649,7 @@
     S.selected = code;
     S.selectedName = name || '';
     S.fund = null; S.fundErr = null; S.fundLoading = true;
-    S.chart = null; S.chartErr = null; S.chartLoading = true; S.hoverIdx = null; S.focusHoverIdx = null;
+    S.chart = null; S.chartErr = null; S.chartLoading = true; S.hoverIdx = null; S.focusHoverIdx = null; S.pinnedIdx = null; S.focusPinnedIdx = null;
     // 새 종목을 고르면 뷰포트를 최신 봉끝으로 되돌리고 현재 기간 프리셋을 다시 적용한다.
     S.viewEnd = null; S.viewCount = RANGE_PRESETS[S.rangeKey] || 65;
     S.flow = null; S.flowErr = null; S.flowLoading = true;
@@ -3556,7 +3764,7 @@
         if (chartTf() !== '1d'){ switchToDailyRange(rk); return; }
         S.optimalPreset = false;   // 사용자가 직접 고른 기간이 우선
         applyRangePreset(rk);
-        S.hoverIdx = null; S.focusHoverIdx = null;
+        S.hoverIdx = null; S.focusHoverIdx = null; S.pinnedIdx = null; S.focusPinnedIdx = null;
         renderChartPanel(); return;
       }
       var indOpenBtn = e.target && e.target.closest ? e.target.closest('.indsetbtn') : null;
