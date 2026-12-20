@@ -246,13 +246,19 @@ function buildPeriodBars(n) {
     pageSrc.includes('<details class="jl-excluded"') && pageSrc.includes('제외 종목') && pageSrc.includes('plan.excluded') && pageSrc.includes('200,000원 초과'));
   check('모바일 390px 가로 넘침 방지 CSS — overflow-wrap:anywhere · min-width:0 · 1열 그리드 · @media',
     pageSrc.includes('overflow-wrap:anywhere') && pageSrc.includes('min-width:0') && pageSrc.includes('grid-template-columns:minmax(0,1fr)') && pageSrc.includes('@media (max-width:560px)') && pageSrc.includes('max-width:100%'));
-  check('jelly.html v2 — 4행 전략 비교표(compareBody·data-label) · 4곡선 토글 칩(data-series 4개) · 전략 상세 탭(data-strategy 3개)',
+  check('jelly.html v2 — 전략 비교표(compareBody·data-label·CAGR 열) · 8곡선 토글 칩(data-series 8개) · 전략 상세 탭(data-strategy 3개)',
     pageSrc.includes('id="compareBody"') && pageSrc.includes('id="comparePeriod"') &&
-    ['최종 평가액', '총수익률', 'MDD', '승률', '손익비', '거래 횟수', '수수료+세금', '벤치마크 대비'].every(t => pageSrc.includes(t)) &&
-    ['v1', 'trendSwing', 'indexSwitch', 'benchmark'].every(k => pageSrc.includes('data-series="' + k + '"')) &&
+    ['최종 평가액', '총수익률', '연평균(CAGR)', 'MDD', '승률', '손익비', '거래 횟수', '수수료+세금', '벤치마크 대비'].every(t => pageSrc.includes(t)) &&
+    ['v1', 'trendSwing', 'indexSwitch', 'dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx', 'benchmark'].every(k => pageSrc.includes('data-series="' + k + '"')) &&
     ['v1', 'trendSwing', 'indexSwitch'].every(k => pageSrc.includes('data-strategy="' + k + '"')) &&
     pageSrc.includes('v2 ① 저회전 추세추종') && pageSrc.includes('v2 ② 지수+현금 스위칭') && pageSrc.includes('KODEX 200') &&
-    (pageSrc.match(/class="jl-tab"/g) || []).length === 3 && (pageSrc.match(/class="jl-toggle"/g) || []).length === 4);
+    (pageSrc.match(/class="jl-tab"/g) || []).length === 3 && (pageSrc.match(/class="jl-toggle"/g) || []).length === 8);
+  check('jelly.html v3 — 10년 8전략 비교: 신규 4전략 이름/색·연평균(CAGR)·전체 ON 버튼·연도별 8열 헤더·기본 4곡선 + 전체 ON 토글',
+    ['글로벌 듀얼 모멘텀', '핵심+위성 70:30', '볼린저·RSI·ADX 역추세', '터틀+ADX 추세추종', '전체 ON', 'id="allToggle"', 'id="yearlyHeadRow"',
+      'YEARLY_KEYS', 'function cagrOf', 'function applyShowDefaults', 'function syncToggleUi', 'function hasExtraStrategies', 'ALL_SERIES_KEYS'].every(t => pageSrc.includes(t)) &&
+    ['#C2410C', '#8944AB', '#C2185B', '#7A5C00', '#FF9F0A', '#BF5AF2', '#FF6AC1', '#F5D547'].every(c => pageSrc.includes(c)) &&
+    pageSrc.includes('8전략 비교 <small>') && pageSrc.includes('8전략 자산 곡선') && pageSrc.includes('해마다 8전략 중 1위') &&
+    pageSrc.includes("hasExtraStrategies(p) ? ALL_SERIES_KEYS") && pageSrc.includes('activeYearlyKeys.map(cell)'));
   check('jelly.html v2 — 4곡선 색(회색 v1 · 파랑 저회전 · 청록 지수 스위칭 · 점선 벤치마크) · 다크/라이트 팔레트 · 칩 토글',
     pageSrc.includes('#8E8E93') && pageSrc.includes('#007AFF') && pageSrc.includes('#00A88F') &&
     pageSrc.includes('setLineDash([5, 4])') && pageSrc.includes("getAttribute('data-theme') === 'dark'") &&
@@ -1100,6 +1106,320 @@ function buildPeriodBars(n) {
       { points: idxs10.length, dailyMdd: lV1.mddPct, sampledMdd, lastEq: sampledV1[500].equity });
   }
 
+  /* ══════════════ 8-D. v3 신규 4전략 — 듀얼 모멘텀 · 핵심+위성 70:30 · 볼린저/RSI/ADX 역추세 · 터틀/ADX 추세추종 ══════════════ */
+  console.log('\n[8-D] v3 신규 4전략 — 상수·자산배분·리밸런싱·거래세 0%·미래 참조 금지');
+  {
+    const IND3 = require('./public/indicators.js');
+    const rng = seed => { let s = seed >>> 0; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; };
+    function mkEtfBars(N, fn) {
+      const ds = tradingDates(N); const bars = []; let p = null;
+      for (let i = 0; i < N; i++) {
+        p = fn(i, p);
+        const c = r2(p), o = i > 0 ? bars[i - 1].close : c;
+        bars.push({ date: ds[i], open: r2(o), high: r2(Math.max(o, c) * 1.003), low: r2(Math.min(o, c) * 0.997), close: c, volume: 1000000 });
+      }
+      return bars;
+    }
+
+    /* ── 상수·규칙 문구 ── */
+    const V3 = JS.V3_RULES;
+    check('v3 상수 — 듀얼 모멘텀(126일·95%/5%·한국 069500·미국 133690·금 132030 vs 단기채 153130·거래세 0%)',
+      V3 && V3.dualMomentum.lookbackDays === 126 && V3.dualMomentum.investPct === 95 && V3.dualMomentum.reservePct === 5 &&
+      V3.dualMomentum.riskAssets.map(a => a.code).join(',') === '069500,133690,132030' &&
+      V3.dualMomentum.safeAsset.code === '153130' && V3.dualMomentum.buyPct === 0.015 && V3.dualMomentum.sellPct === 0.015 && V3.dualMomentum.taxPct === 0);
+    check('v3 상수 — 핵심+위성 70:30(리밸런싱 수수료 0.015%) · 역추세(BB 20,2 · RSI 14 <35/>60 · ADX 14 <35 · -5% 손절 · 90% 매수 · 거래세 0%)',
+      V3.coreSatellite.corePct === 70 && V3.coreSatellite.satellitePct === 30 && V3.coreSatellite.rebalanceFeePct === 0.015 &&
+      V3.meanReversion.bbPeriod === 20 && V3.meanReversion.bbMult === 2 && V3.meanReversion.rsiPeriod === 14 &&
+      V3.meanReversion.rsiEntryMax === 35 && V3.meanReversion.rsiExitMin === 60 && V3.meanReversion.adxPeriod === 14 && V3.meanReversion.adxMax === 35 &&
+      V3.meanReversion.stopLossPct === 5 && V3.meanReversion.investPct === 90 && V3.meanReversion.reserveCash === 100000 && V3.meanReversion.taxPct === 0);
+    check('v3 상수 — 터틀/ADX(Donchian 20/10 · SuperTrend 10,3 · ADX 14 ≥20 · 슬롯 45%×2=90% · 예비 10% · 거래세 0%)',
+      V3.turtleAdx.assets.map(a => a.code).join(',') === '069500,133690' &&
+      V3.turtleAdx.donchianEntry === 20 && V3.turtleAdx.donchianExit === 10 && V3.turtleAdx.stPeriod === 10 && V3.turtleAdx.stMult === 3 &&
+      V3.turtleAdx.adxPeriod === 14 && V3.turtleAdx.adxMin === 20 && V3.turtleAdx.slotPct === 45 && V3.turtleAdx.totalPct === 90 &&
+      V3.turtleAdx.reservePct === 10 && V3.turtleAdx.reserveCash === 100000 && V3.turtleAdx.taxPct === 0);
+    check('v3 규칙 문구(ruleText) — 신규 4전략 모두 존재 · 각 전략 핵심 수치 명시 · priorLow/turtleExitReason/meanReversionExitReason 엑스포트',
+      ['dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx'].every(k => JS.RULE_TEXT && Array.isArray(JS.RULE_TEXT[k]) && JS.RULE_TEXT[k].length >= 4) &&
+      JS.RULE_TEXT.dualMomentum.join(' ').match(/126거래일/) && /95%/.test(JS.RULE_TEXT.dualMomentum.join(' ')) && /0%/.test(JS.RULE_TEXT.dualMomentum.join(' ')) &&
+      /70/.test(JS.RULE_TEXT.coreSatellite.join(' ')) && /30/.test(JS.RULE_TEXT.coreSatellite.join(' ')) && /0\.015%/.test(JS.RULE_TEXT.coreSatellite.join(' ')) &&
+      /Bollinger/.test(JS.RULE_TEXT.meanReversion.join(' ')) && /-5%/.test(JS.RULE_TEXT.meanReversion.join(' ')) &&
+      /SuperTrend\(10, 3\)/.test(JS.RULE_TEXT.turtleAdx.join(' ')) && /45%/.test(JS.RULE_TEXT.turtleAdx.join(' ')) &&
+      typeof JS.priorLow === 'function' && typeof JS.turtleExitReason === 'function' && typeof JS.meanReversionExitReason === 'function' && typeof JS.turtleEntryOk === 'function' && typeof JS.meanReversionEntryOk === 'function');
+
+    /* ── A. 글로벌 듀얼 모멘텀 ── */
+    const dmKdx = mkEtfBars(420, (i, p) => i === 0 ? 10000 : p * 1.0015);
+    const dmUs = mkEtfBars(420, (i, p) => i === 0 ? 10000 : (i < 190 ? p * 1.0025 : p * 0.9965));
+    const dmGold = mkEtfBars(420, (i, p) => i === 0 ? 10000 : p * 0.9992);
+    const dmBond = mkEtfBars(420, (i, p) => i === 0 ? 100000 : p * 1.0002);
+    const dmSeries = {
+      '069500': { code: '069500', name: 'KODEX 200', bars: dmKdx },
+      '133690': { code: '133690', name: 'TIGER 미국나스닥100', bars: dmUs },
+      '132030': { code: '132030', name: 'KODEX 골드선물(H)', bars: dmGold },
+      '153130': { code: '153130', name: 'KODEX 단기채권', bars: dmBond },
+    };
+    const dmBt = JS.backtestDualMomentum(dmSeries, { backtestDays: 380 });
+    const dmTrades = dmBt.closedTrades.slice().reverse();
+    check('듀얼 모멘텀 — 380거래일 · 자산 교체 2회(단기채→미국→한국) · 같은 자산이면 매매 생략(월 1회 리밸런싱인데 거래는 교체 때만) · 현재 보유 KODEX 200',
+      dmBt.ok === true && dmBt.tradingDays === 380 && dmBt.trades === 2 && dmTrades.length === 2 &&
+      dmTrades[0].code === '153130' && dmTrades[1].code === '133690' &&
+      dmBt.openPositions.length === 1 && dmBt.openPositions[0].code === '069500' && dmBt.openPositions[0].holdingDays === 187 &&
+      dmBt.state.holdingCode === '069500' && dmBt.state.lastSignal.bestCode === '069500' &&
+      dmBt.state.lastSignal.signals.some(s => /126일 모멘텀 1위/.test(s)),
+      { trades: dmBt.trades, closed: dmTrades.map(t => [t.code, t.entryDate, t.exitDate, t.finalReason]), open: dmBt.openPositions[0] });
+    check('듀얼 모멘텀 — 월말 종가 신호 → 다음 거래일 시가 체결 · 95% 투자(첫 매수 비용 ≈ 950,000원 이하)·5% 현금 · ETF 증권거래세 0%·수수료 0.015% 양면',
+      dmTrades.every(t => {
+        const dIdx = dmBond.findIndex(b => b.date === t.entryDate);
+        const prevDate = dmBond[dIdx - 1].date;
+        return prevDate.slice(0, 7) !== t.entryDate.slice(0, 7); // 전일이 달의 마지막 거래일
+      }) &&
+      dmTrades[0].entryPrice === dmBond[dmBond.findIndex(b => b.date === dmTrades[0].entryDate)].open &&
+      dmTrades[0].costBasis <= 950000 && dmTrades[0].costBasis > 950000 - dmTrades[0].entryPrice &&
+      dmTrades[0].qty === Math.floor(950000 / (dmTrades[0].entryPrice * 1.00015)) &&
+      dmTrades.every(t => t.tax === 0 && t.fees > 0) && dmBt.totalTax === 0 && dmBt.totalFees > 0 &&
+      dmBt.closedTrades.every(t => t.finalReason === '자산교체') &&
+      Math.abs(dmBt.finalEquity - dmBt.equityCurve[dmBt.equityCurve.length - 1].equity) < 0.01 &&
+      Math.abs(dmBt.totalReturnPct - r2((dmBt.finalEquity / 1000000 - 1) * 100)) < 0.02,
+      { t0: dmTrades[0], fees: dmBt.totalFees, tax: dmBt.totalTax });
+    // 모든 위험자산 모멘텀 ≤ 0 → 단기채 대피 (거래 없이 보유) / 단기채 없으면 현금
+    const dnKdx = mkEtfBars(200, (i, p) => i === 0 ? 10000 : p * 0.999);
+    const dnUs = mkEtfBars(200, (i, p) => i === 0 ? 10000 : p * 0.9985);
+    const dnGold = mkEtfBars(200, (i, p) => i === 0 ? 10000 : p * 0.9988);
+    const dnBond = mkEtfBars(200, (i, p) => i === 0 ? 100000 : p * 1.0001);
+    const dnSeries = {
+      '069500': { code: '069500', name: 'KODEX 200', bars: dnKdx },
+      '133690': { code: '133690', name: 'TIGER 미국나스닥100', bars: dnUs },
+      '132030': { code: '132030', name: 'KODEX 골드선물(H)', bars: dnGold },
+      '153130': { code: '153130', name: 'KODEX 단기채권', bars: dnBond },
+    };
+    const dnBt = JS.backtestDualMomentum(dnSeries, { backtestDays: 190 });
+    const dnNoBond = JS.backtestDualMomentum({ '069500': dnSeries['069500'], '133690': dnSeries['133690'], '132030': dnSeries['132030'] }, { backtestDays: 190 });
+    check('듀얼 모멘텀 — 위험자산 모멘텀 모두 ≤ 0%면 KODEX 단기채권(153130)으로 대피(현금 5% 유보) · 단기채 데이터가 없으면 현금 대피(가짜 이자 없음)',
+      dnBt.ok === true && dnBt.trades === 0 && dnBt.state.holdingCode === '153130' && dnBt.openPositions.length === 1 &&
+      dnBt.openPositions[0].qty === Math.floor(950000 / (dnBt.openPositions[0].entryPrice * 1.00015)) &&
+      dnBt.openPositions[0].qty === Math.floor(950000 / (dnBond[dnBond.findIndex(b => b.date === dnBt.openPositions[0].entryDate)].open * 1.00015)) &&
+      dnBt.finalEquity > 1000000 && dnBt.state.lastSignal && dnBt.state.lastSignal.targetCode === '153130' &&
+      dnNoBond.ok === true && dnNoBond.trades === 0 && dnNoBond.state.holdingCode === null && dnNoBond.finalEquity === 1000000,
+      { bondHold: dnBt.state.holdingCode, noBond: dnNoBond.state.holdingCode });
+    // 미래 참조 금지 — 미래 봉을 2배로 바꿔도 그 이전까지 곡선·거래가 완전히 동일
+    const dmCutIdx = 300, dmCutDate = dmKdx[dmCutIdx].date;
+    const dmFutureX2 = {};
+    for (const code of Object.keys(dmSeries)) {
+      const s = dmSeries[code];
+      dmFutureX2[code] = { ...s, bars: s.bars.map((b, i) => i > dmCutIdx ? { ...b, open: b.open * 2, high: b.high * 2, low: b.low * 2, close: b.close * 2 } : b) };
+    }
+    const dmFut = JS.backtestDualMomentum(dmFutureX2, { backtestDays: 380 });
+    const dmCalLen = dmBt.equityCurve.findIndex(p => p.date === dmCutDate) + 1;
+    check('듀얼 모멘텀 미래 참조 금지 — 기준일(' + dmCutDate + ') 이후 봉을 2배로 바꿔도 그때까지 자산 곡선이 완전 동일',
+      dmCalLen > 0 && JSON.stringify(dmFut.equityCurve.slice(0, dmCalLen)) === JSON.stringify(dmBt.equityCurve.slice(0, dmCalLen)) &&
+      JSON.stringify(dmFut.closedTrades.filter(t => t.exitDate <= dmCutDate)) === JSON.stringify(dmBt.closedTrades.filter(t => t.exitDate <= dmCutDate)),
+      { cut: dmCutDate, len: dmCalLen, futEq: dmFut.equityCurve[dmCalLen - 1] && dmFut.equityCurve[dmCalLen - 1].equity, baseEq: dmBt.equityCurve[dmCalLen - 1] && dmBt.equityCurve[dmCalLen - 1].equity });
+
+    /* ── B. 핵심+위성 70:30 ── */
+    {
+      const csN = 650;
+      const csP = buildPeriodBars(csN);
+      const csK = csP.map(b => ({ date: b.date, open: r2(b.open * 0.05), high: r2(b.high * 0.05), low: r2(b.low * 0.05), close: r2(b.close * 0.05), volume: 1000000 }));
+      const csSeries = { '033780': { code: '033780', name: 'KT&G', bars: csP }, '069500': { code: '069500', name: 'KODEX 200', bars: csK } };
+      const csOpts = { backtestDays: 600, periodOffset: 0 };
+      const cs = JS.backtestCoreSatellite(csSeries, csOpts);
+      const ix = JS.backtestIndexSwitch(csSeries, csOpts);
+      const ts = JS.backtestTrendSwing(csSeries, csOpts);
+      // 독립 재합성 — 70:30 일봉 수익률 가중 + 매년 첫 거래일 리밸런싱(회전금액 × 0.015% × 2)
+      let V = 1000000, wI = 0.7, wT = 0.3, costSum = 0, rebCount = 0;
+      for (let t = 1; t < cs.equityCurve.length; t++) {
+        const d = cs.equityCurve[t].date, pd = cs.equityCurve[t - 1].date;
+        if (d.slice(0, 4) !== pd.slice(0, 4)) {
+          const turn = Math.abs(wI - 0.7) * V;
+          const c = turn * 0.00015 * 2;
+          V -= c; costSum += c; rebCount++; wI = 0.7; wT = 0.3;
+        }
+        const rI = ix.equityCurve[t].equity / ix.equityCurve[t - 1].equity - 1;
+        const rT = ts.equityCurve[t].equity / ts.equityCurve[t - 1].equity - 1;
+        const pr = wI * rI + wT * rT; V *= (1 + pr);
+        const den = 1 + pr; wI = wI * (1 + rI) / den; wT = wT * (1 + rT) / den;
+      }
+      const expRebDates = cs.equityCurve.filter((p, i) => i > 0 && p.date.slice(0, 4) !== cs.equityCurve[i - 1].date.slice(0, 4)).map(p => p.date);
+      const csRebResult = cs.ok === true && cs.tradingDays === 600 && cs.rebalances === 2 && cs.rebalances === rebCount &&
+        JSON.stringify(cs.rebalanceList.map(r => r.date)) === JSON.stringify(expRebDates) &&
+        cs.rebalanceList.every(r => r.toCorePct === 70 && r.toSatellitePct === 30 && r.fromCorePct !== 70 && r.cost === r2(r.turnover * 0.00015 * 2) && r.cost > 0) &&
+        Math.abs(cs.rebalanceCostTotal - costSum) < 0.05 &&
+        Math.abs(cs.finalEquity - V) < 0.05 && Math.abs(cs.mddPct - Math.min(...cs.equityCurve.map(p => p.drawdownPct))) < 0.02 &&
+        cs.state.components.core.finalEquity === ix.finalEquity && cs.state.components.satellite.finalEquity === ts.finalEquity &&
+        cs.trades === ix.trades + ts.trades && cs.winRatePct === null && cs.profitFactor === null &&
+        cs.totalFees === r2(0.7 * ix.totalFees + 0.3 * ts.totalFees + cs.rebalanceCostTotal) && cs.totalTax === r2(0.7 * ix.totalTax + 0.3 * ts.totalTax) &&
+        Math.abs((cs.state.corePct + cs.state.satellitePct) - 100) < 0.05;
+      check('핵심+위성 70:30 — 매년 첫 거래일 70:30 리밸런싱 · 회전금액×0.015%×2 비용 차감 · 독립 재합성 최종 평가액·MDD·곡선 완전 일치 · 구성 = 기존 indexSwitch/trendSwing 그대로',
+        csRebResult,
+        { rebal: cs.rebalanceList, final: [cs.finalEquity, r2(V)], fees: [cs.totalFees, r2(0.7 * ix.totalFees + 0.3 * ts.totalFees + cs.rebalanceCostTotal)] });
+      const csCurveStart = cs.equityCurve[0];
+      check('핵심+위성 70:30 — 첫날 평가액 1,000,000원 · 초기 70:30 · benchmark는 같은 기간 KODEX 200 단순 보유와 동일 · 곡선 길이 = 구성 전략과 같음',
+        csCurveStart.equity === 1000000 && csCurveStart.corePct === 70 && csCurveStart.satellitePct === 30 &&
+        cs.equityCurve.length === ix.equityCurve.length && cs.equityCurve.length === ts.equityCurve.length &&
+        JSON.stringify(cs.benchmark) === JSON.stringify(ix.benchmark) &&
+        Math.abs(cs.benchmarkDiffPct - r2(cs.totalReturnPct - cs.benchmark.totalReturnPct)) < 0.02);
+    }
+
+    /* ── C. 볼린저·RSI·ADX 역추세 ── */
+    check('역추세 진입/청산 규칙 함수 — 종가<하단 AND RSI<35 AND ADX<35 진입 · 종가≥중심 → 밴드중심회귀, RSI>60 → RSI과매수(중심 우선), 없으면 null',
+      JS.meanReversionEntryOk(100, 105, 30, 34.9) === true &&
+      JS.meanReversionEntryOk(100, 105, 35, 30) === false && JS.meanReversionEntryOk(100, 105, 30, 35) === false &&
+      JS.meanReversionEntryOk(105, 105, 30, 30) === false && JS.meanReversionEntryOk(100, null, 30, 30) === false &&
+      JS.meanReversionExitReason(110, 105, 50) === '밴드중심회귀' && JS.meanReversionExitReason(105, 105, 50) === '밴드중심회귀' &&
+      JS.meanReversionExitReason(100, 105, 65) === 'RSI과매수' && JS.meanReversionExitReason(100, 105, 60) === null &&
+      JS.meanReversionExitReason(110, 105, 65) === '밴드중심회귀' && JS.meanReversionExitReason(100, 105, 50) === null);
+    function buildMeanRevFixture(N, dipStart, dropPct, dropDays) {
+      const ds = tradingDates(N); const rnd = rng(12345); const bars = []; let p = 25000;
+      for (let i = 0; i < N; i++) {
+        let c;
+        if (i < dipStart) c = p * (1 + (rnd() - 0.5) * 0.012);
+        else if (i < dipStart + dropDays) c = p * (1 - dropPct);
+        else c = p * 1.0012;
+        const o = i > 0 ? bars[i - 1].close : c;
+        const wu = 0.001 + rnd() * 0.004, wd = 0.001 + rnd() * 0.004;
+        bars.push({ date: ds[i], open: r2(o), high: r2(Math.max(o, c) * (1 + wu)), low: r2(Math.min(o, c) * (1 - wd)), close: r2(c), volume: 1000000 });
+        p = c;
+      }
+      return bars;
+    }
+    {
+      const mrBars = buildMeanRevFixture(230, 180, 0.025, 2);
+      const mrSeries = { '069500': { code: '069500', name: 'KODEX 200', bars: mrBars } };
+      const mrBb = IND3.bollinger(mrBars.map(b => b.close), 20, 2);
+      const mrRsi = IND3.rsi(mrBars, 14);
+      const mrAdx = IND3.adx(mrBars, 14).adx;
+      let mrSig = -1;
+      for (let i = 175; i < 190; i++) if (mrBars[i].close < mrBb.lower[i] && mrRsi[i] < 35 && mrAdx[i] < 35) { mrSig = i; break; }
+      const mrBt = JS.backtestMeanReversion(mrSeries, { backtestDays: 210 });
+      const tr = mrBt.closedTrades[0];
+      const entryBi = mrBars.findIndex(b => b.date === (tr && tr.entryDate));
+      // 첫 종가 청산 신호일 — 종가 ≥ 중심 또는 RSI > 60
+      let exitSig = -1;
+      for (let i = entryBi; i < mrBars.length; i++) { if (mrBars[i].close >= mrBb.mid[i] || mrRsi[i] > 60) { exitSig = i; break; } }
+      const expPx = mrBars[entryBi].open;
+      const expQty = Math.floor(Math.min(1000000 - 100000, 1000000 * 0.9) / (expPx * 1.00015));
+      check('역추세 진입 — 종가<BB하단 & RSI<35 & ADX<35인 날(' + (mrSig >= 0 ? mrBars[mrSig].date : '?') + ') 다음 거래일 시가 매수 · 가용 현금 90%(10만 원 유보) 정수 주수 · 증권거래세 0%',
+        mrSig === 181 && mrBt.ok === true && mrBt.tradingDays === 210 && mrBt.trades === 1 && tr &&
+        tr.entryDate === mrBars[mrSig + 1].date && Math.abs(tr.entryPrice - expPx) < 0.01 && tr.qty === expQty &&
+        tr.costBasis === r2(expPx * expQty * 1.00015) && mrBt.totalTax === 0 && mrBt.totalFees > 0 && mrBt.equityCurve[0].equity === 1000000,
+        { sig: mrSig, tr, expQty, expPx });
+      check('역추세 청산 — 종가 ≥ BB 중심(SMA20) 회귀 신호 다음 거래일 시가 매도 · 사유 "밴드중심회귀" · 미래 참조 없음(신호일 다음 날 체결)',
+        tr && exitSig > mrSig + 1 && tr.finalReason === '밴드중심회귀' && tr.exitDate === mrBars[exitSig + 1].date &&
+        Math.abs(tr.exitPrice - mrBars[exitSig + 1].open) < 0.01 && mrBars[exitSig].close >= mrBb.mid[exitSig]);
+      // -5% 손절 — 장중 저가 터치(그 가격), 갭 하락은 시가
+      const stopBars = JSON.parse(JSON.stringify(mrBars));
+      stopBars[183] = { date: stopBars[183].date, open: stopBars[183].open, high: r2(expPx * 1.01), low: r2(expPx * 0.94), close: r2(expPx * 0.96), volume: 1000000 };
+      const stopBt = JS.backtestMeanReversion({ '069500': { code: '069500', name: 'KODEX 200', bars: stopBars } }, { backtestDays: 210 });
+      const stopTr = stopBt.closedTrades.find(t => t.entryDate === stopBars[mrSig + 1].date);
+      check('역추세 손절 -5% — 장중 저가가 진입가×0.95를 뚫으면 정확히 그 가격에 청산(수익률 약 -5.03%) · 사유 "손절"',
+        stopTr && stopTr.finalReason === '손절' && stopTr.exitDate === stopBars[183].date &&
+        Math.abs(stopTr.exitPrice - r2(expPx * 0.95)) < 0.01 && Math.abs(stopTr.pnlPct - (-5.03)) < 0.08 &&
+        stopBars[183].low < stopTr.exitPrice && stopBars[183].open > stopTr.exitPrice,
+        stopTr && { exitPrice: stopTr.exitPrice, exp: r2(expPx * 0.95), pnlPct: stopTr.pnlPct });
+      const gapBars = JSON.parse(JSON.stringify(mrBars));
+      gapBars[183] = { date: gapBars[183].date, open: r2(expPx * 0.93), high: r2(expPx * 0.94), low: r2(expPx * 0.92), close: r2(expPx * 0.925), volume: 1000000 };
+      const gapBt = JS.backtestMeanReversion({ '069500': { code: '069500', name: 'KODEX 200', bars: gapBars } }, { backtestDays: 210 });
+      const gapTr = gapBt.closedTrades.find(t => t.entryDate === gapBars[mrSig + 1].date);
+      check('역추세 손절 갭 — 시가가 손절가보다 낮으면 시가 체결(수익률 약 -7.03%)',
+        gapTr && gapTr.finalReason === '손절' && gapTr.exitDate === gapBars[183].date &&
+        Math.abs(gapTr.exitPrice - r2(expPx * 0.93)) < 0.01 && Math.abs(gapTr.pnlPct - (-7.03)) < 0.08,
+        gapTr && { exitPrice: gapTr.exitPrice, pnlPct: gapTr.pnlPct });
+      // ADX ≥ 35 강한 폭락장 칼날 회피 — 조건(종가<하단·RSI<35)은 있으나 ADX≥35라 매매 0
+      {
+        const N = 220, ds = tradingDates(N), bars = []; let p = 30000;
+        for (let i = 0; i < N; i++) { p = p * (i < 30 ? 1.0005 : 0.993); const c = r2(p), o = i > 0 ? bars[i - 1].close : c; bars.push({ date: ds[i], open: r2(o), high: r2(Math.max(o, c) * 1.006), low: r2(Math.min(o, c) * 0.994), close: c, volume: 1000000 }); }
+        const bb2 = IND3.bollinger(bars.map(b => b.close), 20, 2), rsi2 = IND3.rsi(bars, 14), adx2 = IND3.adx(bars, 14).adx;
+        let raw = 0, filtered = 0;
+        for (let i = 30; i < N; i++) { if (bars[i].close < bb2.lower[i] && rsi2[i] < 35) { raw++; if (adx2[i] >= 35) filtered++; } }
+        const bt2 = JS.backtestMeanReversion({ '069500': { code: '069500', name: 'KODEX 200', bars } }, { backtestDays: 210 });
+        check('역추세 ADX 필터 — 강한 폭락장(ADX ≥ 35)에서는 종가<하단·RSI<35여도 매수하지 않음(칼날 회피) · 매매 0회',
+          raw > 0 && filtered === raw && bt2.ok === true && bt2.trades === 0 && bt2.finalEquity === 1000000,
+          { raw, filtered, trades: bt2.trades });
+      }
+      // 미래 참조 금지 — 기준일 이후 봉을 2배로 바꿔도 그때까지 곡선·거래 동일
+      const mrCut = 182, mrCutDate = mrBars[mrCut].date;
+      const mrFutBars = mrBars.map((b, i) => i > mrCut ? { ...b, open: b.open * 2, high: b.high * 2, low: b.low * 2, close: b.close * 2 } : b);
+      const mrFut = JS.backtestMeanReversion({ '069500': { code: '069500', name: 'KODEX 200', bars: mrFutBars } }, { backtestDays: 210 });
+      const mrCutLen = mrBt.equityCurve.findIndex(p => p.date === mrCutDate) + 1;
+      check('역추세 미래 참조 금지 — 기준일(' + mrCutDate + ') 이후 봉을 2배로 바꿔도 그때까지 자산 곡선 완전 동일',
+        mrCutLen > 0 && JSON.stringify(mrFut.equityCurve.slice(0, mrCutLen)) === JSON.stringify(mrBt.equityCurve.slice(0, mrCutLen)),
+        { cut: mrCutDate, len: mrCutLen });
+    }
+
+    /* ── D. 터틀·슈퍼트렌드·ADX 추세추종 ── */
+    {
+      const sampleBars = buildSmoothBars({ n: 175 });
+      check('터틀/ADX 규칙 함수 — 20일 고가 돌파 & ST 상승 & ADX≥20 진입 · 종가<10일 저가 → 10일저가이탈, ST 하락 → ST하락, 둘 다 → ST하락·10일저가 · priorLow는 오늘 제외 직전 10봉 최저',
+        JS.turtleEntryOk(110, 105, 1, 25) === true && JS.turtleEntryOk(110, 105, 1, 19.99) === false &&
+        JS.turtleEntryOk(110, 105, -1, 25) === false && JS.turtleEntryOk(104.99, 105, 1, 25) === false && JS.turtleEntryOk(110, null, 1, 25) === false &&
+        JS.turtleExitReason(90, 95, 1) === '10일저가이탈' && JS.turtleExitReason(110, 105, -1) === 'ST하락' &&
+        JS.turtleExitReason(90, 95, -1) === 'ST하락·10일저가' && JS.turtleExitReason(110, 105, 1) === null &&
+        JS.priorLow(sampleBars, 150, 10) === Math.min(...sampleBars.slice(140, 150).map(b => b.low)) && JS.priorLow(sampleBars, 5, 10) === null);
+
+      function buildTurtleBars(N, startIdx) {
+        const ds = tradingDates(N); const closes = []; let p = 25000;
+        for (let i = 0; i < N; i++) {
+          if (i < startIdx) p = p * (1 + 0.001 * Math.sin(i / 3));
+          else if (i < startIdx + 30) p = p * 1.012;
+          else if (i < startIdx + 45) p = p * 0.975;
+          else p = p * 1.0005;
+          closes.push(r2(p));
+        }
+        return ds.map((date, i) => { const c = closes[i], o = i > 0 ? closes[i - 1] : c; return { date, open: r2(o), high: r2(Math.max(o, c) * 1.006), low: r2(Math.min(o, c) * 0.994), close: c, volume: 1000000 }; });
+      }
+      const tuBars = buildTurtleBars(220, 100);
+      const tuUs = tuBars.map(b => ({ date: b.date, open: r2(b.open * 1.1), high: r2(b.high * 1.1), low: r2(b.low * 1.1), close: r2(b.close * 1.1), volume: 1000000 }));
+      const tuSeries = { '069500': { code: '069500', name: 'KODEX 200', bars: tuBars }, '133690': { code: '133690', name: 'TIGER 미국나스닥100', bars: tuUs } };
+      const tuBt = JS.backtestTurtleAdx(tuSeries, { backtestDays: 200 });
+      const tuSt = IND3.supertrend(tuBars, 10, 3), tuAdx = IND3.adx(tuBars, 14).adx;
+      check('터틀/ADX — 슬롯별 독립 진입/청산: 두 ETF 모두 45% 슬롯(비용 ≤ 450,000원)으로 다음 거래일 시가 매수 → SuperTrend 하락 전환 다음 시가 매도 · 총 거래 2건 · ETF 거래세 0%',
+        tuBt.ok === true && tuBt.tradingDays === 200 && tuBt.trades === 2 && tuBt.closedTrades.length === 2 &&
+        tuBt.closedTrades.every(t => t.finalReason === 'ST하락' && t.tax === 0 && t.costBasis <= 450000 + 1e-6 && t.costBasis > 450000 - t.entryPrice &&
+          t.qty === Math.floor(450000 / (t.entryPrice * 1.00015))) &&
+        tuBt.closedTrades.some(t => t.code === '069500') && tuBt.closedTrades.some(t => t.code === '133690') &&
+        tuBt.totalTax === 0 && tuBt.totalFees > 0 && tuBt.openPositions.length === 0 &&
+        tuBt.equityCurve.every(p => p.cash >= 99999 && p.positions <= 2) &&
+        Math.abs(tuBt.totalReturnPct - r2((tuBt.finalEquity / 1000000 - 1) * 100)) < 0.02,
+        { trades: tuBt.closedTrades.map(t => [t.code, t.entryDate, t.exitDate, t.entryPrice, t.costBasis, t.finalReason]) });
+      check('터틀/ADX 진입·청산 조건 — 모든 거래가 [전일 종가 > 직전 20일 고가 & SuperTrend 상승 & ADX≥20] 다음 시가 진입, [전일 SuperTrend 하락 또는 종가 < 직전 10일 저가] 다음 시가 청산(미래 참조 없음)',
+        tuBt.closedTrades.every(t => {
+          const bars = t.code === '069500' ? tuBars : tuUs;
+          const st = IND3.supertrend(bars, 10, 3), adx = IND3.adx(bars, 14).adx;
+          const ei = bars.findIndex(b => b.date === t.entryDate), xi = bars.findIndex(b => b.date === t.exitDate);
+          if (ei < 21 || xi < 1) return false;
+          const sig = ei - 1, xs = xi - 1;
+          const ph = JS.priorHigh(bars, sig, 20), pl = JS.priorLow(bars, xs, 10);
+          return ph != null && bars[sig].close > ph && st.dir[sig] === 1 && adx[sig] >= 20 &&
+            Math.abs(t.entryPrice - bars[ei].open) < 0.01 && Math.abs(t.exitPrice - bars[xi].open) < 0.01 &&
+            (st.dir[xs] === -1 || (pl != null && bars[xs].close < pl));
+        }),
+        tuBt.closedTrades);
+      // 미래 참조 금지
+      const tuCut = 120, tuCutDate = tuBars[tuCut].date;
+      const tuFutSeries = {
+        '069500': { ...tuSeries['069500'], bars: tuBars.map((b, i) => i > tuCut ? { ...b, open: b.open * 2, high: b.high * 2, low: b.low * 2, close: b.close * 2 } : b) },
+        '133690': { ...tuSeries['133690'], bars: tuUs.map((b, i) => i > tuCut ? { ...b, open: b.open * 2, high: b.high * 2, low: b.low * 2, close: b.close * 2 } : b) },
+      };
+      const tuFut = JS.backtestTurtleAdx(tuFutSeries, { backtestDays: 200 });
+      const tuCutLen = tuBt.equityCurve.findIndex(p => p.date === tuCutDate) + 1;
+      check('터틀/ADX 미래 참조 금지 — 기준일(' + tuCutDate + ') 이후 봉을 2배로 바꿔도 그때까지 자산 곡선이 완전 동일',
+        tuCutLen > 0 && JSON.stringify(tuFut.equityCurve.slice(0, tuCutLen)) === JSON.stringify(tuBt.equityCurve.slice(0, tuCutLen)),
+        { cut: tuCutDate, len: tuCutLen });
+    }
+
+    /* ── E. 연도별 수익률 8키 확장 — 기존 4키 수치 완전 보존 ── */
+    {
+      const yDates = tradingDates(300);
+      const mkE = daily => yDates.map((d, i) => ({ date: d, equity: r2(1000000 * Math.pow(1 + daily, i)) }));
+      const base4 = JS.computeYearlyReturns(yDates, { v1: mkE(0.0005), trendSwing: mkE(0.0003), indexSwitch: mkE(0.0004), benchmark: mkE(0.0002) }, 1000000);
+      const all8 = JS.computeYearlyReturns(yDates, { v1: mkE(0.0005), trendSwing: mkE(0.0003), indexSwitch: mkE(0.0004), dualMomentum: mkE(0.0010), coreSatellite: mkE(0.0006), meanReversion: mkE(-0.0003), turtleAdx: mkE(0.0007), benchmark: mkE(0.0002) }, 1000000);
+      check('computeYearlyReturns 8키 확장 — 기존 4키(v1·trendSwing·indexSwitch·benchmark) 연도별 수익률·diff 완전 동일 · 신규 4키 추가 · 1위는 8키 중 최고(듀얼 모멘텀)',
+        base4.ok === true && all8.ok === true && base4.rows.length === all8.rows.length &&
+        all8.rows.every((r, i) => ['v1', 'trendSwing', 'indexSwitch', 'benchmark'].every(k => r.returns[k] === base4.rows[i].returns[k] && r.diffs[k] === base4.rows[i].diffs[k]) &&
+          ['dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx'].every(k => typeof r.returns[k] === 'number') && r.winner === 'dualMomentum') &&
+        Object.keys(all8.strategies).length === 8,
+        all8.rows.map(r => ({ y: r.year, w: r.winner, dm: r.returns.dualMomentum })));
+    }
+  }
+
   /* ══════════════ 9. 서버 기동 + GET /jelly.html · GET /api/jelly-plan ══════════════ */
   console.log('\n[9] 서버 기동 + GET /jelly.html · GET /api/jelly-plan (mock 일봉)');
 
@@ -1124,6 +1444,10 @@ function buildPeriodBars(n) {
       // 전체 10년(2,700봉) mock — 완만한 상승 + 40봉마다 급락·반등(3전략 모두 매매)
       const base = LONG_MOCK_BARS || (LONG_MOCK_BARS = buildPeriodBars(2700));
       if (code === '069500') return base.map(b => ({ date: b.date, open: r2(b.open * 0.05), high: r2(b.high * 0.05), low: r2(b.low * 0.05), close: r2(b.close * 0.05), volume: 1000000 }));
+      // v3 신규 ETF 픽스처 — 자산마다 추세가 달라 듀얼 모멘텀 교체·터틀 돌파가 실제로 일어난다.
+      if (code === '133690') { let pUs = 10000; return base.map((b, i) => { const up = (i % 220) < 140; const o = pUs; pUs *= up ? 1.004 : 0.996; const c = r2(pUs); return { date: b.date, open: r2(o), high: r2(Math.max(o, c) * 1.002), low: r2(Math.min(o, c) * 0.998), close: c, volume: 1000000 }; }); }
+      if (code === '132030') return base.map((b, i) => { const m = 0.9 + 0.5 * Math.sin(i / 240 + 1.1) + 0.00004 * i; return { date: b.date, open: r2(b.open * m), high: r2(b.high * m), low: r2(b.low * m), close: r2(b.close * m), volume: 1000000 }; });
+      if (code === '153130') return base.map((b, i) => { const c = r2(100000 * Math.pow(1.00012, i)); return { date: b.date, open: c, high: r2(c * 1.0003), low: r2(c * 0.9997), close: c, volume: 1000000 }; });
       const k = parseInt(code.slice(-3), 10) % 5;
       const scale = 0.8 + k * 0.1;
       if (scale === 1) return base;
@@ -1399,37 +1723,60 @@ function buildPeriodBars(n) {
       lj.nextDayNote === '전체 10년 검증 구간 — 다음 거래일 주문표는 최근 1년 탭에서 확인' &&
       ['v1', 'trendSwing', 'indexSwitch'].every(k => lj.strategies[k] && lj.strategies[k].nextDay === null && lj.strategies[k].summary.tradingDays === 2500),
       { status: longRes.status, range: lj.periodRange, meta: lj.meta && { f: lj.meta.fetchBars, w: lj.meta.warmupBars }, note: lj.nextDayNote });
-    check('10y 업스트림 조회 — 2,700봉 요청(startTime ≤ 20160101) · 유니버스+벤치마크 23종목 각 1회(10y 전용) · 동시성 ≤4 · 기존 720봉 조회와 분리',
-      calls.longChart - before10.longChart === 23 && Object.keys(calls.longByCode).length === 23 && calls.longByCode['069500'] === 1 && calls.longByCode['000950'] === 1 &&
+    check('10y 업스트림 조회 — 2,700봉 요청(startTime ≤ 20160101) · 유니버스+벤치마크 23종목 + v3용 ETF 3종 = 26종목 각 1회(10y 전용) · 동시성 ≤4 · 기존 720봉 조회와 분리',
+      calls.longChart - before10.longChart === 26 && Object.keys(calls.longByCode).length === 26 && calls.longByCode['069500'] === 1 && calls.longByCode['000950'] === 1 &&
+      calls.longByCode['133690'] === 1 && calls.longByCode['132030'] === 1 && calls.longByCode['153130'] === 1 &&
       maxUpActive <= 4 && calls.longUrls.every(u => u.includes('api.finance.naver.com/siseJson.naver')) &&
       calls.longUrls.every(u => { const st = (u.match(/[?&]startTime=(\d{8})/) || [])[1] || '9'; return Number(st) <= 20160101; }),
       { longChart: calls.longChart, codes: Object.keys(calls.longByCode).length, maxActive: maxUpActive, urls: calls.longUrls.length });
-    check('10y meta — 실제 조회 봉 수/시작일/종료일/벤치마크 봉 · fetchBars 2700 · requestedBars 2700 · cacheTtlMs 6시간 · barsByCode 23종목',
+    check('10y meta — 실제 조회 봉 수/시작일/종료일/벤치마크 봉 · fetchBars 2700 · requestedBars 2700 · cacheTtlMs 6시간 · barsByCode 26종목 · strategyEtfs 4개(한국·미국·금·단기채)',
       lj.meta.fetchBars === 2700 && lj.meta.requestedBars === 2700 && lj.meta.cacheTtlMs === 6 * 60 * 60 * 1000 &&
-      lj.meta.barsFetched && lj.meta.barsFetched.min === 2700 && lj.meta.barsFetched.max === 2700 && lj.meta.barsFetched.median === 2700 && lj.meta.barsFetched.stocks === 23 &&
+      lj.meta.barsFetched && lj.meta.barsFetched.min === 2700 && lj.meta.barsFetched.max === 2700 && lj.meta.barsFetched.median === 2700 && lj.meta.barsFetched.stocks === 26 &&
       lj.meta.firstBarDate === dLong[0] && lj.meta.lastBarDate === dLong[2699] &&
       lj.meta.benchmarkBars && lj.meta.benchmarkBars.count === 2700 && lj.meta.benchmarkBars.startDate === dLong[0] && lj.meta.benchmarkBars.endDate === dLong[2699] &&
-      lj.meta.barsByCode && Object.keys(lj.meta.barsByCode).length === 23 && lj.meta.barsByCode['069500'].bars === 2700 &&
-      lj.meta.failed.length === 0 && lj.meta.fetched === 23 &&
+      lj.meta.barsByCode && Object.keys(lj.meta.barsByCode).length === 26 && lj.meta.barsByCode['069500'].bars === 2700 &&
+      lj.meta.failed.length === 0 && lj.meta.fetched === 26 &&
+      Array.isArray(lj.meta.strategyEtfs) && lj.meta.strategyEtfs.length === 4 &&
+      lj.meta.strategyEtfs.some(e => e.role === 'korea' && e.code === '069500' && e.bars === 2700) &&
+      lj.meta.strategyEtfs.some(e => e.role === 'us' && e.code === '133690' && e.bars === 2700) &&
+      lj.meta.strategyEtfs.some(e => e.role === 'gold' && e.code === '132030' && e.bars === 2700) &&
+      lj.meta.strategyEtfs.some(e => e.role === 'bond' && e.code === '153130' && e.bars === 2700) &&
       /생존편향/.test(lj.listingNote || '') && /상장 후 SMA120 워밍업/.test(lj.listingNote || '') &&
       lj.meta.listingNote === lj.listingNote,
-      { barsFetched: lj.meta.barsFetched, bm: lj.meta.benchmarkBars, first: lj.meta.firstBarDate, last: lj.meta.lastBarDate });
-    check('10y yearly — 2016~2026 연도별 rows · 각 해 v1·trendSwing·indexSwitch·benchmark 수익률과 KODEX 200 대비(%p) · 1위 전략 · 부분 연도 표시',
+      { barsFetched: lj.meta.barsFetched, bm: lj.meta.benchmarkBars, first: lj.meta.firstBarDate, last: lj.meta.lastBarDate, etfs: lj.meta.strategyEtfs });
+    const Y8 = ['v1', 'trendSwing', 'indexSwitch', 'dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx', 'benchmark'];
+    check('10y strategies 8전략 — 기존 3키 + 신규 4키(dualMomentum·coreSatellite·meanReversion·turtleAdx) 모두 summary·curve·ruleText · 전부 cagrPct 포함 · nextDay null',
+      lj.ok === true && lj.strategies && Object.keys(lj.strategies).sort().join(',') === ['coreSatellite', 'dualMomentum', 'indexSwitch', 'meanReversion', 'trendSwing', 'turtleAdx', 'v1'].sort().join(',') &&
+      ['v1', 'trendSwing', 'indexSwitch', 'dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx'].every(k => {
+        const s = lj.strategies[k];
+        return s && s.summary && s.summary.tradingDays === 2500 && s.summary.initialCapital === 1000000 &&
+          typeof s.summary.finalEquity === 'number' && typeof s.summary.totalReturnPct === 'number' && typeof s.summary.mddPct === 'number' &&
+          typeof s.summary.cagrPct === 'number' && Math.abs(s.summary.cagrPct - r2((Math.pow(s.summary.finalEquity / 1000000, 252 / 2500) - 1) * 100)) < 0.02 &&
+          Array.isArray(s.ruleText) && s.ruleText.length >= 4 && s.nextDay === null &&
+          (k === 'coreSatellite' ? (s.summary.winRatePct === null && typeof s.summary.trades === 'number' && s.summary.rebalances >= 1) : (typeof s.summary.trades === 'number' && (s.summary.trades === 0 ? s.summary.winRatePct === null : typeof s.summary.winRatePct === 'number')));
+      }) &&
+      /126거래일/.test(lj.strategies.dualMomentum.ruleText.join(' ')) && /95%/.test(lj.strategies.dualMomentum.ruleText.join(' ')) && /증권거래세 0%/.test(lj.strategies.dualMomentum.ruleText.join(' ')) &&
+      /70/.test(lj.strategies.coreSatellite.ruleText.join(' ')) && /30/.test(lj.strategies.coreSatellite.ruleText.join(' ')) && /0\.015%/.test(lj.strategies.coreSatellite.ruleText.join(' ')) &&
+      /Bollinger/.test(lj.strategies.meanReversion.ruleText.join(' ')) && /RSI\(14\) < 35/.test(lj.strategies.meanReversion.ruleText.join(' ')) && /ADX\(14\) < 35/.test(lj.strategies.meanReversion.ruleText.join(' ')) && /-5%/.test(lj.strategies.meanReversion.ruleText.join(' ')) &&
+      /SuperTrend\(10, 3\)/.test(lj.strategies.turtleAdx.ruleText.join(' ')) && /45%/.test(lj.strategies.turtleAdx.ruleText.join(' ')) && /ADX\(14\) ≥ 20/.test(lj.strategies.turtleAdx.ruleText.join(' ')),
+      lj.strategies && Object.keys(lj.strategies).map(k => ({ k, fin: lj.strategies[k].summary.finalEquity, ret: lj.strategies[k].summary.totalReturnPct, cagr: lj.strategies[k].summary.cagrPct, trades: lj.strategies[k].summary.trades })));
+    check('10y yearly — 2016~2026 연도별 rows · 각 해 8열(v1·trendSwing·indexSwitch·dualMomentum·coreSatellite·meanReversion·turtleAdx·benchmark) 수익률과 KODEX 200 대비(%p) · 1위 전략 · 부분 연도 표시',
       lj.yearly && lj.yearly.ok === true && Array.isArray(lj.yearly.rows) && lj.yearly.rows.length >= 10 &&
       lj.yearly.rows[0].year === dLong[200].slice(0, 4) && lj.yearly.rows[lj.yearly.rows.length - 1].year === '2026' &&
-      lj.yearly.rows.every(r => ['v1', 'trendSwing', 'indexSwitch', 'benchmark'].every(k => typeof r.returns[k] === 'number') &&
-        ['v1', 'trendSwing', 'indexSwitch', 'benchmark'].every(k => Math.abs(r.diffs[k] - r2(r.returns[k] - r.returns.benchmark)) < 0.02) &&
-        r.winner && ['v1', 'trendSwing', 'indexSwitch', 'benchmark'].includes(r.winner) && r.winnerReturnPct === r.returns[r.winner] &&
+      lj.yearly.rows.every(r => Y8.every(k => typeof r.returns[k] === 'number') &&
+        Y8.every(k => Math.abs(r.diffs[k] - r2(r.returns[k] - r.returns.benchmark)) < 0.02) &&
+        r.winner && Y8.includes(r.winner) && r.winnerReturnPct === r.returns[r.winner] &&
         r.diffs.benchmark === 0 && r.startDate && r.endDate && r.tradingDays > 0 && typeof r.partial === 'boolean') &&
       lj.yearly.rows[0].partial === true && lj.yearly.rows[lj.yearly.rows.length - 1].partial === true &&
       lj.yearly.strategies.v1.byYear[String(dLong[200].slice(0, 4))].startEquity === 1000000 &&
       lj.yearly.strategies.v1.byYear['2026'].endEquity === lj.strategies.v1.summary.finalEquity &&
       lj.yearly.strategies.benchmark.byYear['2026'].endEquity === lj.backtest.benchmark.finalEquity &&
-      lj.yearly.rows.every(r => { const mx = Math.max(r.returns.v1, r.returns.trendSwing, r.returns.indexSwitch, r.returns.benchmark); return r.winnerReturnPct === mx; }),
+      Y8.every(k => lj.yearly.strategies[k] && lj.yearly.strategies[k].byYear['2026'].endEquity === (k === 'benchmark' ? lj.backtest.benchmark.finalEquity : lj.strategies[k].summary.finalEquity)) &&
+      lj.yearly.rows.every(r => { const mx = Math.max(...Y8.map(k => r.returns[k])); return r.winnerReturnPct === mx; }),
       { years: lj.yearly && lj.yearly.years, first: lj.yearly && lj.yearly.rows[0], last: lj.yearly && lj.yearly.rows[lj.yearly.rows.length - 1] });
-    check('10y 다운샘플 곡선 — curveSampling step 5 · 501점(2,500거래일) · 세 전략 curve·backtest.equityCurve·benchmark.curve 모두 501개 · 첫날 1,000,000원 · 마지막날 평가액 = summary.finalEquity',
+    check('10y 다운샘플 곡선 — curveSampling step 5 · 501점(2,500거래일) · 7전략 curve·backtest.equityCurve·benchmark.curve 모두 501개 · 첫날 1,000,000원 · 마지막날 평가액 = summary.finalEquity',
       lj.meta.curveSampling && lj.meta.curveSampling.step === 5 && lj.meta.curveSampling.points === 501 && lj.meta.curveSampling.fullPoints === 2500 &&
-      ['v1', 'trendSwing', 'indexSwitch'].every(k => lj.strategies[k].curve.length === 501 && lj.strategies[k].curve[0].equity === 1000000 &&
+      ['v1', 'trendSwing', 'indexSwitch', 'dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx'].every(k => lj.strategies[k].curve.length === 501 && lj.strategies[k].curve[0].equity === 1000000 &&
         lj.strategies[k].curve[500].equity === lj.strategies[k].summary.finalEquity) &&
       lj.backtest.equityCurve.length === 501 && lj.backtest.benchmark.curve.length === 501 &&
       lj.backtest.benchmark.curve[500] === lj.backtest.benchmark.finalEquity &&
@@ -1437,14 +1784,22 @@ function buildPeriodBars(n) {
       lj.meta.curveSampling);
     // curve MDD 정합성 — 같은 mock 일봉으로 일봉 전체 백테스트를 다시 돌려 비교(요약·MDD는 전체 일봉, 응답 곡선은 샘플)
     {
-      const lSeries = {};
+      const lSeriesFull = {};
       for (const code of Object.keys(calls.longByCode)) {
         const bars = mockBarsFor(code, true);
         const nm = code === '069500' ? 'KODEX 200' : (code === '005930' ? '삼성전자' : code);
-        lSeries[code] = { code, name: nm, bars };
+        lSeriesFull[code] = { code, name: nm, bars };
       }
+      // 기존 v1·trendSwing·indexSwitch·coreSatellite는 v3용 ETF 3종을 뺀 원본 23종목 시리즈로 계산해야 수치가 그대로다.
+      const lSeries = {};
+      for (const code of Object.keys(lSeriesFull)) if (!['133690', '132030', '153130'].includes(code)) lSeries[code] = lSeriesFull[code];
       const directV1 = JS.backtestJellyPortfolio(lSeries, { benchmarkCode: '069500', backtestDays: 2500, periodOffset: 0 });
       const directIx = JS.backtestIndexSwitch(lSeries, { benchmarkCode: '069500', backtestDays: 2500, periodOffset: 0 });
+      const directTs = JS.backtestTrendSwing(lSeries, { benchmarkCode: '069500', backtestDays: 2500, periodOffset: 0 });
+      const directCs = JS.backtestCoreSatellite(lSeries, { benchmarkCode: '069500', backtestDays: 2500, periodOffset: 0 });
+      const directDm = JS.backtestDualMomentum(lSeriesFull, { benchmarkCode: '069500', backtestDays: 2500, periodOffset: 0 });
+      const directMr = JS.backtestMeanReversion(lSeriesFull, { benchmarkCode: '069500', backtestDays: 2500, periodOffset: 0 });
+      const directTa = JS.backtestTurtleAdx(lSeriesFull, { benchmarkCode: '069500', backtestDays: 2500, periodOffset: 0 });
       const idxs = server.jellyCurveSampleIndices(2500, 5);
       const sampledEq = idxs.map(i => directV1.equityCurve[i]);
       const sampledMdd = Math.min(...sampledEq.map(p => p.drawdownPct));
@@ -1457,6 +1812,17 @@ function buildPeriodBars(n) {
         JSON.stringify(lj.yearly.rows.map(r => r.returns.v1)) === JSON.stringify(JS.computeYearlyReturns(directV1.equityCurve.map(p => p.date), { v1: directV1.equityCurve, benchmark: directV1.benchmark.curve }, 1000000).rows.map(r => r.returns.v1)) &&
         idxs.length === 501 && idxs[0] === 0 && idxs[500] === 2499,
         { summaryMdd: sV1.mddPct, directMdd: directV1.mddPct, sampledMdd, eq: [sV1.finalEquity, directV1.finalEquity], pMdd: sIx.mddPct, dMdd: directIx.mddPct });
+      check('10y 신규 4전략 직접 재계산 일치 — 응답 summary(finalEquity·totalReturnPct·mddPct·cagrPct)와 다운샘플 곡선이 mock 일봉 직접 계산과 일치 · coreSatellite 구성 = 기존 indexSwitch/tendSwing 그대로 · ETF 3종 제외 시 기존 3전략 수치 불변',
+        [['trendSwing', directTs], ['indexSwitch', directIx], ['coreSatellite', directCs], ['dualMomentum', directDm], ['meanReversion', directMr], ['turtleAdx', directTa]].every(([k, d]) => {
+          const s = lj.strategies[k].summary;
+          return d.ok === true && Math.abs(s.finalEquity - d.finalEquity) < 0.02 && Math.abs(s.totalReturnPct - d.totalReturnPct) < 0.02 &&
+            Math.abs(s.mddPct - d.mddPct) < 0.02 &&
+            JSON.stringify(lj.strategies[k].curve.map(p => p.equity)) === JSON.stringify(idxs.map(i => d.equityCurve[i]).map(p => p.equity));
+        }) &&
+        directCs.ok === true && directCs.state.components.core.finalEquity === directIx.finalEquity && directCs.state.components.satellite.finalEquity === directTs.finalEquity &&
+        JSON.stringify(lj.yearly.rows.map(r => r.returns.dualMomentum)) === JSON.stringify(JS.computeYearlyReturns(directV1.equityCurve.map(p => p.date), { v1: directV1.equityCurve, dualMomentum: directDm.equityCurve, benchmark: directV1.benchmark.curve }, 1000000).rows.map(r => r.returns.dualMomentum)) &&
+        directDm.trades > 0 && directTa.trades > 0,
+        { dm: [directDm.finalEquity, directDm.trades], cs: [directCs.finalEquity, directCs.rebalances], mr: [directMr.finalEquity, directMr.trades], ta: [directTa.finalEquity, directTa.trades] });
     }
     // 전용 6시간 캐시 — 두 번째 10y 요청은 캐시 재사용(업스트림 추가 호출 0)
     const longCalls2 = calls.longChart;
@@ -1517,7 +1883,7 @@ function buildPeriodBars(n) {
       longNearTtl.status === 200 && longNearTtl.json.cached === true &&
       longExpired.status === 200 && longExpired.json.cached === false && longExpired.json.ok === true &&
       longExpired.json.periodRange && longExpired.json.periodRange.tradingDays === 2500 &&
-      calls.longChart - beforeRecompute === 23 &&
+      calls.longChart - beforeRecompute === 26 &&
       longExpired.json.cacheAgeSec === undefined && typeof longExpired.json.yearly.rows.length === 'number',
       { near: longNearTtl.json.cached, expired: longExpired.json.cached, calls: calls.longChart - beforeRecompute });
     // 10y 실패 종목 안전 스킵 — 일부 종목이 일봉 0건으로 실패해도 나머지로 10y 계산(전용 캐시 만료 후 1회만 실패하도록 mock 조정)
@@ -1536,7 +1902,7 @@ function buildPeriodBars(n) {
       const pj10 = partRes.json || {};
       check('10y 실패 종목 안전 스킵 — 000950이 일봉 0건이어도 200 · ok · meta.failed에 000950 기록 · fetched 22 · 2,500거래일·연도별 수익률 정상 계산',
         partRes.status === 200 && pj10.ok === true && pj10.period === '10y' && pj10.periodRange.tradingDays === 2500 &&
-        pj10.meta.failed.some(f => f.code === failCode) && pj10.meta.fetched === 22 && failedOnce === 1 &&
+        pj10.meta.failed.some(f => f.code === failCode) && pj10.meta.fetched === 25 && failedOnce === 1 &&
         pj10.yearly && Array.isArray(pj10.yearly.rows) && pj10.yearly.rows.length >= 10 &&
         pj10.strategies.v1.summary && pj10.strategies.v1.summary.tradingDays === 2500,
         { status: partRes.status, failed: pj10.meta && pj10.meta.failed, fetched: pj10.meta && pj10.meta.fetched, failedOnce });

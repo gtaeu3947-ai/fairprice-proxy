@@ -377,7 +377,11 @@
   function computeYearlyReturns(dates, seriesByKey, initialCapital) {
     const cap = num(initialCapital) > 0 ? num(initialCapital) : INITIAL_CAPITAL;
     const ds = Array.isArray(dates) ? dates : [];
-    const KEYS = ['v1', 'trendSwing', 'indexSwitch', 'benchmark'];
+    // 기존 4키(v1·trendSwing·indexSwitch·benchmark)는 그대로 두고, 새 전략 시리즈가 들어오면 그 키도 함께 계산한다.
+    // 새 전략이 없는 호출(기존 4키만 넘기는 호출)은 키 순서·반환값이 이전과 완전히 동일하다.
+    const KEYS = ['v1', 'trendSwing', 'indexSwitch']
+      .concat(['dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx'].filter(k => seriesByKey && Object.prototype.hasOwnProperty.call(seriesByKey, k)))
+      .concat(['benchmark']);
     const values = {};
     for (const k of KEYS) {
       const raw = seriesByKey ? seriesByKey[k] : null;
@@ -1175,6 +1179,62 @@
     },
   };
 
+  /**
+   * v3(8전략 비교) 규칙 상수 — 기존 v1·v2 규칙(V2_RULES)은 손대지 않는다.
+   *  · 모든 전략: 초기 1,000,000원 · 국내 상장 ETF 매수 0.015% / 매도 0.015% / 증권거래세 0% · 미래 참조 금지(i일 종가 신호 → i+1일 시가 체결)
+   */
+  const V3_RULES = {
+    dualMomentum: {
+      lookbackDays: 126,          // 최근 126거래일(약 6개월) 수익률
+      investPct: 95,              // 최고 자산에 총자산의 95% 투자
+      reservePct: 5,              // 5% 현금 유보
+      riskAssets: [
+        { key: 'korea', code: '069500', name: 'KODEX 200', label: '한국 주식(KODEX 200)' },
+        { key: 'us', code: '133690', name: 'TIGER 미국나스닥100', label: '미국 주식(TIGER 미국나스닥100)' },
+        { key: 'gold', code: '132030', name: 'KODEX 골드선물(H)', label: '금(KODEX 골드선물(H))' },
+      ],
+      safeAsset: { key: 'bond', code: '153130', name: 'KODEX 단기채권', label: '단기채(KODEX 단기채권)' },
+      buyPct: 0.015,
+      sellPct: 0.015,
+      taxPct: 0,                  // 국내 상장 ETF: 증권거래세 0%
+    },
+    coreSatellite: {
+      corePct: 70,                // 핵심: v2 ② 지수+현금 스위칭
+      satellitePct: 30,           // 위성: v2 ① 저회전 추세추종
+      rebalanceFeePct: 0.015,     // 리밸런싱 매도·매수 각 1회 수수료(증권거래세 0%)
+    },
+    meanReversion: {
+      code: '069500', name: 'KODEX 200',
+      bbPeriod: 20, bbMult: 2,    // Bollinger Bands(20, 2)
+      rsiPeriod: 14, rsiEntryMax: 35, rsiExitMin: 60,
+      adxPeriod: 14, adxMax: 35,  // ADX(14) < 35 일 때만 진입
+      stopLossPct: 5,             // -5% 손절(장중 저가/갭 시가)
+      investPct: 90,              // 가용 현금의 90% 매수
+      reservePct: 10,
+      reserveCash: 100000,        // 1,000,000 × 10%
+      buyPct: 0.015,
+      sellPct: 0.015,
+      taxPct: 0,
+    },
+    turtleAdx: {
+      assets: [
+        { key: 'korea', code: '069500', name: 'KODEX 200' },
+        { key: 'us', code: '133690', name: 'TIGER 미국나스닥100' },
+      ],
+      donchianEntry: 20,          // 직전 20거래일 고가 돌파
+      donchianExit: 10,           // 직전 10거래일 저가 이탈
+      stPeriod: 10, stMult: 3,    // SuperTrend(10, 3)
+      adxPeriod: 14, adxMin: 20,  // ADX(14) ≥ 20
+      slotPct: 45,                // 슬롯 1개 최대 45%(450,000원)
+      totalPct: 90,               // 총 투입 상한 90%(900,000원)
+      reservePct: 10,
+      reserveCash: 100000,        // 1,000,000 × 10%
+      buyPct: 0.015,
+      sellPct: 0.015,
+      taxPct: 0,
+    },
+  };
+
   const RULE_TEXT = {
     v1: [
       '초기 1,000,000원 · 매수 수수료 0.015% + 매도 수수료 0.015% + 증권거래세 0.15% (왕복 0.18%)',
@@ -1195,6 +1255,30 @@
       '신호 ON: 종가 > SMA60 → 다음 거래일 시가 가용 현금의 90% 매수(100,000원 예비 현금 유보, 정수 주수)',
       '신호 OFF: 종가 < SMA60 2거래일 연속 → 다음 거래일 시가 전량 매도 → 현금 대기(가짜 이자·단기채 수익 없음)',
       '보유 중 종가 > SMA60이면 계속 보유(ON 유지). 종가 = SMA60은 이탈로 세지 않음. 미래 참조 금지: i일 종가 신호는 i+1일 시가 체결',
+    ],
+    dualMomentum: [
+      '초기 1,000,000원 · 자산 풀: KODEX 200(069500) · TIGER 미국나스닥100(133690) · KODEX 골드선물(H)(132030) vs 안전자산 KODEX 단기채권(153130) · 국내 상장 ETF 매수 0.015%·매도 0.015%·증권거래세 0%',
+      '매월 마지막 거래일 종가에 각 위험자산의 최근 126거래일(약 6개월) 수익률을 계산 → 최고 자산이 > 0%면 그 자산에 총자산의 95% 투자(5% 현금 유보, 정수 주수)',
+      '최고 모멘텀이 ≤ 0%면 KODEX 단기채권으로 대피(단기채 데이터가 없으면 현금) · 현재 보유 자산과 목표 자산이 같으면 매매를 생략해 비용을 줄임',
+      '신호는 i일(월말) 종가 확정 후 판단 → i+1일(다음 거래일) 시가 체결. 미래 참조 금지 · 실데이터 그대로 표시',
+    ],
+    coreSatellite: [
+      '초기 1,000,000원 · 핵심 70%: v2 ② 지수+현금 스위칭(KODEX 200 · SMA60 2일 이탈) · 위성 30%: v2 ① 저회전 추세추종(개별주 3종목)',
+      '두 구성 전략의 일봉 수익률을 70:30으로 가중 합성 · 매년 첫 거래일 70:30으로 리밸런싱(드리프트가 있으면 그만큼 매매)',
+      '리밸런싱 비용: 회전금액(매도=매수) × 0.015% × 2(매도·매수 각 1회, 국내 ETF 증권거래세 0%)을 합성 자산에서 차감',
+      '구성 전략의 거래 비용·세금은 각 전략 수익률에 이미 반영 · 표의 수수료+세금은 70:30 가중 근사 + 리밸런싱 비용 · 미래 참조 금지',
+    ],
+    meanReversion: [
+      '초기 1,000,000원 · 대상: KODEX 200(069500) 단일 · 지표: Bollinger Bands(20, 2) + RSI(14) + ADX(14) · 국내 상장 ETF 매수 0.015%·매도 0.015%·증권거래세 0%',
+      '진입(종가): 종가 < BB 하단 AND RSI(14) < 35 AND ADX(14) < 35(강한 폭락장 칼날 회피) → 다음 거래일 시가 가용 현금의 90% 매수(10% 예비 현금 유보)',
+      '청산(종가): 종가 ≥ BB 중심(SMA20) OR RSI(14) > 60 → 다음 거래일 시가 전량 매도',
+      '손절: 진입가 대비 -5% — 장중 저가가 닿으면 그 가격, 갭 하락이면 시가에 즉시 청산 · 미래 참조 금지: i일 종가 신호 → i+1일 시가 체결',
+    ],
+    turtleAdx: [
+      '초기 1,000,000원 · 대상: KODEX 200(069500) + TIGER 미국나스닥100(133690) · 슬롯당 최대 45%(450,000원) · 총 투입 90% · 예비 현금 10%(100,000원) · 각 슬롯 독립 진입/청산',
+      '지표: Donchian 20일 고가 돌파 + SuperTrend(10, 3) 상승 + ADX(14) ≥ 20',
+      '진입(종가): 종가 > 직전 20거래일 고가 AND SuperTrend 상승 AND ADX(14) ≥ 20 → 다음 거래일 시가 슬롯 예산 매수',
+      '청산(종가): SuperTrend 하락 전환 OR 종가 < 직전 10거래일 저가 → 다음 거래일 시가 전량 매도 · 별도 손절 없음(추세 지표 청산) · 미래 참조 금지',
     ],
   };
 
@@ -2260,16 +2344,973 @@
     };
   }
 
+  /* ═════════════════════════ v3 전략 — 듀얼 모멘텀 · 핵심+위성 70:30 · 볼린저/RSI/ADX 역추세 · 터틀/ADX 추세추종 ═════════════════════════ */
+
+  /** 직전 lookback 거래일의 최저가(오늘 봉 제외) — 10일 저가 이탈 판정용 */
+  function priorLow(bars, idx, lookback) {
+    if (!Array.isArray(bars) || idx < lookback || lookback < 1) return null;
+    let lo = Infinity;
+    for (let k = idx - lookback; k < idx; k++) {
+      const l = num(bars[k] && bars[k].low);
+      if (l != null && l < lo) lo = l;
+    }
+    return isFinite(lo) ? lo : null;
+  }
+
+  /** 청산 완료 포지션 목록에서 거래 통계를 계산한다(신규 전략 공통). */
+  function closedStats(closedPositions) {
+    const wins = closedPositions.filter(p => p.pnl > 0);
+    const losses = closedPositions.filter(p => p.pnl < 0);
+    const flat = closedPositions.filter(p => p.pnl === 0);
+    const grossProfit = wins.reduce((s, p) => s + p.pnl, 0);
+    const grossLoss = Math.abs(losses.reduce((s, p) => s + p.pnl, 0));
+    const tradeCount = closedPositions.length;
+    return {
+      wins, losses, flat, tradeCount, grossProfit, grossLoss,
+      winRatePct: tradeCount > 0 ? r2((wins.length / tradeCount) * 100) : null,
+      profitFactor: grossLoss > 0 ? r2(grossProfit / grossLoss) : null,
+      avgWinPct: wins.length ? r2(wins.reduce((s, p) => s + p.pnlPct, 0) / wins.length) : null,
+      avgLossPct: losses.length ? r2(losses.reduce((s, p) => s + p.pnlPct, 0) / losses.length) : null,
+      bestTrade: closedPositions.reduce((b, p) => (!b || p.pnlPct > b.pnlPct ? p : b), null),
+      worstTrade: closedPositions.reduce((w, p) => (!w || p.pnlPct < w.pnlPct ? p : w), null),
+    };
+  }
+
+  /** 전체 일봉에서 공통 거래 달력(다른 전략과 같은 합집합 슬라이싱)을 만든다. */
+  function sharedCalendar(map, backtestDays, periodOffset) {
+    const dateSet = new Set();
+    for (const s of map.values()) for (const b of s.bars) dateSet.add(b.date);
+    const allDates = [...dateSet].sort();
+    return sliceCalendar(allDates, backtestDays, periodOffset);
+  }
+
+  /** 자산 ETF의 일봉·날짜 인덱스를 만든다(없으면 null). */
+  function assetFromMap(map, code, fallbackName) {
+    const s = map.get(String(code));
+    if (!s || !s.bars.length) return null;
+    const idxByDate = new Map();
+    s.bars.forEach((b, i) => idxByDate.set(b.date, i));
+    return { code: s.code, name: s.name || fallbackName || s.code, bars: s.bars, idxByDate };
+  }
+
+  /**
+   * v3 A. 글로벌 듀얼 모멘텀 (월 1회 리밸런싱) — backtestDualMomentum(seriesByCode, opts)
+   *  · 자산 풀: KODEX 200(069500) + 미국 주식 ETF(133690) + 금 ETF(132030) vs 안전자산 KODEX 단기채권(153130, 없으면 현금)
+   *  · 매월 마지막 거래일 종가에 최근 126거래일 수익률 계산 → 최고 자산 > 0%면 그 자산에 총자산 95% 투자, ≤ 0%면 단기채(또는 현금)로 대피
+   *  · 현재 보유 자산과 목표가 같으면 매매 생략(비용 절감). i일 종가 신호 → i+1일 시가 체결 (미래 참조 금지)
+   *  · 비용: 국내 상장 ETF 매수 0.015% · 매도 0.015% · 증권거래세 0%
+   */
+  function backtestDualMomentum(seriesByCode, opts) {
+    opts = opts || {};
+    const R = V3_RULES.dualMomentum;
+    const initialCapital = num(opts.capital) > 0 ? num(opts.capital) : INITIAL_CAPITAL;
+    const backtestDays = Math.max(5, Math.round(num(opts.backtestDays) || RULES.backtestDays));
+    const benchmarkCode = String(opts.benchmarkCode || '069500');
+    const codeOf = spec => String((opts.codes && opts.codes[spec.key]) || spec.code);
+    const map = normalizeSeries(seriesByCode);
+    const benchmarkSource = map.get(benchmarkCode) || map.get('069500');
+
+    const riskAssets = [];
+    for (const spec of (R.riskAssets || [])) {
+      const a = assetFromMap(map, codeOf(spec), spec.name);
+      if (a) { a.key = spec.key; a.label = spec.label || a.name; riskAssets.push(a); }
+    }
+    const safeRaw = assetFromMap(map, codeOf(R.safeAsset), R.safeAsset.name);
+    const safeAsset = safeRaw ? Object.assign(safeRaw, { key: R.safeAsset.key, label: R.safeAsset.label || safeRaw.name }) : null;
+    if (!riskAssets.length && !safeAsset) return { ok: false, error: '듀얼 모멘텀 자산 ETF 일봉이 없습니다.' };
+
+    const cal = sharedCalendar(map, backtestDays, opts.periodOffset);
+    const calendar = cal.calendar;
+    if (calendar.length < 2) return { ok: false, error: '공통 거래일이 부족합니다.' };
+
+    // 벤치마크 — KODEX 200 단순 보유(기존 전략과 같은 계산)
+    let benchIdxByDate = null;
+    if (benchmarkSource) {
+      benchIdxByDate = new Map();
+      benchmarkSource.bars.forEach((b, i) => benchIdxByDate.set(b.date, i));
+    }
+    const benchStocks = riskAssets.concat(safeAsset ? [safeAsset] : []).map(a => ({
+      code: a.code, name: a.name, bars: a.bars, idxByDate: a.idxByDate,
+    }));
+    const bench = buildSimpleBenchmark(calendar, benchmarkSource, benchIdxByDate, benchStocks, initialCapital);
+    const benchmarkOut = bench.benchmarkOut;
+    const benchEquity = bench.benchEquity;
+
+    let cash = initialCapital;
+    let holding = null;          // { asset, qty, entryDate, entryPrice, entryT, costBasis, fee, signals, lastClose }
+    let pending = null;          // { targetAsset|null, signalDate, momentum, bestCode, bestMomentumPct, signals }
+    let lastSignal = null;
+    const closedPositions = [];
+    const exitLog = [];
+    const curve = [];
+    let totalFees = 0, totalTax = 0;
+    let peakEquity = initialCapital;
+
+    function momentumAt(asset, date) {
+      const bi = asset.idxByDate.get(date);
+      if (bi === undefined || bi < R.lookbackDays) return null;
+      const c0 = asset.bars[bi - R.lookbackDays].close;
+      const c1 = asset.bars[bi].close;
+      if (!(c0 > 0) || !(c1 > 0)) return null;
+      return c1 / c0 - 1;
+    }
+
+    function closeHolding(price, date, t, reason) {
+      if (!holding) return;
+      const gross = price * holding.qty;
+      const fee = gross * (R.sellPct / 100);
+      const tax = gross * (R.taxPct / 100);
+      const proceeds = gross - fee - tax;
+      cash += proceeds; totalFees += fee; totalTax += tax;
+      const costBasis = holding.costBasis;
+      const pnl = proceeds - costBasis;
+      const pnlPct = costBasis > 0 ? (pnl / costBasis) * 100 : 0;
+      const hd = t - holding.entryT;
+      const leg = {
+        date, code: holding.asset.code, name: holding.asset.name,
+        entryDate: holding.entryDate, entryPrice: r2(holding.entryPrice),
+        exitPrice: r2(price), qty: holding.qty,
+        pnl: r2(pnl), pnlPct: r2(pnlPct), reason, phase: 'open',
+        holdingDays: hd, partial: false, remainingQty: 0,
+      };
+      exitLog.push(leg);
+      closedPositions.push({
+        code: holding.asset.code, name: holding.asset.name,
+        entryDate: holding.entryDate, exitDate: date,
+        entryPrice: r2(holding.entryPrice), exitPrice: r2(price), qty: holding.qty,
+        pnl: r2(pnl), pnlPct: r2(pnlPct),
+        costBasis: r2(costBasis), proceeds: r2(proceeds),
+        fees: r2(holding.fee + fee), tax: r2(tax),
+        finalReason: reason, legs: [leg], holdingDays: hd, signals: holding.signals || [],
+      });
+      holding = null;
+    }
+
+    for (let t = 0; t < calendar.length; t++) {
+      const date = calendar[t];
+      const month = String(date).slice(0, 7);
+
+      /* 1) 시가 — 지난 달말 종가 신호를 오늘 시가에 체결 (목표가 현재 보유와 같으면 매매 생략) */
+      if (pending) {
+        const target = pending.targetAsset || null;
+        const curCode = holding ? holding.asset.code : null;
+        const targetCode = target ? target.code : null;
+        if (curCode === targetCode) {
+          pending = null;
+        } else {
+          let canExecute = true;
+          let holdOpenPx = null, targetOpenPx = null;
+          if (holding) {
+            const hbi = holding.asset.idxByDate.get(date);
+            if (hbi === undefined) canExecute = false; else holdOpenPx = holding.asset.bars[hbi].open;
+          }
+          if (canExecute && target) {
+            const tbi = target.idxByDate.get(date);
+            if (tbi === undefined) canExecute = false; else targetOpenPx = target.bars[tbi].open;
+          }
+          if (canExecute) {
+            if (holding) {
+              const reasonOut = target
+                ? (target.key === R.safeAsset.key ? '모멘텀≤0→안전자산' : '자산교체')
+                : '모멘텀≤0→현금';
+              closeHolding(holdOpenPx, date, t, reasonOut);
+            }
+            if (target && targetOpenPx > 0) {
+              const budget = cash * (R.investPct / 100);
+              const qty = budget > 0 ? Math.floor(budget / (targetOpenPx * (1 + R.buyPct / 100))) : 0;
+              if (qty >= 1) {
+                const gross = targetOpenPx * qty;
+                const fee = gross * (R.buyPct / 100);
+                const total = gross + fee;
+                if (total <= cash + 1e-6) {
+                  cash -= total; totalFees += fee;
+                  holding = {
+                    asset: target, qty, entryDate: date, entryPrice: targetOpenPx, entryT: t,
+                    costBasis: total, fee, signals: pending.signals || [], lastClose: targetOpenPx,
+                  };
+                }
+              }
+            }
+            pending = null;
+          }
+        }
+      }
+
+      /* 2) 종가 — 이번 거래일이 그 달의 마지막 거래일이면 다음 거래일 시가용 목표 자산을 결정 */
+      if (t < calendar.length - 1) {
+        const nextMonth = String(calendar[t + 1]).slice(0, 7);
+        if (nextMonth !== month) {
+          const momList = [];
+          let bestAsset = null, bestM = -Infinity;
+          for (const asset of riskAssets) {
+            const m = momentumAt(asset, date);
+            momList.push({ key: asset.key, code: asset.code, name: asset.name, momentumPct: m == null ? null : r2(m * 100) });
+            if (m != null && m > bestM) { bestM = m; bestAsset = asset; }
+          }
+          const targetAsset = (bestAsset && bestM > 0) ? bestAsset : (safeAsset || null);
+          const signals = [];
+          if (bestAsset) signals.push('126일 모멘텀 1위 ' + bestAsset.name + ' ' + (bestM * 100).toFixed(2) + '%');
+          if (bestAsset && bestM > 0) signals.push('최고 모멘텀 > 0% → ' + targetAsset.name + ' 95% 투자');
+          else signals.push('모든 위험자산 모멘텀 ≤ 0% → ' + (targetAsset ? targetAsset.name + ' 대피' : '현금 대피'));
+          pending = {
+            targetAsset, signalDate: date, momentum: momList,
+            bestCode: bestAsset ? bestAsset.code : null,
+            bestMomentumPct: bestAsset ? r2(bestM * 100) : null,
+            signals,
+          };
+          lastSignal = {
+            signalDate: date, targetCode: targetAsset ? targetAsset.code : null,
+            targetName: targetAsset ? targetAsset.name : '현금',
+            bestCode: pending.bestCode, bestMomentumPct: pending.bestMomentumPct,
+            momentum: momList, signals,
+          };
+        }
+      }
+
+      /* 3) 종가 평가 */
+      let lastClose = null;
+      if (holding) {
+        const bi = holding.asset.idxByDate.get(date);
+        if (bi !== undefined) holding.lastClose = holding.asset.bars[bi].close;
+        lastClose = holding.lastClose != null ? holding.lastClose : holding.entryPrice;
+      }
+      const investedValue = holding ? holding.qty * lastClose : 0;
+      const equity = cash + investedValue;
+      if (equity > peakEquity) peakEquity = equity;
+      const drawdownPct = peakEquity > 0 ? (equity / peakEquity - 1) * 100 : 0;
+      curve.push({
+        date, equity: r2(equity), cash: r2(cash), invested: r2(investedValue),
+        positions: holding ? 1 : 0, drawdownPct: r2(drawdownPct),
+        benchmark: benchEquity[t] != null ? benchEquity[t] : null,
+        holdingCode: holding ? holding.asset.code : null,
+      });
+    }
+
+    const endT = calendar.length - 1;
+    const endDate = calendar[endT];
+    const finalEquity = curve[endT].equity;
+    const totalReturn = finalEquity - initialCapital;
+    const totalReturnPct = initialCapital > 0 ? (finalEquity / initialCapital - 1) * 100 : 0;
+    const mddPct = curve.reduce((m, p) => Math.min(m, p.drawdownPct), 0);
+    const st = closedStats(closedPositions);
+    const benchmarkDiffPct = (benchmarkOut.totalReturnPct != null) ? r2(totalReturnPct - benchmarkOut.totalReturnPct) : null;
+
+    const lastHoldingClose = holding ? (holding.lastClose != null ? holding.lastClose : holding.entryPrice) : null;
+    const openPositions = holding ? [{
+      code: holding.asset.code, name: holding.asset.name,
+      qty: holding.qty, entryDate: holding.entryDate, entryPrice: r2(holding.entryPrice),
+      costBasis: r2(holding.costBasis),
+      lastDate: endDate, lastClose: r2(lastHoldingClose),
+      value: r2(holding.qty * lastHoldingClose),
+      unrealizedPnl: r2((lastHoldingClose - holding.entryPrice) * holding.qty),
+      unrealizedPnlPct: r2(holding.entryPrice > 0 ? (lastHoldingClose / holding.entryPrice - 1) * 100 : 0),
+      holdingDays: endT - holding.entryT, signals: holding.signals || [],
+    }] : [];
+    const state = {
+      asOf: endDate,
+      initialCapital,
+      cash: r2(cash),
+      invested: r2(curve[endT].invested),
+      equity: finalEquity,
+      qty: holding ? holding.qty : 0,
+      holdingCode: holding ? holding.asset.code : null,
+      holdingName: holding ? holding.asset.name : null,
+      lookbackDays: R.lookbackDays,
+      investPct: R.investPct,
+      lastSignal,
+      pendingTarget: pending ? { code: pending.targetAsset ? pending.targetAsset.code : null, name: pending.targetAsset ? pending.targetAsset.name : '현금' } : null,
+      riskAssets: riskAssets.map(a => ({ key: a.key, code: a.code, name: a.name })),
+      safeAsset: safeAsset ? { key: safeAsset.key, code: safeAsset.code, name: safeAsset.name } : null,
+    };
+
+    return {
+      ok: true,
+      key: 'dualMomentum',
+      initialCapital,
+      startDate: calendar[0],
+      endDate,
+      tradingDays: calendar.length,
+      periodOffset: cal.offset,
+      warmupBars: cal.warmupBars,
+      finalEquity: r2(finalEquity),
+      totalReturn: r2(totalReturn),
+      totalReturnPct: r2(totalReturnPct),
+      mddPct: r2(mddPct),
+      trades: st.tradeCount,
+      wins: st.wins.length,
+      losses: st.losses.length,
+      flat: st.flat.length,
+      winRatePct: st.winRatePct,
+      profitFactor: st.profitFactor,
+      profitFactorInfinite: st.grossLoss === 0 && st.grossProfit > 0,
+      avgWinPct: st.avgWinPct,
+      avgLossPct: st.avgLossPct,
+      bestTradePct: st.bestTrade ? r2(st.bestTrade.pnlPct) : null,
+      worstTradePct: st.worstTrade ? r2(st.worstTrade.pnlPct) : null,
+      totalFees: r2(totalFees),
+      totalTax: r2(totalTax),
+      exitEvents: exitLog.length,
+      equityCurve: curve,
+      benchmark: benchmarkOut,
+      benchmarkDiffPct,
+      tradeLog: exitLog.slice(-30).reverse(),
+      closedTrades: closedPositions.slice().reverse(),
+      openPositions,
+      state,
+      disclaimer: DISCLAIMER,
+    };
+  }
+
+  /**
+   * v3 B. 핵심+위성 70:30 하이브리드 — backtestCoreSatellite(seriesByCode, opts)
+   *  · 핵심 70%: v2 ② indexSwitch(KODEX 200 + SMA60 2일 이탈) · 위성 30%: v2 ① trendSwing(저회전 개별주)
+   *  · 두 구성 전략의 일봉 수익률을 70:30 가중 합성하고, 매년 첫 거래일 70:30으로 리밸런싱한다.
+   *  · 리밸런싱 비용: 회전금액(매도=매수) × 0.015% × 2(매도·매수 각 1회, 증권거래세 0%)을 합성 자산에서 차감.
+   *  · 구성 전략의 수수료·세금은 각 전략의 일봉 수익률에 이미 반영돼 있고, 합성 손익에도 그대로 반영된다.
+   */
+  function backtestCoreSatellite(seriesByCode, opts) {
+    opts = opts || {};
+    const R = V3_RULES.coreSatellite;
+    const wCore = R.corePct / 100;
+    const wSat = R.satellitePct / 100;
+    const idx = backtestIndexSwitch(seriesByCode, opts);
+    if (!idx || idx.ok !== true) return { ok: false, error: '핵심(indexSwitch) 계산 실패: ' + ((idx && idx.error) || '데이터 없음') };
+    const ts = backtestTrendSwing(seriesByCode, opts);
+    if (!ts || ts.ok !== true) return { ok: false, error: '위성(trendSwing) 계산 실패: ' + ((ts && ts.error) || '데이터 없음') };
+    const cI = idx.equityCurve || [];
+    const cT = ts.equityCurve || [];
+    if (cI.length !== cT.length || !cI.length) return { ok: false, error: '구성 전략 곡선 길이가 다릅니다.' };
+    for (let i = 0; i < cI.length; i++) {
+      if (cI[i].date !== cT[i].date) return { ok: false, error: '구성 전략 곡선 날짜가 다릅니다: ' + cI[i].date + ' / ' + cT[i].date };
+    }
+
+    const initialCapital = idx.initialCapital || INITIAL_CAPITAL;
+    const N = cI.length;
+    let V = initialCapital;
+    let wI = wCore, wT = wSat;
+    let peakEquity = initialCapital;
+    const curve = [];
+    const rebalances = [];
+    let rebalanceCostTotal = 0;
+
+    for (let t = 0; t < N; t++) {
+      const date = cI[t].date;
+      if (t > 0) {
+        // 매년 첫 거래일 70:30 리밸런싱 — 전일 종가 기준으로 가중치가 드리프트한 만큼 매매하고 비용을 차감한다.
+        if (String(date).slice(0, 4) !== String(cI[t - 1].date).slice(0, 4)) {
+          const drift = Math.abs(wI - wCore);
+          const turnover = drift * V;                              // 한쪽(매도=매수) 회전금액
+          const cost = turnover * (R.rebalanceFeePct / 100) * 2;   // 매도 0.015% + 매수 0.015%
+          if (cost > 0) { V -= cost; rebalanceCostTotal += cost; }
+          rebalances.push({
+            date, fromCorePct: r2(wI * 100), fromSatellitePct: r2(wT * 100),
+            toCorePct: R.corePct, toSatellitePct: R.satellitePct,
+            turnover: r2(turnover), cost: r2(cost),
+          });
+          wI = wCore; wT = wSat;
+        }
+        const eI0 = cI[t - 1].equity, eI1 = cI[t].equity;
+        const eT0 = cT[t - 1].equity, eT1 = cT[t].equity;
+        const rI = (eI0 > 0 && eI1 != null) ? (eI1 / eI0 - 1) : 0;
+        const rT = (eT0 > 0 && eT1 != null) ? (eT1 / eT0 - 1) : 0;
+        const pr = wI * rI + wT * rT;
+        V = V * (1 + pr);
+        const denom = 1 + pr;
+        if (denom > 0) { wI = wI * (1 + rI) / denom; wT = wT * (1 + rT) / denom; }
+      }
+      if (V > peakEquity) peakEquity = V;
+      const drawdownPct = peakEquity > 0 ? (V / peakEquity - 1) * 100 : 0;
+      curve.push({
+        date, equity: r2(V), cash: 0, invested: r2(V), positions: 2,
+        drawdownPct: r2(drawdownPct),
+        benchmark: cI[t].benchmark != null ? cI[t].benchmark : null,
+        corePct: r2(wI * 100), satellitePct: r2(wT * 100),
+      });
+    }
+
+    const endT = N - 1;
+    const endDate = cI[endT].date;
+    const finalEquity = curve[endT].equity;
+    const totalReturn = finalEquity - initialCapital;
+    const totalReturnPct = initialCapital > 0 ? (finalEquity / initialCapital - 1) * 100 : 0;
+    const mddPct = curve.reduce((m, p) => Math.min(m, p.drawdownPct), 0);
+    // 구성 전략 비용은 70:30 가중 근사(각 전략의 100만 원 기준 비용 × 가중치) + 리밸런싱 비용
+    const totalFees = r2(wCore * (idx.totalFees || 0) + wSat * (ts.totalFees || 0) + rebalanceCostTotal);
+    const totalTax = r2(wCore * (idx.totalTax || 0) + wSat * (ts.totalTax || 0));
+    const benchmarkOut = idx.benchmark || null;
+    const benchmarkDiffPct = (benchmarkOut && benchmarkOut.totalReturnPct != null) ? r2(totalReturnPct - benchmarkOut.totalReturnPct) : null;
+
+    const state = {
+      asOf: endDate,
+      initialCapital,
+      equity: finalEquity,
+      corePct: r2(wI * 100),
+      satellitePct: r2(wT * 100),
+      rebalances: rebalances.length,
+      rebalanceCostTotal: r2(rebalanceCostTotal),
+      components: {
+        core: { key: 'indexSwitch', finalEquity: idx.finalEquity, totalReturnPct: idx.totalReturnPct, trades: idx.trades, mddPct: idx.mddPct },
+        satellite: { key: 'trendSwing', finalEquity: ts.finalEquity, totalReturnPct: ts.totalReturnPct, trades: ts.trades, mddPct: ts.mddPct },
+      },
+    };
+
+    return {
+      ok: true,
+      key: 'coreSatellite',
+      initialCapital,
+      startDate: cI[0].date,
+      endDate,
+      tradingDays: N,
+      periodOffset: idx.periodOffset,
+      warmupBars: idx.warmupBars,
+      finalEquity: r2(finalEquity),
+      totalReturn: r2(totalReturn),
+      totalReturnPct: r2(totalReturnPct),
+      mddPct: r2(mddPct),
+      trades: (idx.trades || 0) + (ts.trades || 0),   // 구성 전략의 실제 청산 거래 수 합(합성 자체의 승률·손익비는 없음)
+      wins: null,
+      losses: null,
+      flat: null,
+      winRatePct: null,
+      profitFactor: null,
+      profitFactorInfinite: false,
+      avgWinPct: null,
+      avgLossPct: null,
+      bestTradePct: null,
+      worstTradePct: null,
+      totalFees,
+      totalTax,
+      exitEvents: (idx.exitEvents || 0) + (ts.exitEvents || 0),
+      rebalances: rebalances.length,
+      rebalanceCostTotal: r2(rebalanceCostTotal),
+      rebalanceList: rebalances,
+      equityCurve: curve,
+      benchmark: benchmarkOut,
+      benchmarkDiffPct,
+      tradeLog: [],
+      closedTrades: [],
+      openPositions: [],
+      state,
+      disclaimer: DISCLAIMER,
+    };
+  }
+
+  /** v3 C 진입 조건 — 종가 < BB 하한 AND RSI(14) < 35 AND ADX(14) < 35 (칼날 회피) */
+  function meanReversionEntryOk(close, lower, rsi, adx) {
+    const R = V3_RULES.meanReversion;
+    return lower != null && rsi != null && adx != null &&
+      close < lower && rsi < R.rsiEntryMax && adx < R.adxMax;
+  }
+
+  /** v3 C 종가 청산 조건 — 종가 ≥ BB 중심(SMA20) → '밴드중심회귀', RSI(14) > 60 → 'RSI과매수' (우선순위: 밴드 중심) */
+  function meanReversionExitReason(close, mid, rsi) {
+    if (mid != null && close >= mid) return '밴드중심회귀';
+    if (rsi != null && rsi > V3_RULES.meanReversion.rsiExitMin) return 'RSI과매수';
+    return null;
+  }
+
+  /** v3 D 진입 조건 — 종가 > 직전 20거래일 고가 AND SuperTrend 상승(dir=1) AND ADX(14) ≥ 20 */
+  function turtleEntryOk(close, priorHigh20, stDir, adx) {
+    return priorHigh20 != null && adx != null &&
+      close > priorHigh20 && stDir === 1 && adx >= V3_RULES.turtleAdx.adxMin;
+  }
+
+  /** v3 D 청산 조건 — SuperTrend 하락(dir=−1) 전환 OR 종가 < 직전 10거래일 저가 */
+  function turtleExitReason(close, priorLow10, stDir) {
+    const stFlip = stDir === -1;
+    const lowBreak = priorLow10 != null && close < priorLow10;
+    if (!stFlip && !lowBreak) return null;
+    if (stFlip && lowBreak) return 'ST하락·10일저가';
+    return stFlip ? 'ST하락' : '10일저가이탈';
+  }
+
+  /**
+   * v3 C. 볼린저·RSI·ADX 역추세 — backtestMeanReversion(seriesByCode, opts) · KODEX 200(069500) 단일
+   *  · 진입(종가): 종가 < BB(20, 2) 하단 AND RSI(14) < 35 AND ADX(14) < 35 → 다음 거래일 시가 가용 현금의 90% 매수
+   *  · 청산(종가): 종가 ≥ BB 중심(SMA20) OR RSI(14) > 60 → 다음 거래일 시가 전량 매도
+   *  · 손절: 진입가 -5% — 장중 저가가 닿으면 그 가격(갭 하락이면 시가)에 즉시 청산
+   *  · 비용: 국내 상장 ETF 매수 0.015% · 매도 0.015% · 증권거래세 0%
+   */
+  function backtestMeanReversion(seriesByCode, opts) {
+    opts = opts || {};
+    const IND = getIndicators();
+    if (!IND) return { ok: false, error: '지표 모듈(indicators.js)을 불러오지 못했습니다.' };
+    const R = V3_RULES.meanReversion;
+    const initialCapital = num(opts.capital) > 0 ? num(opts.capital) : INITIAL_CAPITAL;
+    const reserveCash = initialCapital * (R.reservePct / 100);
+    const backtestDays = Math.max(5, Math.round(num(opts.backtestDays) || RULES.backtestDays));
+    const etfCode = String(opts.etfCode || R.code);
+    const benchmarkCode = String(opts.benchmarkCode || '069500');
+
+    const map = normalizeSeries(seriesByCode);
+    const etf = map.get(etfCode) || map.get('069500');
+    if (!etf || !etf.bars.length) return { ok: false, error: 'KODEX 200(' + etfCode + ') 일봉이 없습니다.' };
+    const bars = etf.bars;
+    const closes = bars.map(b => b.close);
+    const idxByDate = new Map();
+    bars.forEach((b, i) => idxByDate.set(b.date, i));
+    const bb = IND.bollinger(closes, R.bbPeriod, R.bbMult);
+    const rsiArr = IND.rsi(bars, R.rsiPeriod);
+    const adxObj = IND.adx(bars, R.adxPeriod);
+    const adxArr = (adxObj && Array.isArray(adxObj.adx)) ? adxObj.adx : [];
+
+    const cal = sharedCalendar(map, backtestDays, opts.periodOffset);
+    const calendar = cal.calendar;
+    if (calendar.length < 2) return { ok: false, error: '공통 거래일이 부족합니다.' };
+
+    const benchmarkSource = map.get(benchmarkCode) || etf;
+    let benchIdxByDate = null;
+    if (benchmarkSource) {
+      benchIdxByDate = new Map();
+      benchmarkSource.bars.forEach((b, i) => benchIdxByDate.set(b.date, i));
+    }
+    const bench = buildSimpleBenchmark(calendar, benchmarkSource, benchIdxByDate, [], initialCapital);
+    const benchmarkOut = bench.benchmarkOut;
+    const benchEquity = bench.benchEquity;
+
+    let cash = initialCapital;
+    let qty = 0;
+    let entry = null;
+    let pending = null;          // 'buy' | 'sell'
+    let pendingReason = null;
+    let lastClose = null;
+    const closedPositions = [];
+    const exitLog = [];
+    const curve = [];
+    let totalFees = 0, totalTax = 0;
+    let peakEquity = initialCapital;
+
+    function sellAll(price, date, t, reason) {
+      if (!(qty > 0) || !entry) return;
+      const gross = price * qty;
+      const fee = gross * (R.sellPct / 100);
+      const tax = gross * (R.taxPct / 100);
+      const proceeds = gross - fee - tax;
+      cash += proceeds; totalFees += fee; totalTax += tax;
+      const pnl = proceeds - entry.costBasis;
+      const pnlPct = entry.costBasis > 0 ? (pnl / entry.costBasis) * 100 : 0;
+      const hd = t - entry.t;
+      const leg = {
+        date, code: etf.code, name: etf.name,
+        entryDate: entry.date, entryPrice: r2(entry.price),
+        exitPrice: r2(price), qty,
+        pnl: r2(pnl), pnlPct: r2(pnlPct), reason, phase: 'open',
+        holdingDays: hd, partial: false, remainingQty: 0,
+      };
+      exitLog.push(leg);
+      closedPositions.push({
+        code: etf.code, name: etf.name,
+        entryDate: entry.date, exitDate: date,
+        entryPrice: r2(entry.price), exitPrice: r2(price), qty,
+        pnl: r2(pnl), pnlPct: r2(pnlPct),
+        costBasis: r2(entry.costBasis), proceeds: r2(proceeds),
+        fees: r2(entry.fee + fee), tax: r2(tax),
+        finalReason: reason, legs: [leg], holdingDays: hd, signals: entry.signals,
+      });
+      qty = 0; entry = null; pending = null; pendingReason = null;
+    }
+
+    for (let t = 0; t < calendar.length; t++) {
+      const date = calendar[t];
+      const bi = idxByDate.get(date);
+      const bar = bi !== undefined ? bars[bi] : null;
+
+      /* 1) 시가 — 전일 종가 신호 체결 */
+      if (bar) {
+        if (pending === 'sell' && qty > 0) {
+          sellAll(bar.open, date, t, pendingReason || '신호청산');
+        } else if (pending === 'buy' && qty === 0) {
+          const px = bar.open;
+          const budget = Math.min(cash - reserveCash, cash * (R.investPct / 100));
+          const buyQty = budget > 0 ? Math.floor(budget / (px * (1 + R.buyPct / 100))) : 0;
+          if (buyQty >= 1) {
+            const gross = px * buyQty;
+            const fee = gross * (R.buyPct / 100);
+            const total = gross + fee;
+            if (total <= cash - reserveCash + 1e-6) {
+              cash -= total; totalFees += fee; qty = buyQty;
+              entry = {
+                date, price: px, t, costBasis: total, fee,
+                stopPrice: r2(px * (1 - R.stopLossPct / 100)),
+                signals: ['종가 < BB 하단', 'RSI(14) < 35', 'ADX(14) < 35'],
+              };
+            }
+          }
+          pending = null; pendingReason = null;
+        } else if (pending) {
+          pending = null; pendingReason = null;
+        }
+      }
+
+      /* 2) 장중 — -5% 손절(저가 터치, 갭 하락은 시가 체결) */
+      if (bar && qty > 0 && entry && bar.low <= entry.stopPrice) {
+        const fill = bar.open <= entry.stopPrice ? bar.open : entry.stopPrice;
+        sellAll(fill, date, t, '손절');
+      }
+
+      /* 3) 종가 — 진입/청산 신호 */
+      if (bar) {
+        const c = bar.close;
+        lastClose = c;
+        const mid = bb.mid ? bb.mid[bi] : null;
+        const lower = bb.lower ? bb.lower[bi] : null;
+        const rsiV = rsiArr[bi];
+        const adxV = adxArr[bi];
+        if (qty > 0 && entry && !pending) {
+          var mrExit = meanReversionExitReason(c, mid, rsiV);
+          if (mrExit) { pending = 'sell'; pendingReason = mrExit; }
+        } else if (qty === 0) {
+          if (meanReversionEntryOk(c, lower, rsiV, adxV)) {
+            pending = 'buy'; pendingReason = null;
+          }
+        }
+      }
+
+      /* 4) 종가 평가 */
+      const investedValue = qty > 0 && lastClose != null ? qty * lastClose : 0;
+      const equity = cash + investedValue;
+      if (equity > peakEquity) peakEquity = equity;
+      const drawdownPct = peakEquity > 0 ? (equity / peakEquity - 1) * 100 : 0;
+      curve.push({
+        date, equity: r2(equity), cash: r2(cash), invested: r2(investedValue),
+        positions: qty > 0 ? 1 : 0, drawdownPct: r2(drawdownPct),
+        benchmark: benchEquity[t] != null ? benchEquity[t] : null,
+      });
+    }
+
+    const endT = calendar.length - 1;
+    const endDate = calendar[endT];
+    const finalEquity = curve[endT].equity;
+    const totalReturn = finalEquity - initialCapital;
+    const totalReturnPct = initialCapital > 0 ? (finalEquity / initialCapital - 1) * 100 : 0;
+    const mddPct = curve.reduce((m, p) => Math.min(m, p.drawdownPct), 0);
+    const st = closedStats(closedPositions);
+    const benchmarkDiffPct = (benchmarkOut.totalReturnPct != null) ? r2(totalReturnPct - benchmarkOut.totalReturnPct) : null;
+
+    const openPositions = qty > 0 && entry ? [{
+      code: etf.code, name: etf.name,
+      qty, entryDate: entry.date, entryPrice: r2(entry.price),
+      costBasis: r2(entry.costBasis),
+      lastDate: endDate, lastClose: r2(lastClose),
+      value: r2(qty * lastClose),
+      unrealizedPnl: r2((lastClose - entry.price) * qty),
+      unrealizedPnlPct: r2(entry.price > 0 ? (lastClose / entry.price - 1) * 100 : 0),
+      holdingDays: endT - entry.t,
+      stopPrice: r2(entry.stopPrice), stopPct: R.stopLossPct,
+      signals: entry.signals,
+    }] : [];
+    const state = {
+      asOf: endDate,
+      initialCapital,
+      cash: r2(cash),
+      invested: r2(curve[endT].invested),
+      equity: finalEquity,
+      reserveCash: r2(reserveCash),
+      qty, lastClose: lastClose != null ? r2(lastClose) : null,
+      stopPrice: entry ? r2(entry.stopPrice) : null,
+      positions: openPositions,
+    };
+
+    return {
+      ok: true,
+      key: 'meanReversion',
+      initialCapital,
+      startDate: calendar[0],
+      endDate,
+      tradingDays: calendar.length,
+      periodOffset: cal.offset,
+      warmupBars: cal.warmupBars,
+      finalEquity: r2(finalEquity),
+      totalReturn: r2(totalReturn),
+      totalReturnPct: r2(totalReturnPct),
+      mddPct: r2(mddPct),
+      trades: st.tradeCount,
+      wins: st.wins.length,
+      losses: st.losses.length,
+      flat: st.flat.length,
+      winRatePct: st.winRatePct,
+      profitFactor: st.profitFactor,
+      profitFactorInfinite: st.grossLoss === 0 && st.grossProfit > 0,
+      avgWinPct: st.avgWinPct,
+      avgLossPct: st.avgLossPct,
+      bestTradePct: st.bestTrade ? r2(st.bestTrade.pnlPct) : null,
+      worstTradePct: st.worstTrade ? r2(st.worstTrade.pnlPct) : null,
+      totalFees: r2(totalFees),
+      totalTax: r2(totalTax),
+      exitEvents: exitLog.length,
+      equityCurve: curve,
+      benchmark: benchmarkOut,
+      benchmarkDiffPct,
+      tradeLog: exitLog.slice(-30).reverse(),
+      closedTrades: closedPositions.slice().reverse(),
+      openPositions,
+      state,
+      disclaimer: DISCLAIMER,
+    };
+  }
+
+  /**
+   * v3 D. 돈키언·슈퍼트렌드·ADX 추세추종 — backtestTurtleAdx(seriesByCode, opts)
+   *  · 대상: KODEX 200(069500) + 미국 주식 ETF(133690) — 슬롯당 최대 45%(450,000원) · 총 투입 90% · 예비 현금 10%
+   *  · 진입(종가): 종가 > 직전 20거래일 고가 AND SuperTrend(10, 3) 상승 AND ADX(14) ≥ 20 → 다음 거래일 시가 매수
+   *  · 청산(종가): SuperTrend 하락 전환 OR 종가 < 직전 10거래일 저가 → 다음 거래일 시가 전량 매도
+   *  · 두 슬롯은 서로 독립적으로 진입/청산하고, 현금·투입 상한(900,000원)과 예비 현금(100,000원)만 공유한다.
+   *  · 비용: 국내 상장 ETF 매수 0.015% · 매도 0.015% · 증권거래세 0%
+   */
+  function backtestTurtleAdx(seriesByCode, opts) {
+    opts = opts || {};
+    const IND = getIndicators();
+    if (!IND) return { ok: false, error: '지표 모듈(indicators.js)을 불러오지 못했습니다.' };
+    const R = V3_RULES.turtleAdx;
+    const initialCapital = num(opts.capital) > 0 ? num(opts.capital) : INITIAL_CAPITAL;
+    const reserveCash = initialCapital * (R.reservePct / 100);
+    const investCap = initialCapital * (R.totalPct / 100);
+    const slotBudget = initialCapital * (R.slotPct / 100);
+    const backtestDays = Math.max(5, Math.round(num(opts.backtestDays) || RULES.backtestDays));
+    const benchmarkCode = String(opts.benchmarkCode || '069500');
+    const codeOf = spec => String((opts.codes && opts.codes[spec.key]) || spec.code);
+
+    const map = normalizeSeries(seriesByCode);
+    const benchmarkSource = map.get(benchmarkCode) || map.get('069500');
+    const assets = [];
+    for (const spec of (R.assets || [])) {
+      const s = map.get(codeOf(spec));
+      if (!s || !s.bars.length) continue;
+      const idxByDate = new Map();
+      s.bars.forEach((b, i) => idxByDate.set(b.date, i));
+      let stObj = null, adxObj = null;
+      try { stObj = IND.supertrend(s.bars, R.stPeriod, R.stMult); } catch (e) { stObj = null; }
+      try { adxObj = IND.adx(s.bars, R.adxPeriod); } catch (e) { adxObj = null; }
+      assets.push({
+        key: spec.key, code: s.code, name: s.name || spec.name || s.code,
+        bars: s.bars, idxByDate,
+        stDir: (stObj && Array.isArray(stObj.dir)) ? stObj.dir : [],
+        adx: (adxObj && Array.isArray(adxObj.adx)) ? adxObj.adx : [],
+        pos: null, pendingEntry: null, pendingExit: null, lastClose: null,
+      });
+    }
+    if (!assets.length) return { ok: false, error: '터틀+ADX 자산 ETF 일봉이 없습니다.' };
+
+    const cal = sharedCalendar(map, backtestDays, opts.periodOffset);
+    const calendar = cal.calendar;
+    if (calendar.length < 2) return { ok: false, error: '공통 거래일이 부족합니다.' };
+
+    let benchIdxByDate = null;
+    if (benchmarkSource) {
+      benchIdxByDate = new Map();
+      benchmarkSource.bars.forEach((b, i) => benchIdxByDate.set(b.date, i));
+    }
+    const bench = buildSimpleBenchmark(calendar, benchmarkSource, benchIdxByDate, assets, initialCapital);
+    const benchmarkOut = bench.benchmarkOut;
+    const benchEquity = bench.benchEquity;
+
+    let cash = initialCapital;
+    const closedPositions = [];
+    const exitLog = [];
+    const curve = [];
+    let totalFees = 0, totalTax = 0;
+    let peakEquity = initialCapital;
+
+    function sellSlot(a, price, date, t, reason) {
+      const pos = a.pos;
+      if (!pos || !(pos.qty > 0)) return;
+      const gross = price * pos.qty;
+      const fee = gross * (R.sellPct / 100);
+      const tax = gross * (R.taxPct / 100);
+      const proceeds = gross - fee - tax;
+      cash += proceeds; totalFees += fee; totalTax += tax;
+      const pnl = proceeds - pos.costBasis;
+      const pnlPct = pos.costBasis > 0 ? (pnl / pos.costBasis) * 100 : 0;
+      const hd = t - pos.t;
+      const leg = {
+        date, code: a.code, name: a.name,
+        entryDate: pos.entryDate, entryPrice: r2(pos.entryPrice),
+        exitPrice: r2(price), qty: pos.qty,
+        pnl: r2(pnl), pnlPct: r2(pnlPct), reason, phase: 'open',
+        holdingDays: hd, partial: false, remainingQty: 0,
+      };
+      exitLog.push(leg);
+      closedPositions.push({
+        code: a.code, name: a.name,
+        entryDate: pos.entryDate, exitDate: date,
+        entryPrice: r2(pos.entryPrice), exitPrice: r2(price), qty: pos.qty,
+        pnl: r2(pnl), pnlPct: r2(pnlPct),
+        costBasis: r2(pos.costBasis), proceeds: r2(proceeds),
+        fees: r2(pos.fee + fee), tax: r2(tax),
+        finalReason: reason, legs: [leg], holdingDays: hd, signals: pos.signals || [],
+      });
+      a.pos = null; a.pendingExit = null;
+    }
+
+    for (let t = 0; t < calendar.length; t++) {
+      const date = calendar[t];
+
+      /* 1) 시가 — 전일 종가 청산 신호 먼저 체결(현금 확보) → 진입 신호 체결 */
+      for (const a of assets) {
+        if (!a.pos || !a.pendingExit) continue;
+        const bi = a.idxByDate.get(date);
+        if (bi === undefined) continue;
+        sellSlot(a, a.bars[bi].open, date, t, a.pendingExit.reason);
+      }
+      for (const a of assets) {
+        if (a.pos || !a.pendingEntry) continue;
+        const bi = a.idxByDate.get(date);
+        if (bi === undefined) continue;
+        const px = a.bars[bi].open;
+        if (!(px > 0)) { a.pendingEntry = null; continue; }
+        const investedCost = assets.reduce((s, x) => s + (x.pos ? x.pos.costBasis : 0), 0);
+        const budget = Math.min(slotBudget, investCap - investedCost, cash - reserveCash);
+        if (!(budget > 0)) { a.pendingEntry = null; continue; }
+        const qty = Math.floor(budget / (px * (1 + R.buyPct / 100)));
+        if (qty < 1) { a.pendingEntry = null; continue; }
+        const buy = calcBuy(px, qty);
+        if (buy.total > cash - reserveCash + 1e-6) { a.pendingEntry = null; continue; }
+        cash -= buy.total; totalFees += buy.fee;
+        a.pos = {
+          qty, entryPrice: px, entryDate: date, t,
+          costBasis: buy.total, fee: buy.fee,
+          signals: a.pendingEntry.signals || [], lastClose: px,
+        };
+        a.pendingEntry = null;
+      }
+
+      /* 2) 종가 — 슬롯별 청산/진입 신호 판정 + 종가 평가 */
+      let investedValue = 0;
+      for (const a of assets) {
+        const bi = a.idxByDate.get(date);
+        if (bi !== undefined) {
+          const bar = a.bars[bi];
+          a.lastClose = bar.close;
+          if (a.pos && !a.pendingExit) {
+            const dir = a.stDir[bi];
+            const low10 = priorLow(a.bars, bi, R.donchianExit);
+            const exReason = turtleExitReason(bar.close, low10, dir);
+            if (exReason) {
+              a.pendingExit = {
+                reason: exReason, signalDate: date, stDir: dir != null ? dir : null,
+                priorLow10: low10 != null ? r2(low10) : null,
+              };
+            }
+          } else if (!a.pos && !a.pendingEntry && t < calendar.length - 1) {
+            const high20 = priorHigh(a.bars, bi, R.donchianEntry);
+            const dir = a.stDir[bi];
+            const adxV = a.adx[bi];
+            if (turtleEntryOk(bar.close, high20, dir, adxV)) {
+              a.pendingEntry = {
+                signalDate: date, priorHigh20: r2(high20), adx: r2(adxV), stDir: dir,
+                signals: ['Donchian 20일 고가 돌파', 'SuperTrend 상승', 'ADX(14) ≥ 20'],
+              };
+            }
+          }
+        }
+        if (a.pos) investedValue += a.pos.qty * (a.lastClose != null ? a.lastClose : a.pos.entryPrice);
+      }
+      const equity = cash + investedValue;
+      if (equity > peakEquity) peakEquity = equity;
+      const drawdownPct = peakEquity > 0 ? (equity / peakEquity - 1) * 100 : 0;
+      curve.push({
+        date, equity: r2(equity), cash: r2(cash), invested: r2(investedValue),
+        positions: assets.filter(a => a.pos).length,
+        drawdownPct: r2(drawdownPct),
+        benchmark: benchEquity[t] != null ? benchEquity[t] : null,
+      });
+    }
+
+    const endT = calendar.length - 1;
+    const endDate = calendar[endT];
+    const finalEquity = curve[endT].equity;
+    const totalReturn = finalEquity - initialCapital;
+    const totalReturnPct = initialCapital > 0 ? (finalEquity / initialCapital - 1) * 100 : 0;
+    const mddPct = curve.reduce((m, p) => Math.min(m, p.drawdownPct), 0);
+    const st = closedStats(closedPositions);
+    const benchmarkDiffPct = (benchmarkOut.totalReturnPct != null) ? r2(totalReturnPct - benchmarkOut.totalReturnPct) : null;
+
+    const openPositions = [];
+    for (const a of assets) {
+      if (!a.pos) continue;
+      const lc = a.lastClose != null ? a.lastClose : a.pos.entryPrice;
+      openPositions.push({
+        code: a.code, name: a.name, qty: a.pos.qty,
+        entryDate: a.pos.entryDate, entryPrice: r2(a.pos.entryPrice),
+        costBasis: r2(a.pos.costBasis), lastDate: endDate, lastClose: r2(lc),
+        value: r2(a.pos.qty * lc),
+        unrealizedPnl: r2((lc - a.pos.entryPrice) * a.pos.qty),
+        unrealizedPnlPct: r2(a.pos.entryPrice > 0 ? (lc / a.pos.entryPrice - 1) * 100 : 0),
+        holdingDays: endT - a.pos.t,
+        pendingExit: a.pendingExit || null,
+        signals: a.pos.signals || [],
+      });
+    }
+    const state = {
+      asOf: endDate,
+      initialCapital,
+      cash: r2(cash),
+      invested: r2(curve[endT].invested),
+      equity: finalEquity,
+      reserveCash: r2(reserveCash),
+      investCap: r2(investCap),
+      slotBudget: r2(slotBudget),
+      maxPositions: assets.length,
+      freeSlots: assets.filter(a => !a.pos).length,
+      positions: openPositions,
+      assets: assets.map(a => ({
+        key: a.key, code: a.code, name: a.name,
+        holding: !!a.pos,
+        pendingEntry: a.pendingEntry ? { signalDate: a.pendingEntry.signalDate, priorHigh20: a.pendingEntry.priorHigh20, adx: a.pendingEntry.adx } : null,
+        pendingExit: a.pendingExit ? { reason: a.pendingExit.reason, signalDate: a.pendingExit.signalDate } : null,
+      })),
+    };
+
+    return {
+      ok: true,
+      key: 'turtleAdx',
+      initialCapital,
+      startDate: calendar[0],
+      endDate,
+      tradingDays: calendar.length,
+      periodOffset: cal.offset,
+      warmupBars: cal.warmupBars,
+      finalEquity: r2(finalEquity),
+      totalReturn: r2(totalReturn),
+      totalReturnPct: r2(totalReturnPct),
+      mddPct: r2(mddPct),
+      trades: st.tradeCount,
+      wins: st.wins.length,
+      losses: st.losses.length,
+      flat: st.flat.length,
+      winRatePct: st.winRatePct,
+      profitFactor: st.profitFactor,
+      profitFactorInfinite: st.grossLoss === 0 && st.grossProfit > 0,
+      avgWinPct: st.avgWinPct,
+      avgLossPct: st.avgLossPct,
+      bestTradePct: st.bestTrade ? r2(st.bestTrade.pnlPct) : null,
+      worstTradePct: st.worstTrade ? r2(st.worstTrade.pnlPct) : null,
+      totalFees: r2(totalFees),
+      totalTax: r2(totalTax),
+      exitEvents: exitLog.length,
+      equityCurve: curve,
+      benchmark: benchmarkOut,
+      benchmarkDiffPct,
+      tradeLog: exitLog.slice(-30).reverse(),
+      closedTrades: closedPositions.slice().reverse(),
+      openPositions,
+      state,
+      disclaimer: DISCLAIMER,
+    };
+  }
+
   return {
-    INITIAL_CAPITAL, FEES, RULES, V2_RULES, V2_FEES, DISCLAIMER, RULE_TEXT,
+    INITIAL_CAPITAL, FEES, RULES, V2_RULES, V2_FEES, V3_RULES, DISCLAIMER, RULE_TEXT,
     calcBuy, calcSell, roundTripCostPct,
     atrWilder, computeIndicators,
     evalTrend, evalTiming, evaluateEntry,
     stopPctFor, buildPricePlan, compareCandidates,
     normalizeSeries, sliceCalendar, computeYearlyReturns,
     backtestJellyPortfolio, buildNextDayPlan,
-    priorHigh, trendStopPct, evaluateTrendSwingEntry, compareTrendCandidates, buildSimpleBenchmark,
+    priorHigh, priorLow, trendStopPct, evaluateTrendSwingEntry, compareTrendCandidates, buildSimpleBenchmark,
     backtestTrendSwing, buildNextDayTrendSwingPlan,
     backtestIndexSwitch, buildNextDayIndexSwitchPlan,
+    backtestDualMomentum, backtestCoreSatellite, backtestMeanReversion, backtestTurtleAdx,
+    meanReversionEntryOk, meanReversionExitReason, turtleEntryOk, turtleExitReason,
   };
 });

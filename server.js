@@ -4464,6 +4464,13 @@ const JELLY_10Y_REFRESH_COOLDOWN_MS = 10 * 60 * 1000;
 const JELLY_FETCH_BARS_10Y = 2700;     // 최근 10년 약 2,500거래일 + SMA120 워밍업 여유 (네이버 일봉 약 2,700봉)
 const JELLY_10Y_DAYS = 2500;           // 전체 10년 백테스트 거래일 (최신 2,500거래일 = 약 2016-10 ~ 2026-12)
 const JELLY_CURVE_SAMPLE_STEP = 5;     // 10년 곡선 응답은 주간(5거래일 간격) 샘플 — MDD·최종 평가액·연도별 수익률은 일봉 전체 기준
+// v3 8전략 비교 — 전체 10년 전용 추가 ETF 3종(한국 KODEX 200은 벤치마크로 이미 조회). 실조회 2,710봉(2015-12-01~) 확인.
+const JELLY_10Y_ETFS = [
+  { code: '133690', name: 'TIGER 미국나스닥100', role: 'us', etf: true },
+  { code: '132030', name: 'KODEX 골드선물(H)', role: 'gold', etf: true },
+  { code: '153130', name: 'KODEX 단기채권', role: 'bond', etf: true },
+];
+const JELLY_10Y_STRATEGY_KEYS = ['dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx'];
 const JELLY_10Y_LISTING_NOTE = '현재 대표 유니버스(관심종목 포함) 기준으로 과거 10년을 되돌려 본 결과입니다. 과거 상장 전 종목은 데이터가 없어 상장 후 SMA120 워밍업이 끝난 뒤부터 진입 대상에 포함되며(생존편향·상장 시점 차이 있음), 하락장·횡보장의 손실도 파라미터 보정 없이 그대로 표시합니다.';
 // 기간 토글 — 최근 1년 / 직전 1년 / 전체 2년. 한 번 받은 720봉 원본 캐시에서 잘라 쓰므로 업스트림을 추가 호출하지 않는다.
 // 10y는 별도 2,700봉 조회 + 전용 6시간 캐시(jelly10yCache)로 따로 계산한다.
@@ -4531,6 +4538,11 @@ function jellyStrategyPayload(key, label, bt, plan) {
   if (!bt || bt.ok !== true) return null;
   const feesTax = Math.round(((bt.totalFees || 0) + (bt.totalTax || 0)) * 100) / 100;
   const ruleText = (JellyStrategy.RULE_TEXT && JellyStrategy.RULE_TEXT[key]) ? JellyStrategy.RULE_TEXT[key].slice() : [];
+  // 연평균 복리 수익률(CAGR) — 거래일 252일/년 기준으로 환산: (최종/초기)^(252/거래일) − 1
+  const days = Number(bt.tradingDays) || 0;
+  const cagrPct = (days > 0 && bt.initialCapital > 0 && bt.finalEquity > 0)
+    ? Math.round((Math.pow(bt.finalEquity / bt.initialCapital, 252 / days) - 1) * 10000) / 100
+    : null;
   return {
     key, label,
     summary: {
@@ -4539,6 +4551,7 @@ function jellyStrategyPayload(key, label, bt, plan) {
       startDate: bt.startDate, endDate: bt.endDate, tradingDays: bt.tradingDays,
       finalEquity: bt.finalEquity,
       totalReturn: bt.totalReturn, totalReturnPct: bt.totalReturnPct,
+      cagrPct,
       mddPct: bt.mddPct,
       trades: bt.trades, wins: bt.wins, losses: bt.losses, flat: bt.flat,
       winRatePct: bt.winRatePct, profitFactor: bt.profitFactor, profitFactorInfinite: !!bt.profitFactorInfinite,
@@ -4547,6 +4560,7 @@ function jellyStrategyPayload(key, label, bt, plan) {
       totalFees: bt.totalFees, totalTax: bt.totalTax, feesTax,
       exitEvents: bt.exitEvents,
       benchmarkDiffPct: bt.benchmarkDiffPct,
+      ...(bt.rebalances != null ? { rebalances: bt.rebalances, rebalanceCostTotal: bt.rebalanceCostTotal } : {}),
     },
     curve: (bt.equityCurve || []).map(p => ({ date: p.date, equity: p.equity, drawdownPct: p.drawdownPct })),
     trades: Array.isArray(bt.tradeLog) ? bt.tradeLog : [],
@@ -4569,29 +4583,56 @@ function jellyStrategyError(key, label, err) {
 function buildJellyPeriodPayload(seriesByCode, periodKey, ctx) {
   const def = JELLY_PERIOD_DEFS[periodKey];
   const opts = { benchmarkCode: JELLY_BENCHMARK.code, backtestDays: def.days, periodOffset: def.offset };
-  const backtest = JellyStrategy.backtestJellyPortfolio(seriesByCode, opts);
+  // 전체 10년에서 v3 신규 전략용으로 추가 조회한 ETF 3종(미국·금·단기채)은
+  // 기존 v1·trendSwing의 종목 유니버스에 넣지 않는다 — 기존 4개 수치를 1원도 바꾸지 않기 위해 원본 23종목만 따로 돌린다.
+  // (indexSwitch·coreSatellite의 위성/핵심 구성도 기존 23종목 결과와 정확히 같아야 하므로 legacySeries를 쓴다.)
+  let legacySeries = seriesByCode;
+  if (def.long) {
+    const extraEtfCodes = new Set(JELLY_10Y_ETFS.map(x => x.code));
+    legacySeries = {};
+    for (const code of Object.keys(seriesByCode)) {
+      if (!extraEtfCodes.has(code)) legacySeries[code] = seriesByCode[code];
+    }
+  }
+  const backtest = JellyStrategy.backtestJellyPortfolio(legacySeries, opts);
   if (!backtest || backtest.ok !== true) {
     throw new Error(def.label + ' 젤리 백테스트를 계산하지 못했습니다: ' + ((backtest && backtest.error) || '일봉 데이터 없음'));
   }
   // 다음 거래일 가상 주문 계획은 최신 봉이 포함된 최근 1년·전체 2년에만 만든다.
   // 직전 1년은 이미 지난 과거 검증 구간이므로 다음날 주문표 대신 안내 문구를 남긴다.
-  const plan = def.latest ? JellyStrategy.buildNextDayPlan(seriesByCode, backtest, opts) : null;
+  const plan = def.latest ? JellyStrategy.buildNextDayPlan(legacySeries, backtest, opts) : null;
 
   // v2 ① 저회전 추세추종 · v2 ② 지수(KODEX 200)+현금 스위칭 — 같은 1,000,000원·같은 구간·실데이터
   let trendBacktest = null, trendPlan = null, indexBacktest = null, indexPlan = null;
   try {
-    trendBacktest = JellyStrategy.backtestTrendSwing(seriesByCode, opts);
-    if (trendBacktest && trendBacktest.ok && def.latest) trendPlan = JellyStrategy.buildNextDayTrendSwingPlan(seriesByCode, trendBacktest, opts);
+    trendBacktest = JellyStrategy.backtestTrendSwing(legacySeries, opts);
+    if (trendBacktest && trendBacktest.ok && def.latest) trendPlan = JellyStrategy.buildNextDayTrendSwingPlan(legacySeries, trendBacktest, opts);
   } catch (e) { trendBacktest = { ok: false, error: e && e.message ? e.message : String(e) }; }
   try {
-    indexBacktest = JellyStrategy.backtestIndexSwitch(seriesByCode, opts);
-    if (indexBacktest && indexBacktest.ok && def.latest) indexPlan = JellyStrategy.buildNextDayIndexSwitchPlan(seriesByCode, indexBacktest, opts);
+    indexBacktest = JellyStrategy.backtestIndexSwitch(legacySeries, opts);
+    if (indexBacktest && indexBacktest.ok && def.latest) indexPlan = JellyStrategy.buildNextDayIndexSwitchPlan(legacySeries, indexBacktest, opts);
   } catch (e) { indexBacktest = { ok: false, error: e && e.message ? e.message : String(e) }; }
+
+  // v3 신규 4전략(듀얼 모멘텀·핵심+위성 70:30·볼린저/RSI/ADX 역추세·터틀/ADX 추세추종) — 전체 10년에서만 계산한다.
+  // 기존 최근 1년·직전 1년·전체 2년 응답의 수치·업스트림 조회·캐시는 건드리지 않는다(10y 전용).
+  let dualBacktest = null, coreBacktest = null, meanBacktest = null, turtleBacktest = null;
+  if (def.long) {
+    try { dualBacktest = JellyStrategy.backtestDualMomentum(seriesByCode, opts); } catch (e) { dualBacktest = { ok: false, error: e && e.message ? e.message : String(e) }; }
+    try { coreBacktest = JellyStrategy.backtestCoreSatellite(legacySeries, opts); } catch (e) { coreBacktest = { ok: false, error: e && e.message ? e.message : String(e) }; }
+    try { meanBacktest = JellyStrategy.backtestMeanReversion(seriesByCode, opts); } catch (e) { meanBacktest = { ok: false, error: e && e.message ? e.message : String(e) }; }
+    try { turtleBacktest = JellyStrategy.backtestTurtleAdx(seriesByCode, opts); } catch (e) { turtleBacktest = { ok: false, error: e && e.message ? e.message : String(e) }; }
+  }
   const strategies = {
     v1: jellyStrategyPayload('v1', 'v1 스윙', backtest, plan),
     trendSwing: jellyStrategyPayload('trendSwing', 'v2 ① 저회전 추세추종', trendBacktest, trendPlan) || jellyStrategyError('trendSwing', 'v2 ① 저회전 추세추종', trendBacktest && trendBacktest.error),
     indexSwitch: jellyStrategyPayload('indexSwitch', 'v2 ② 지수+현금 스위칭', indexBacktest, indexPlan) || jellyStrategyError('indexSwitch', 'v2 ② 지수+현금 스위칭', indexBacktest && indexBacktest.error),
   };
+  if (def.long) {
+    strategies.dualMomentum = jellyStrategyPayload('dualMomentum', '글로벌 듀얼 모멘텀', dualBacktest, null) || jellyStrategyError('dualMomentum', '글로벌 듀얼 모멘텀', dualBacktest && dualBacktest.error);
+    strategies.coreSatellite = jellyStrategyPayload('coreSatellite', '핵심+위성 70:30', coreBacktest, null) || jellyStrategyError('coreSatellite', '핵심+위성 70:30', coreBacktest && coreBacktest.error);
+    strategies.meanReversion = jellyStrategyPayload('meanReversion', '볼린저·RSI 역추세', meanBacktest, null) || jellyStrategyError('meanReversion', '볼린저·RSI 역추세', meanBacktest && meanBacktest.error);
+    strategies.turtleAdx = jellyStrategyPayload('turtleAdx', '터틀+ADX 추세추종', turtleBacktest, null) || jellyStrategyError('turtleAdx', '터틀+ADX 추세추종', turtleBacktest && turtleBacktest.error);
+  }
   const startYear = String(backtest.startDate || '').slice(0, 4);
   const endYear = String(backtest.endDate || '').slice(0, 4);
   const nextDayNote = def.long
@@ -4607,6 +4648,10 @@ function buildJellyPeriodPayload(seriesByCode, periodKey, ctx) {
       v1: v1CurveFull,
       trendSwing: (trendBacktest && trendBacktest.ok && Array.isArray(trendBacktest.equityCurve)) ? trendBacktest.equityCurve : [],
       indexSwitch: (indexBacktest && indexBacktest.ok && Array.isArray(indexBacktest.equityCurve)) ? indexBacktest.equityCurve : [],
+      dualMomentum: (dualBacktest && dualBacktest.ok && Array.isArray(dualBacktest.equityCurve)) ? dualBacktest.equityCurve : [],
+      coreSatellite: (coreBacktest && coreBacktest.ok && Array.isArray(coreBacktest.equityCurve)) ? coreBacktest.equityCurve : [],
+      meanReversion: (meanBacktest && meanBacktest.ok && Array.isArray(meanBacktest.equityCurve)) ? meanBacktest.equityCurve : [],
+      turtleAdx: (turtleBacktest && turtleBacktest.ok && Array.isArray(turtleBacktest.equityCurve)) ? turtleBacktest.equityCurve : [],
       benchmark: (backtest && backtest.benchmark && Array.isArray(backtest.benchmark.curve)) ? backtest.benchmark.curve : [],
     }, backtest.initialCapital);
   }
@@ -4656,6 +4701,7 @@ function buildJellyPeriodPayload(seriesByCode, periodKey, ctx) {
         lastBarDate: ctx.lastBarDate || null,
         benchmarkBars: ctx.benchmarkBars || null,
         barsByCode: ctx.barsByCode || null,
+        strategyEtfs: ctx.strategyEtfs || null,
         cacheTtlMs: JELLY_10Y_CACHE_MS,
         listingNote: JELLY_10Y_LISTING_NOTE,
       } : {}),
@@ -4668,7 +4714,7 @@ function buildJellyPeriodPayload(seriesByCode, periodKey, ctx) {
     const idxs = jellyCurveSampleIndices(fullLen, JELLY_CURVE_SAMPLE_STEP);
     const fullV1 = payload.backtest.equityCurve || [];
     payload.backtest.equityCurve = idxs.map(i => fullV1[i]);
-    for (const k of ['v1', 'trendSwing', 'indexSwitch']) {
+    for (const k of ['v1', 'trendSwing', 'indexSwitch', ...JELLY_10Y_STRATEGY_KEYS]) {
       const sc = payload.strategies[k];
       if (sc && Array.isArray(sc.curve) && sc.curve.length === fullLen) sc.curve = idxs.map(i => sc.curve[i]);
     }
@@ -4731,7 +4777,11 @@ async function buildJelly10yPlan() {
   let watchSource = { categories: [] };
   try { watchSource = await getWatchlistSource(); } catch { /* 파일 없음 → 대표 종목만 */ }
   const universe = pickJellyUniverse(watchSource);
-  const fetchList = universe.concat([{ code: JELLY_BENCHMARK.code, name: JELLY_BENCHMARK.name, benchmark: true }]);
+  const baseFetchList = universe.concat([{ code: JELLY_BENCHMARK.code, name: JELLY_BENCHMARK.name, benchmark: true }]);
+  // v3 8전략 비교용 ETF 3종(미국 주식·금·단기채)을 전체 10년 조회에만 추가한다(이미 069500은 벤치마크로 포함).
+  const seen10y = new Set(baseFetchList.map(x => x.code));
+  const etfExtra = JELLY_10Y_ETFS.filter(x => !seen10y.has(x.code));
+  const fetchList = baseFetchList.concat(etfExtra);
 
   const fetched = await mapLimit(fetchList, JELLY_CONCURRENCY, async (item) => {
     try {
@@ -4778,6 +4828,13 @@ async function buildJelly10yPlan() {
     lastBarDate: lasts[lasts.length - 1] || null,
     benchmarkBars: bench ? { count: bench.bars, startDate: bench.startDate, endDate: bench.endDate } : null,
     barsByCode,
+    strategyEtfs: JELLY_10Y_ETFS.concat([{ code: JELLY_BENCHMARK.code, name: JELLY_BENCHMARK.name, role: 'korea' }]).map(x => ({
+      role: x.role, code: x.code, name: x.name,
+      bars: barsByCode[x.code] ? barsByCode[x.code].bars : 0,
+      startDate: barsByCode[x.code] ? barsByCode[x.code].startDate : null,
+      endDate: barsByCode[x.code] ? barsByCode[x.code].endDate : null,
+      source: barsByCode[x.code] ? barsByCode[x.code].source : null,
+    })),
   };
   const payload = buildJellyPeriodPayload(seriesByCode, '10y', ctx);
 
@@ -4945,7 +5002,7 @@ app.get('/api/jelly-plan', async (req, res) => {
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-20f 젤리 탭 v2 · 기간 토글(최근 1년·직전 1년·전체 2년·전체 10년) 실데이터 검증 · 연도별 수익률';
+const BUILD = '2026-12-20g 젤리 탭 v2 기간 토글 + 10년 8전략 비교 — 듀얼 모멘텀·핵심+위성 70:30·볼린저/RSI/ADX 역추세·터틀/ADX 추세추종(CAGR 포함)';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -4981,6 +5038,7 @@ app.get('/api/health', (_, res) => res.json({
     jellyV2: true,                  // 젤리 v2 3전략 비교(v1 스윙 · v2 ① 저회전 추세추종 · v2 ② 지수+현금 스위칭) + 4곡선
     jellyPeriods: true,             // 젤리 기간 토글 ?period=recent1y|prev1y|2y (720봉 원본 캐시에서 잘라 계산)
     jelly10y: true,                 // 젤리 전체 10년 ?period=10y (2,700봉 별도 조회 · 6시간 전용 캐시 · 연도별 수익률)
+    jelly8strat: true,              // 젤리 전체 10년 8전략 비교(기존 v1·v2 2전략 + KODEX 200 · 신규 4전략 + CAGR)
   },
   universeSourceInUse: LAST_UNIVERSE_SOURCE,
   cache: cache.size,

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>젤리 100만 원 전략 v2 · 3전략 실데이터 비교 · 가상 모의투자</title>
-<meta name="description" content="100만 원 가상 계좌로 v1 스윙·v2 ① 저회전 추세추종·v2 ② KODEX 200 지수+현금 스위칭을 최근 1년 공개 일봉 실데이터로 함께 백테스트해 4곡선으로 비교한 참고용 화면입니다. 실제 주문이 아닙니다.">
+<title>젤리 100만 원 전략 · 10년 8전략 실데이터 비교 · 가상 모의투자</title>
+<meta name="description" content="100만 원 가상 계좌로 v1 스윙·v2 ① 저회전 추세추종·v2 ② KODEX 200 지수+현금 스위칭에 더해 글로벌 듀얼 모멘텀·핵심+위성 70:30·볼린저/RSI/ADX 역추세·터틀/ADX 추세추종까지 8전략을 공개 일봉 실데이터로 백테스트해 비교한 참고용 화면입니다. 실제 주문이 아닙니다.">
 <meta name="theme-color" content="#F5F5F7">
 <script>try{var fpt=localStorage.getItem("fp_theme");document.documentElement.setAttribute("data-theme",(fpt==="dark")?"dark":"light");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='15'%20fill='%23007AFF'/%3E%3Ctext%20x='32'%20y='42'%20font-size='25'%20font-family='-apple-system,Helvetica,Arial,sans-serif'%20font-weight='700'%20fill='%23FFFFFF'%20text-anchor='middle'%3EFP%3C/text%3E%3C/svg%3E">
@@ -84,9 +84,9 @@
   .jl-period-note{margin-top:8px;font:500 11px/1.5 var(--font);color:var(--ink3);overflow-wrap:anywhere}
   .jl-wrap.jl-loading .jl-card:not(.jl-period-card), .jl-wrap.jl-loading .jl-hero{opacity:.5;transition:opacity .15s}
 
-  /* ── 4전략 비교 테이블 ── */
+  /* ── 8전략 비교 테이블 ── */
   .jl-compare-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;min-width:0;border-radius:12px;border:1px solid var(--line)}
-  .jl-compare-table{width:100%;min-width:820px;border-collapse:collapse;font:600 12px/1.4 var(--font);font-variant-numeric:tabular-nums}
+  .jl-compare-table{width:100%;min-width:1040px;border-collapse:collapse;font:600 12px/1.4 var(--font);font-variant-numeric:tabular-nums}
   .jl-compare-table th{text-align:right;padding:9px 10px;background:var(--surface3);color:var(--ink3);font:600 10.5px/1.3 var(--font);white-space:nowrap;border-bottom:1px solid var(--line)}
   .jl-compare-table th:first-child{text-align:left}
   .jl-compare-table td{padding:10px 10px;border-bottom:1px solid var(--line);color:var(--ink);white-space:nowrap;text-align:right}
@@ -99,6 +99,10 @@
   .jl-cmp-dot.v1{background:#8E8E93}
   .jl-cmp-dot.trendSwing{background:#007AFF}
   .jl-cmp-dot.indexSwitch{background:#00A88F}
+  .jl-cmp-dot.dualMomentum{background:#C2410C}
+  .jl-cmp-dot.coreSatellite{background:#8944AB}
+  .jl-cmp-dot.meanReversion{background:#C2185B}
+  .jl-cmp-dot.turtleAdx{background:#7A5C00}
   .jl-cmp-dot.benchmark{width:16px;height:0;border-radius:0;border-top:2px dashed #86868B}
   .jl-cmp-t{display:inline-flex;flex-direction:column;gap:1px;min-width:0}
   .jl-cmp-t b{font:700 12.5px/1.35 var(--font);color:var(--ink-strong);letter-spacing:-.01em}
@@ -106,7 +110,7 @@
 
   /* ── 연도별 수익률 표 (전체 10년) ── */
   .jl-yearly-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%;min-width:0;border-radius:12px;border:1px solid var(--line)}
-  .jl-yearly-table{width:100%;min-width:760px;border-collapse:collapse;font:600 12px/1.4 var(--font);font-variant-numeric:tabular-nums}
+  .jl-yearly-table{width:100%;min-width:1180px;border-collapse:collapse;font:600 12px/1.4 var(--font);font-variant-numeric:tabular-nums}
   .jl-yearly-table th{text-align:right;padding:9px 10px;background:var(--surface3);color:var(--ink3);font:600 10.5px/1.3 var(--font);white-space:nowrap;border-bottom:1px solid var(--line)}
   .jl-yearly-table th:first-child,.jl-yearly-table th:last-child{text-align:left}
   .jl-yearly-table td{padding:9px 10px;border-bottom:1px solid var(--line);color:var(--ink);text-align:right;white-space:nowrap}
@@ -127,6 +131,7 @@
   /* ── 자산 곡선 ── */
   .jl-toggles{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px;min-width:0}
   .jl-toggle.jl-log-toggle{margin-left:auto;border-style:dashed;white-space:nowrap}
+  .jl-toggle.jl-all-toggle{margin-left:auto;border-style:dashed;white-space:nowrap}
   .jl-toggle{
     display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:6px 11px;border-radius:999px;
     border:1px solid var(--panel-border);background:var(--surface3);color:var(--ink2);
@@ -138,7 +143,12 @@
   .jl-toggle i.sw.v1{border-top-color:#8E8E93}
   .jl-toggle i.sw.trendSwing{border-top-color:#007AFF}
   .jl-toggle i.sw.indexSwitch{border-top-color:#00A88F}
+  .jl-toggle i.sw.dualMomentum{border-top-color:#C2410C}
+  .jl-toggle i.sw.coreSatellite{border-top-color:#8944AB}
+  .jl-toggle i.sw.meanReversion{border-top-color:#C2185B}
+  .jl-toggle i.sw.turtleAdx{border-top-color:#7A5C00}
   .jl-toggle i.sw.benchmark{border-top:2px dashed #86868B}
+  .jl-toggle[hidden]{display:none!important}
   .jl-chart-wrap{position:relative;width:100%;height:270px;min-width:0}
   .jl-chart-wrap canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   .jl-chart-meta{margin-top:6px;font:500 11px/1.5 var(--font);color:var(--ink3);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -386,21 +396,21 @@
       <button type="button" class="jl-period" role="tab" data-period="2y" aria-selected="false"><b>전체 2년</b><small data-period-range>날짜 불러오는 중…</small></button>
       <button type="button" class="jl-period" role="tab" data-period="10y" aria-selected="false"><b>전체 10년</b><small data-period-range>2016~2026 · 약 2,500거래일</small></button>
     </div>
-    <div class="jl-period-note" id="periodNote">기간을 누르면 4전략 비교표·4곡선·전략 상세가 그 기간 실데이터로 다시 계산됩니다.</div>
+    <div class="jl-period-note" id="periodNote">기간을 누르면 비교표·자산 곡선·전략 상세가 그 기간 실데이터로 다시 계산됩니다(전체 10년은 8전략 비교).</div>
     <div class="jl-period-note" id="listingNote" hidden></div>
   </section>
 
-  <!-- 0. 4전략 비교 테이블 -->
-  <section class="jl-card" id="compareCard" aria-label="4전략 성과 비교">
+  <!-- 0. 전략 비교 테이블 (최근 1년·2년 4행 / 전체 10년 8행) -->
+  <section class="jl-card" id="compareCard" aria-label="전략 성과 비교">
     <div class="jl-card-head">
-      <h2>4전략 비교 <small>v1 스윙 · v2 ① 저회전 추세추종 · v2 ② 지수+현금 스위칭 · KODEX 200 단순 보유</small></h2>
+      <h2 id="compareTitle">4전략 비교 <small>v1 스윙 · v2 ① 저회전 추세추종 · v2 ② 지수+현금 스위칭 · KODEX 200 단순 보유</small></h2>
       <span class="jl-stamp" id="comparePeriod">기간 불러오는 중…</span>
     </div>
     <div class="jl-compare-wrap">
       <table class="jl-compare-table" aria-label="전략별 성과 비교표">
         <thead>
           <tr>
-            <th>전략</th><th>최종 평가액</th><th>총수익률</th><th>MDD</th><th>승률</th>
+            <th>전략</th><th>최종 평가액</th><th>총수익률</th><th>연평균(CAGR)</th><th>MDD</th><th>승률</th>
             <th>손익비</th><th>거래 횟수</th><th>수수료+세금</th><th>벤치마크 대비</th>
           </tr>
         </thead>
@@ -410,33 +420,38 @@
     <div class="jl-chart-meta" id="compareNote">모든 행은 초기 1,000,000원 · 같은 250거래일 · 공개 일봉 실데이터 계산값입니다. 벤치마크 대비는 KODEX 200 단순 보유 수익률과의 차이(%p)입니다.</div>
   </section>
 
-  <!-- 1. 통합 4곡선 자산 곡선 -->
-  <section class="jl-card" aria-label="4전략 자산 곡선">
+  <!-- 1. 통합 자산 곡선 -->
+  <section class="jl-card" id="curveCard" aria-label="전략 자산 곡선">
     <div class="jl-card-head">
-      <h2>4전략 자산 곡선 <small>1,000,000원 기준 · 같은 기간 · 실데이터</small></h2>
+      <h2 id="curveTitle">4전략 자산 곡선 <small>1,000,000원 기준 · 같은 기간 · 실데이터</small></h2>
       <span class="jl-stamp">칩을 눌러 곡선 표시 전환</span>
     </div>
     <div class="jl-toggles" id="curveToggles" role="group" aria-label="곡선 표시 전환">
       <button type="button" class="jl-toggle" data-series="v1" aria-pressed="true"><i class="sw v1"></i>v1 스윙</button>
       <button type="button" class="jl-toggle" data-series="trendSwing" aria-pressed="true"><i class="sw trendSwing"></i>v2 ① 저회전 추세추종</button>
       <button type="button" class="jl-toggle" data-series="indexSwitch" aria-pressed="true"><i class="sw indexSwitch"></i>v2 ② 지수+현금 스위칭</button>
+      <button type="button" class="jl-toggle" data-series="dualMomentum" aria-pressed="false" hidden><i class="sw dualMomentum"></i>글로벌 듀얼 모멘텀</button>
+      <button type="button" class="jl-toggle" data-series="coreSatellite" aria-pressed="false" hidden><i class="sw coreSatellite"></i>핵심+위성 70:30</button>
+      <button type="button" class="jl-toggle" data-series="meanReversion" aria-pressed="false" hidden><i class="sw meanReversion"></i>볼린저·RSI 역추세</button>
+      <button type="button" class="jl-toggle" data-series="turtleAdx" aria-pressed="false" hidden><i class="sw turtleAdx"></i>터틀+ADX 추세추종</button>
       <button type="button" class="jl-toggle" data-series="benchmark" aria-pressed="true"><i class="sw benchmark"></i>KODEX 200 단순 보유</button>
+      <button type="button" class="jl-toggle jl-all-toggle" id="allToggle" aria-pressed="false" hidden>전체 ON</button>
       <button type="button" class="jl-toggle jl-log-toggle" id="logToggle" aria-pressed="false">Y축 로그 스케일</button>
     </div>
-    <div class="jl-chart-wrap"><canvas id="equityChart" role="img" aria-label="v1 스윙, v2 ① 저회전 추세추종, v2 ② 지수+현금 스위칭, KODEX 200 단순 보유 자산 곡선 비교"></canvas></div>
+    <div class="jl-chart-wrap"><canvas id="equityChart" role="img" aria-label="v1 스윙, v2 ① 저회전 추세추종, v2 ② 지수+현금 스위칭, 글로벌 듀얼 모멘텀, 핵심+위성 70:30, 볼린저·RSI 역추세, 터틀+ADX 추세추종, KODEX 200 단순 보유 자산 곡선 비교"></canvas></div>
     <div class="jl-chart-meta" id="chartMeta">자산 곡선을 불러오는 중…</div>
   </section>
 
   <!-- 1-1. 연도별 수익률 비교 (전체 10년) -->
   <section class="jl-card" id="yearlyCard" aria-label="연도별 수익률 비교 2016~2026" hidden>
     <div class="jl-card-head">
-      <h2>연도별 수익률 비교 <small>2016~2026 · 해마다 4전략 중 1위 강조 · KODEX 200 대비 %p</small></h2>
+      <h2>연도별 수익률 비교 <small>2016~2026 · 해마다 8전략 중 1위 강조 · KODEX 200 대비 %p</small></h2>
       <span class="jl-stamp" id="yearlyStamp">—</span>
     </div>
     <div class="jl-yearly-wrap">
       <table class="jl-yearly-table" aria-label="연도별 전략 수익률 비교표">
         <thead>
-          <tr><th>연도</th><th>v1 스윙</th><th>v2 ① 저회전</th><th>v2 ② 지수 스위칭</th><th>KODEX 200</th><th>1위</th></tr>
+          <tr id="yearlyHeadRow"><th>연도</th><th>v1 스윙</th><th>v2 ① 저회전</th><th>v2 ② 지수 스위칭</th><th>KODEX 200</th><th>1위</th></tr>
         </thead>
         <tbody id="yearlyBody"></tbody>
       </table>
@@ -565,23 +580,30 @@
     active: 'v1',
     logScale: false, logPeriod: null,
     periodInfo: {},
-    show: { v1: true, trendSwing: true, indexSwitch: true, benchmark: true }
+    showPeriod: null,
+    show: { v1: true, trendSwing: true, indexSwitch: true, dualMomentum: false, coreSatellite: false, meanReversion: false, turtleAdx: false, benchmark: true }
   };
   var STRATEGY_KEYS = ['v1', 'trendSwing', 'indexSwitch'];
+  var EXTRA_STRATEGY_KEYS = ['dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx'];
+  var ALL_SERIES_KEYS = ['v1', 'trendSwing', 'indexSwitch', 'dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx', 'benchmark'];
   var PERIOD_DEFS = [
     { key: 'recent1y', label: '최근 1년' },
     { key: 'prev1y', label: '직전 1년' },
     { key: '2y', label: '전체 2년' },
     { key: '10y', label: '전체 10년' }
   ];
-  var YEARLY_KEYS = ['v1', 'trendSwing', 'indexSwitch', 'benchmark'];
-  var YEARLY_LABELS = { v1: 'v1 스윙', trendSwing: 'v2 ① 저회전', indexSwitch: 'v2 ② 지수 스위칭', benchmark: 'KODEX 200' };
-  var YEARLY_FULL_LABELS = { v1: 'v1 스윙', trendSwing: 'v2 ① 저회전 추세추종', indexSwitch: 'v2 ② 지수+현금 스위칭', benchmark: 'KODEX 200 단순 보유' };
+  var YEARLY_KEYS = ['v1', 'trendSwing', 'indexSwitch', 'dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx', 'benchmark'];
+  var YEARLY_LABELS = { v1: 'v1 스윙', trendSwing: 'v2 ① 저회전', indexSwitch: 'v2 ② 지수 스위칭', dualMomentum: '듀얼 모멘텀', coreSatellite: '핵심+위성', meanReversion: '볼린저 역추세', turtleAdx: '터틀+ADX', benchmark: 'KODEX 200' };
+  var YEARLY_FULL_LABELS = { v1: 'v1 스윙', trendSwing: 'v2 ① 저회전 추세추종', indexSwitch: 'v2 ② 지수+현금 스위칭', dualMomentum: '글로벌 듀얼 모멘텀', coreSatellite: '핵심+위성 70:30', meanReversion: '볼린저·RSI·ADX 역추세', turtleAdx: '터틀·슈퍼트렌드·ADX 추세추종', benchmark: 'KODEX 200 단순 보유' };
   var loadSeq = 0;
   var SERIES_DEFS = [
     { key: 'v1', label: 'v1 스윙', dashed: false },
     { key: 'trendSwing', label: 'v2 ① 저회전 추세추종', dashed: false },
     { key: 'indexSwitch', label: 'v2 ② 지수+현금 스위칭', dashed: false },
+    { key: 'dualMomentum', label: '글로벌 듀얼 모멘텀', dashed: false },
+    { key: 'coreSatellite', label: '핵심+위성 70:30', dashed: false },
+    { key: 'meanReversion', label: '볼린저·RSI 역추세', dashed: false },
+    { key: 'turtleAdx', label: '터틀+ADX 추세추종', dashed: false },
     { key: 'benchmark', label: 'KODEX 200 단순 보유', dashed: true }
   ];
 
@@ -694,7 +716,7 @@
         note.textContent = '기간을 불러오지 못했습니다: ' + state.periodErr + ' — ' + periodLabelOf(state.period) + ' 화면을 그대로 보여 주고 있습니다.';
       } else if (p) {
         var baseNote = state.period === '10y'
-          ? '전체 10년은 2,700봉 별도 조회(6시간 전용 캐시)로 계산하며, 곡선은 주간(5거래일) 샘플로 줄이고 최종 평가액·MDD·연도별 수익률은 일봉 전체 기준입니다. 어떤 기간에서 손실이 나더라도 파라미터를 바꾸지 않고 그대로 표시합니다.'
+          ? '전체 10년은 2,700봉 별도 조회(6시간 전용 캐시)로 계산하며, 곡선은 주간(5거래일) 샘플로 줄이고 최종 평가액·MDD·연도별 수익률은 일봉 전체 기준입니다. 신규 4전략(듀얼 모멘텀·핵심+위성 70:30·볼린저/RSI 역추세·터틀+ADX)은 전체 10년에서만 제공하며, 어떤 기간에서 손실이 나더라도 파라미터를 바꾸지 않고 그대로 표시합니다.'
           : '모든 기간은 같은 720봉 원본 일봉에서 잘라 계산하며, 어떤 기간에서 손실이 나더라도 파라미터를 바꾸지 않고 그대로 표시합니다.';
         note.textContent = (p.nextDayNote ? p.nextDayNote + ' · ' : '') + baseNote;
       }
@@ -709,6 +731,56 @@
 
   function getStrategies(p) { return (p && p.strategies) || {}; }
   function getStrategy(p, key) { return getStrategies(p)[key] || null; }
+  function hasExtraStrategies(p) {
+    var st = getStrategies(p);
+    for (var i = 0; i < EXTRA_STRATEGY_KEYS.length; i++) {
+      var k = EXTRA_STRATEGY_KEYS[i];
+      if (st[k] && st[k].summary) return true;
+    }
+    return false;
+  }
+  function cagrOf(row) {
+    var s = (row && row.summary) || {};
+    var c = num(s.cagrPct);
+    if (c !== null) return c;
+    var fe = num(s.finalEquity), ic = num(s.initialCapital) || 1000000, d = num(s.tradingDays);
+    if (d === null) d = num(row && row.tradingDays);
+    if (fe === null || !(fe > 0) || !(ic > 0) || !(d > 0)) return null;
+    return Math.round((Math.pow(fe / ic, 252 / d) - 1) * 10000) / 100;
+  }
+  function syncToggleUi() {
+    var btns = document.querySelectorAll('.jl-toggle[data-series]');
+    for (var i = 0; i < btns.length; i++) {
+      var k = btns[i].getAttribute('data-series');
+      btns[i].setAttribute('aria-pressed', state.show[k] ? 'true' : 'false');
+    }
+    var at = $('allToggle');
+    if (at) {
+      var p = state.payload;
+      var keys = hasExtraStrategies(p) ? ALL_SERIES_KEYS : ['v1', 'trendSwing', 'indexSwitch', 'benchmark'];
+      var allOn = keys.every(function (k) { return !!state.show[k]; });
+      at.setAttribute('aria-pressed', allOn ? 'true' : 'false');
+      at.textContent = allOn ? '전체 OFF' : '전체 ON';
+    }
+  }
+  // 기간(최신성)이 바뀔 때만 기본 표시를 잡는다 — 60초 자동 새로고침에서는 사용자가 바꾼 토글을 유지한다.
+  function applyShowDefaults(p) {
+    var per = p && p.period;
+    if (state.showPeriod === per) return;
+    state.showPeriod = per;
+    var hasNew = hasExtraStrategies(p);
+    state.show = hasNew
+      ? { v1: false, trendSwing: false, indexSwitch: true, dualMomentum: true, coreSatellite: true, meanReversion: false, turtleAdx: false, benchmark: true }
+      : { v1: true, trendSwing: true, indexSwitch: true, dualMomentum: false, coreSatellite: false, meanReversion: false, turtleAdx: false, benchmark: true };
+    var chips = document.querySelectorAll('.jl-toggle[data-series]');
+    for (var i = 0; i < chips.length; i++) {
+      var k = chips[i].getAttribute('data-series');
+      if (EXTRA_STRATEGY_KEYS.indexOf(k) >= 0) chips[i].hidden = !hasNew;
+    }
+    var at = $('allToggle');
+    if (at) at.hidden = !hasNew;
+    syncToggleUi();
+  }
   function benchmarkOf(p) {
     var bm = (p && p.backtest && p.backtest.benchmark) || null;
     if (!bm) return null;
@@ -752,7 +824,7 @@
     return null;
   }
 
-  /* ─────────── 4전략 비교 테이블 ─────────── */
+  /* ─────────── 전략 비교 테이블 (4행 / 10년 8행) ─────────── */
   function compareRowHtml(row) {
     var s = row.summary || {};
     var isBench = !!row.isBenchmark;
@@ -760,16 +832,19 @@
     var mdd = num(s.mddPct);
     var wr = num(s.winRatePct);
     var diff = num(s.benchmarkDiffPct);
+    var cagr = cagrOf(row);
     var feesTax = isBench ? '—' : fmtWon(num(s.feesTax) != null ? s.feesTax : ((num(s.totalFees) || 0) + (num(s.totalTax) || 0)));
     var trades = isBench ? '—' : (s.trades != null ? s.trades + '회' : '—');
     var pfTxt = isBench ? '—' : fmtPf(s);
     var winTxt = isBench ? '—' : (s.trades > 0 && wr !== null ? wr.toFixed(2) + '%' : '—');
     var retCls = ret === null ? 'mut' : (ret > 0 ? 'up' : (ret < 0 ? 'down' : ''));
+    var cagrCls = cagr === null ? 'mut' : (cagr > 0 ? 'up' : (cagr < 0 ? 'down' : ''));
     var diffCls = (isBench || diff === null) ? 'mut' : (diff > 0 ? 'up' : (diff < 0 ? 'down' : ''));
     return '<tr class="' + (row.active ? 'jl-cmp-active' : '') + '" data-strategy="' + esc(row.key) + '">' +
       '<td class="jl-cmp-name" data-label="전략"><span class="jl-cmp-dot ' + esc(row.key) + '"></span><span class="jl-cmp-t"><b>' + esc(row.name) + '</b><small>' + esc(row.sub) + '</small></span></td>' +
       '<td data-label="최종 평가액">' + fmtWon(s.finalEquity) + '</td>' +
       '<td data-label="총수익률" class="' + retCls + '">' + fmtPct(ret) + '</td>' +
+      '<td data-label="연평균(CAGR)" class="' + cagrCls + '">' + (cagr === null ? '—' : fmtPct(cagr)) + '</td>' +
       '<td data-label="MDD">' + (mdd === null ? '—' : mdd.toFixed(2) + '%') + '</td>' +
       '<td data-label="승률">' + winTxt + '</td>' +
       '<td data-label="손익비">' + pfTxt + '</td>' +
@@ -790,6 +865,11 @@
     var rows = y.rows;
     var years = (y.years && y.years.length) ? y.years : rows.map(function (r) { return r.year; });
     $('yearlyStamp').textContent = years[0] + '~' + years[years.length - 1] + ' · ' + rows.length + '개 연도';
+    var headRow = $('yearlyHeadRow');
+    if (headRow) {
+      headRow.innerHTML = '<th>연도</th>' + YEARLY_KEYS.map(function (k) { return '<th>' + esc(YEARLY_LABELS[k] || k) + '</th>'; }).join('') + '<th>1위</th>';
+    }
+    var activeYearlyKeys = YEARLY_KEYS.filter(function (k) { return rows.some(function (r) { return r.returns && r.returns[k] !== undefined; }); });
     body.innerHTML = rows.map(function (r) {
       var rts = r.returns || {};
       var dfs = r.diffs || {};
@@ -809,7 +889,7 @@
       return '<tr class="' + (r.partial ? 'jl-yr-partial' : '') + '" data-year="' + esc(r.year) + '">' +
         '<td data-label="연도">' + esc(r.year) + (r.partial ? '<span class="jl-yr-tag">부분</span>' : '') +
           '<small>' + esc(String(r.startDate || '').slice(5)) + ' ~ ' + esc(String(r.endDate || '').slice(5)) + ' · ' + fmtNum(r.tradingDays) + '거래일</small></td>' +
-        cell('v1') + cell('trendSwing') + cell('indexSwitch') + cell('benchmark') +
+        activeYearlyKeys.map(cell).join('') +
         '<td data-label="1위" class="jl-yr-winner">' + esc(winLabel) + (winRet === null ? '' : ' <b class="' + winCls + '">' + fmtPct(winRet) + '</b>') + '</td>' +
       '</tr>';
     }).join('');
@@ -821,17 +901,34 @@
     var st = getStrategies(p);
     var v1 = st.v1, ts = st.trendSwing, idx = st.indexSwitch;
     var bm = benchmarkOf(p);
+    var hasNew = hasExtraStrategies(p);
+    var periodDays = (v1 && v1.summary) ? v1.summary.tradingDays : null;
     var period = '';
     if (v1 && v1.summary) period = v1.summary.startDate + ' ~ ' + v1.summary.endDate + ' · ' + v1.summary.tradingDays + '거래일';
     $('comparePeriod').textContent = period ? ((state.payload && state.payload.periodLabel ? state.payload.periodLabel + ' · ' : '') + period) : '—';
+    var titleEl = $('compareTitle');
+    if (titleEl) {
+      titleEl.innerHTML = hasNew
+        ? '8전략 비교 <small>v1 스윙 · v2 ① 저회전 · v2 ② 지수 스위칭 · 글로벌 듀얼 모멘텀 · 핵심+위성 70:30 · 볼린저·RSI 역추세 · 터틀+ADX · KODEX 200 단순 보유</small>'
+        : '4전략 비교 <small>v1 스윙 · v2 ① 저회전 추세추종 · v2 ② 지수+현금 스위칭 · KODEX 200 단순 보유</small>';
+    }
+    var section = $('compareCard');
+    if (section) section.setAttribute('aria-label', (hasNew ? '8전략' : '4전략') + ' 성과 비교');
     var cn = $('compareNote');
-    if (cn) cn.textContent = '모든 행은 초기 1,000,000원 · 같은 ' + (v1 && v1.summary ? v1.summary.tradingDays : '') + '거래일(' + periodLabelOf(state.period) + ') · 공개 일봉 실데이터 계산값입니다. 벤치마크 대비는 KODEX 200 단순 보유 수익률과의 차이(%p)입니다.';
+    if (cn) cn.textContent = '모든 행은 초기 1,000,000원 · 같은 ' + (v1 && v1.summary ? v1.summary.tradingDays : '') + '거래일(' + periodLabelOf(state.period) + ') · 공개 일봉 실데이터 계산값입니다. 연평균(CAGR)은 거래일 252일/년 기준 (최종÷초기)^(252÷거래일)−1 환산이며 미래 수익률 보장이 아닙니다. 벤치마크 대비는 KODEX 200 단순 보유 수익률과의 차이(%p)입니다.';
     var rows = [
-      { key: 'v1', name: 'v1 스윙', sub: '엔진 A · 60% · 손절 -4%/+6%/+14% · 12일 · 서킷브레이커', summary: (v1 && v1.summary) || v1SummaryFallback(p && p.backtest), active: state.active === 'v1' },
-      { key: 'trendSwing', name: 'v2 ① 저회전 추세추종', sub: '투입 90% · 3종목 · 돌파 진입 · -8%/2.5×ATR · SMA60 2일 이탈', summary: ts && ts.summary, active: state.active === 'trendSwing' },
-      { key: 'indexSwitch', name: 'v2 ② 지수+현금 스위칭', sub: 'KODEX 200(069500) · SMA60 ON 90% · 2일 이탈 OFF 현금 · ETF 거래세 0%', summary: idx && idx.summary, active: state.active === 'indexSwitch' },
-      { key: 'benchmark', name: (bm && bm.name ? bm.name : 'KODEX 200') + ' 단순 보유', sub: '같은 기간 첫날 종가 매수 → 마지막날 종가 평가 · 수수료 미반영', summary: bm, isBenchmark: true, active: false }
+      { key: 'v1', name: 'v1 스윙', sub: '엔진 A · 60% · 손절 -4%/+6%/+14% · 12일 · 서킷브레이커', summary: (v1 && v1.summary) || v1SummaryFallback(p && p.backtest), active: state.active === 'v1', tradingDays: periodDays },
+      { key: 'trendSwing', name: 'v2 ① 저회전 추세추종', sub: '투입 90% · 3종목 · 돌파 진입 · -8%/2.5×ATR · SMA60 2일 이탈', summary: ts && ts.summary, active: state.active === 'trendSwing', tradingDays: periodDays },
+      { key: 'indexSwitch', name: 'v2 ② 지수+현금 스위칭', sub: 'KODEX 200(069500) · SMA60 ON 90% · 2일 이탈 OFF 현금 · ETF 거래세 0%', summary: idx && idx.summary, active: state.active === 'indexSwitch', tradingDays: periodDays }
     ];
+    if (hasNew) {
+      var dm = st.dualMomentum, cs = st.coreSatellite, mr = st.meanReversion, ta = st.turtleAdx;
+      if (dm && dm.summary) rows.push({ key: 'dualMomentum', name: '글로벌 듀얼 모멘텀', sub: 'KODEX 200·미국나스닥100·금 vs 단기채 · 월 1회 126일 모멘텀 · 95% 투입 · ETF 거래세 0%', summary: dm.summary, active: state.active === 'dualMomentum', tradingDays: periodDays });
+      if (cs && cs.summary) rows.push({ key: 'coreSatellite', name: '핵심+위성 70:30', sub: '핵심 70% v2 ② + 위성 30% v2 ① · 매년 첫 거래일 70:30 리밸런싱(0.015%×2)', summary: cs.summary, active: state.active === 'coreSatellite', tradingDays: periodDays });
+      if (mr && mr.summary) rows.push({ key: 'meanReversion', name: '볼린저·RSI·ADX 역추세', sub: 'KODEX 200 · BB(20,2) 하단 + RSI<35 + ADX<35 진입 · 중심/RSI>60 청산 · -5% 손절', summary: mr.summary, active: state.active === 'meanReversion', tradingDays: periodDays });
+      if (ta && ta.summary) rows.push({ key: 'turtleAdx', name: '터틀+ADX 추세추종', sub: 'KODEX 200+미국나스닥100 · Donchian 20일 돌파 + ST(10,3) + ADX≥20 · ST하락/10일 저가 청산', summary: ta.summary, active: state.active === 'turtleAdx', tradingDays: periodDays });
+    }
+    rows.push({ key: 'benchmark', name: (bm && bm.name ? bm.name : 'KODEX 200') + ' 단순 보유', sub: '같은 기간 첫날 종가 매수 → 마지막날 종가 평가 · 수수료 미반영', summary: bm, isBenchmark: true, active: false, tradingDays: periodDays });
     body.innerHTML = rows.map(compareRowHtml).join('');
   }
 
@@ -887,13 +984,21 @@
     $('heroCompare').innerHTML = cmp;
   }
 
-  /* ─────────── 4곡선 통합 Canvas ─────────── */
+  /* ─────────── 통합 자산 곡선 Canvas ─────────── */
   function palette() {
     var dark = document.documentElement.getAttribute('data-theme') === 'dark';
     if (dark) {
-      return { v1: '#A1A1A6', trendSwing: '#4DA3FF', indexSwitch: '#2FD4B5', benchmark: '#C7C7CC', accent: '#0A84FF', muted: '#8E8E93', line2: 'rgba(255,255,255,0.12)', panel: '#1C1C1E' };
+      return {
+        v1: '#A1A1A6', trendSwing: '#4DA3FF', indexSwitch: '#2FD4B5',
+        dualMomentum: '#FF9F0A', coreSatellite: '#BF5AF2', meanReversion: '#FF6AC1', turtleAdx: '#F5D547',
+        benchmark: '#C7C7CC', accent: '#0A84FF', muted: '#8E8E93', line2: 'rgba(255,255,255,0.12)', panel: '#1C1C1E'
+      };
     }
-    return { v1: '#8E8E93', trendSwing: '#007AFF', indexSwitch: '#00A88F', benchmark: '#6E6E73', accent: '#007AFF', muted: '#86868B', line2: 'rgba(0,0,0,0.10)', panel: '#FFFFFF' };
+    return {
+      v1: '#8E8E93', trendSwing: '#007AFF', indexSwitch: '#00A88F',
+      dualMomentum: '#C2410C', coreSatellite: '#8944AB', meanReversion: '#C2185B', turtleAdx: '#7A5C00',
+      benchmark: '#6E6E73', accent: '#007AFF', muted: '#86868B', line2: 'rgba(0,0,0,0.10)', panel: '#FFFFFF'
+    };
   }
   function buildSeries(p) {
     var st = getStrategies(p);
@@ -912,6 +1017,10 @@
         { key: 'v1', label: 'v1 스윙', dashed: false, values: curveValues('v1') || (bt.equityCurve || []).map(function (c) { return num(c.equity); }) },
         { key: 'trendSwing', label: 'v2 ① 저회전 추세추종', dashed: false, values: curveValues('trendSwing') },
         { key: 'indexSwitch', label: 'v2 ② 지수+현금 스위칭', dashed: false, values: curveValues('indexSwitch') },
+        { key: 'dualMomentum', label: '글로벌 듀얼 모멘텀', dashed: false, values: curveValues('dualMomentum') },
+        { key: 'coreSatellite', label: '핵심+위성 70:30', dashed: false, values: curveValues('coreSatellite') },
+        { key: 'meanReversion', label: '볼린저·RSI 역추세', dashed: false, values: curveValues('meanReversion') },
+        { key: 'turtleAdx', label: '터틀+ADX 추세추종', dashed: false, values: curveValues('turtleAdx') },
         { key: 'benchmark', label: (bm && bm.name ? bm.name : 'KODEX 200') + ' 단순 보유', dashed: true, values: (bm && bm.curve) ? bm.curve.map(function (v) { return num(v); }) : null }
       ]
     };
@@ -999,8 +1108,9 @@
       ctx.fillText(lbl, X(idx), H - padB + 6);
     }
 
-    // 그리기 순서: 벤치마크(점선) → v1 → v2 (선택 전략이 맨 위·굵게)
-    var order = ['benchmark', 'v1', 'indexSwitch', 'trendSwing'];
+    // 그리기 순서: 벤치마크(점선) → 기존 3전략 → 신규 4전략, 선택 전략(탭)은 맨 위·굵게
+    var order = ['benchmark', 'v1', 'trendSwing', 'indexSwitch', 'dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx'].filter(function (k) { return k !== state.active; });
+    order.push(state.active);
     var lastVals = {};
     for (var oi = 0; oi < order.length; oi++) {
       var def = null;
@@ -1364,7 +1474,7 @@
       $('ordersEmpty').hidden = false;
       $('ordersEmpty').innerHTML = '<b>' + esc(p.nextDayNote || '과거 검증 구간 — 다음 거래일 주문표는 최근 1년 기준') + '</b><br>' +
         (p.period === '10y'
-          ? '전체 10년 구간에서는 다음 거래일 가상 주문표 대신 4전략 비교·연도별 수익률을 보여 줍니다. 최근 1년·전체 2년을 선택하면 다음 거래일 주문표를 볼 수 있습니다.'
+          ? '전체 10년 구간에서는 다음 거래일 가상 주문표 대신 8전략 비교표·연도별 수익률을 보여 줍니다. 최근 1년·전체 2년을 선택하면 다음 거래일 주문표를 볼 수 있습니다.'
           : '이 구간은 이미 지난 과거 검증 기간이라 다음 거래일 가상 주문표가 없습니다. 최근 1년·전체 2년을 선택하면 다음 거래일 주문표를 볼 수 있습니다.');
       $('positionsBox').hidden = true;
       $('standbyBox').hidden = true;
@@ -1480,7 +1590,9 @@
     if (m.fetched != null) parts.push('일봉 조회 ' + m.fetched + '/' + m.universe + '종목(동시성 ' + m.concurrency + ')');
     if (m.benchmark) parts.push('벤치마크 ' + m.benchmark.name + (m.benchmark.ok ? '' : ' 없음 → 동일가중 대체'));
     if (m.failed && m.failed.length) parts.push('조회 실패: ' + m.failed.map(function (f) { return f.name + '(' + f.code + ')'; }).join(', '));
-    parts.push('3전략 + 벤치마크 4곡선 비교 · 실제 주문 API 미호출 · 공개 일봉 실데이터 계산값 · 투자 권유 아님');
+    parts.push(hasExtraStrategies(p)
+      ? '10년 8전략(기존 3 + 신규 4 + 벤치마크) 비교 · 실제 주문 API 미호출 · 공개 일봉 실데이터 계산값 · 투자 권유 아님'
+      : '3전략 + 벤치마크 4곡선 비교 · 실제 주문 API 미호출 · 공개 일봉 실데이터 계산값 · 투자 권유 아님');
     $('footNote').textContent = parts.join(' · ');
   }
 
@@ -1492,6 +1604,13 @@
       renderYearly(p);
       renderTabs(p);
       renderHero(p);
+      var ct = $('curveTitle');
+      if (ct) {
+        ct.innerHTML = hasExtraStrategies(p)
+          ? '8전략 자산 곡선 <small>1,000,000원 기준 · 같은 10년 · 실데이터 · 칩으로 8곡선 토글</small>'
+          : '4전략 자산 곡선 <small>1,000,000원 기준 · 같은 기간 · 실데이터</small>';
+      }
+      syncToggleUi();
       if (p.backtest || p.strategies) {
         renderOrders(p);
         renderRules(p);
@@ -1536,6 +1655,7 @@
       if (seq !== loadSeq) return;
       state.payload = j; state.err = null; state.loading = false; state.periodLoading = false;
       applyLogDefault(j);
+      applyShowDefaults(j);
       showErr('');
       setBusy(false);
       render();
@@ -1577,6 +1697,7 @@
       if (seq !== loadSeq) return;
       state.payload = j; state.err = null; state.loading = false; state.periodLoading = false;
       applyLogDefault(j);
+      applyShowDefaults(j);
       showErr('');
       setBusy(false);
       render();
@@ -1611,6 +1732,16 @@
       var sk = tg.getAttribute('data-series');
       state.show[sk] = !state.show[sk];
       tg.setAttribute('aria-pressed', state.show[sk] ? 'true' : 'false');
+      syncToggleUi();
+      drawChart();
+      return;
+    }
+    var allBtn = t && t.closest ? t.closest('#allToggle') : null;
+    if (allBtn) {
+      var keys = hasExtraStrategies(state.payload) ? ALL_SERIES_KEYS : ['v1', 'trendSwing', 'indexSwitch', 'benchmark'];
+      var allOn = keys.every(function (k) { return !!state.show[k]; });
+      for (var ki = 0; ki < keys.length; ki++) state.show[keys[ki]] = !allOn;
+      syncToggleUi();
       drawChart();
       return;
     }
