@@ -272,6 +272,8 @@ async function main() {
       pageSrc.includes('(참고) KODEX 200 단순 적립식') && pageSrc.includes('sim.nasdaq100') && pageSrc.includes('sim.globalMix') &&
       pageSrc.includes('dm-score.active') && pageSrc.includes('#A78BFA') && pageSrc.includes('#34D399') &&
       pageSrc.includes('sim.diffNasdaq') && pageSrc.includes('ndByYear') && pageSrc.includes('mixByYear'));
+    check('dual-momentum.html — 모바일 390px 가로 넘침 0: 범례 색상 클래스가 terminal-shell.css의 표 클래스(.mx, min-width:520px)와 충돌하지 않게 i.gmx 사용',
+      !pageSrc.includes('<i class="mx">') && pageSrc.includes('.dm-legend i.gmx') && pageSrc.includes('<i class="gmx">'));
   }
 
   console.log('\n[2] 파라미터 파싱 · 안전 범위 클램핑');
