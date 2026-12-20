@@ -504,6 +504,7 @@
   }
   function switchToDailyRange(rk){
     S.timeframe = '1d';
+    S.optimalPreset = false;   // 사용자가 직접 고른 기간이 우선
     S.rangeKey = rk; S.lastDailyRange = rk;
     S.viewEnd = null; S.hoverIdx = null; S.focusHoverIdx = null;
     syncTimeframeButtons();
@@ -542,7 +543,7 @@
     selected:null, selectedName:'',
     fund:null, fundErr:null, fundLoading:false,
     chart:null, chartErr:null, chartLoading:false, chartMode:'line', hoverIdx:null, chartMeta:null,
-    viewEnd:null, viewCount:65, rangeKey:'3M', lastDailyRange:'3M', timeframe:'1d', minuteMenuOpen:false, minuteMenuBtn:null,
+    viewEnd:null, viewCount:65, rangeKey:'3M', lastDailyRange:'3M', timeframe:'1d', optimalPreset:false, minuteMenuOpen:false, minuteMenuBtn:null,
     focusOpen:false, focusHoverIdx:null, focusChartMeta:null, focusPrevOverflow:'',
     ind:null, indModalOpen:false, indModalPrevOverflow:'', indModalCloseGuardUntil:0, favInd:null,
     flow:null, flowErr:null, flowLoading:false, flowDays:10,
@@ -986,6 +987,11 @@
   var CHART_FETCH_DAYS = 1200;        // 종목 선택 시 한 번 받아 두는 장기 일봉 (서버 상한 1500봉)
   var CHART_MIN_VIEW = 15;            // 확대해도 유지하는 최소 표시 봉 수
   var RANGE_PRESETS = { '1M': 22, '3M': 65, '6M': 130, '1Y': 245, 'ALL': 0 };
+  var OPTIMAL_PRESET_RANGE = '3M';     // 종합 탭(preset=optimal) 진입 시 강제 기간 — 65봉(모바일에서 파동·Squeeze·ST·UT가 가장 깔끔)
+  var ST_UT_MARKER_MIN_GAP = 52;       // ST·UT 전환 마커 최소 가로 간격(px) — 1200봉 전체에서도 띠처럼 뭉개지지 않게
+  var ST_UT_MARKER_MAX_NARROW = 6;     // 모바일(좁은 화면)에서 한 지표당 최대 전환 마커 수
+  var ST_UT_MARKER_MAX_WIDE = 10;      // PC에서 한 지표당 최대 전환 마커 수
+  var SQZ_DOT_MIN_PX = 3.2;            // Squeeze 0선 응축/해제 점 최소 중심 간격(px)
   var CHART_TARGETS = {
     main:  { cv:'chartCanvas', wrap:'chartWrap', readout:'chartReadout', legend:'chartLegend', msg:'chartMsg', hover:'hoverIdx', meta:'chartMeta' },
     focus: { cv:'focusChartCanvas', wrap:'focusChartWrap', readout:'focusChartReadout', legend:'focusChartLegend', msg:'focusChartMsg', hover:'focusHoverIdx', meta:'focusChartMeta' }
@@ -1000,6 +1006,51 @@
       if (i >= n - 1) out[i] = sum / n;
     }
     return out;
+  }
+  /* ST·UT 전환 마커 밀도 제한 — 최근 신호부터 최소 픽셀 간격(minGap)을 지켜 최대 max개만 남긴다.
+     기간을 전체(1200봉)로 축소해도 마커가 빨간/파란 띠처럼 떡지지 않도록 최신 신호를 우선 유지한다. */
+  function pickDenseMarkerSignals(signals, baseIdx, n, xOf, opts){
+    opts = opts || {};
+    var minGap = (opts.minGap === undefined || opts.minGap === null) ? ST_UT_MARKER_MIN_GAP : Number(opts.minGap);
+    var maxN = (opts.max === undefined || opts.max === null) ? ST_UT_MARKER_MAX_WIDE : Number(opts.max);
+    var out = [];
+    if (!signals || !signals.length || !(maxN > 0) || !(minGap >= 0)) return out;
+    for (var i = signals.length - 1; i >= 0; i--){
+      var sg = signals[i];
+      if (!sg) continue;
+      var rel = sg.idx - baseIdx;
+      if (rel < 0 || rel >= n) continue;
+      var x = xOf(rel);
+      if (!isFinite(x)) continue;
+      var clash = false;
+      for (var j = 0; j < out.length; j++){
+        if (Math.abs(out[j].x - x) < minGap){ clash = true; break; }
+      }
+      if (clash) continue;
+      out.push({ sig: sg, idx: rel, x: x });
+      if (out.length >= maxN) break;
+    }
+    out.sort(function(a, b){ return a.idx - b.idx; });
+    return out;
+  }
+  /* 마커 세로 위치 충돌 해소 — 기본 위치에서 시작해 바깥쪽→안쪽 순으로 h+4px 씩 밀며
+     이미 놓은 마커 박스(markerBoxes)와 겹치지 않는 첫 위치를 찾는다. 플롯 밖으로는 나가지 않는다. */
+  function resolveMarkerY(baseY, x, w, h, preferBelow, boxes, minY, maxY){
+    var step = h + 4;
+    var first = preferBelow ? 1 : -1, second = -first;
+    var offsets = [0];
+    for (var t = 1; t <= 14; t++){ offsets.push(first * t * step); offsets.push(second * t * step); }
+    for (var oi = 0; oi < offsets.length; oi++){
+      var y = baseY + offsets[oi];
+      if (y < minY || y + h > maxY) continue;
+      var hit = false;
+      for (var bi = 0; bi < boxes.length; bi++){
+        var bx = boxes[bi];
+        if (x < bx.x + bx.w + 2 && x + w + 2 > bx.x && y < bx.y + bx.h + 2 && y + h + 2 > bx.y){ hit = true; break; }
+      }
+      if (!hit) return y;
+    }
+    return Math.max(minY, Math.min(maxY - h, baseY));
   }
   function setChartMsg(text, sub, id){
     var m = $(id || 'chartMsg'); if (!m) return;
@@ -1422,8 +1473,8 @@
       waveBuy:'#FF453A', waveSell:'#0A84FF', waveResist:'#FF9F0A', waveInvalid:'#98989D',
       waveBuyBg:'rgba(255,69,58,0.20)', waveSellBg:'rgba(10,132,255,0.22)',
       waveResistBg:'rgba(255,159,10,0.20)', waveInvalidBg:'rgba(152,152,157,0.24)',
-      /* 슈퍼트렌드(10, 3) — 한국 증시 관례: 상승 추세·상승 전환(BUY)=빨강, 하락 추세·하락 전환(SELL)=파랑 (다크) */
-      stUp:'#FF453A', stDown:'#0A84FF', stUpBg:'rgba(255,69,58,0.18)', stDownBg:'rgba(10,132,255,0.20)',
+      /* 슈퍼트렌드(10, 3) — 한국 증시 관례: 상승 추세·상승 전환(BUY)=빨강, 하락 추세·하락 전환(SELL)=딥 인디고(종가 라인 파랑과 구분) (다크) */
+      stUp:'#FF453A', stDown:'#7D7AFF', stUpBg:'rgba(255,69,58,0.18)', stDownBg:'rgba(125,122,255,0.22)',
       /* 보조 지표 서브차트 CCI·OBV·RSI (다크) */
       cciLine:'#40C8E0', obvLine:'#FF9F0A', obvSignal:'#98989D', rsiLine:'#BF5AF2',
       /* 신규 5종 지표 (다크) — PSAR · ADX/DMI · MACD · CMF · Williams %R */
@@ -1437,7 +1488,7 @@
       vwapLine:'#2DD4BF', sqzLabel:'#64D2FF',
       sqzUpFast:'#FF453A', sqzUpSlow:'#FF8A80', sqzDownFast:'#0A5BD6', sqzDownSlow:'#5EA9FF',
       sqzOnDot:'#FF9F0A', sqzOffDot:'#636366',
-      utUp:'#FF453A', utDown:'#0A84FF', utUpBg:'rgba(255,69,58,0.18)', utDownBg:'rgba(10,132,255,0.20)',
+      utUp:'#FF453A', utDown:'#2DD4BF', utUpBg:'rgba(255,69,58,0.18)', utDownBg:'rgba(45,212,191,0.18)',
       subPanelBg:'rgba(255,255,255,0.028)', subTitle:'rgba(235,235,245,0.86)',
       obZoneFill:'rgba(255,69,58,0.10)', osZoneFill:'rgba(10,132,255,0.10)',
       axisBg:'rgba(28,28,30,0.78)'
@@ -1469,8 +1520,8 @@
       waveBuy:'#FF3B30', waveSell:'#007AFF', waveResist:'#C93400', waveInvalid:'#8E8E93',
       waveBuyBg:'rgba(255,59,48,0.12)', waveSellBg:'rgba(0,122,255,0.12)',
       waveResistBg:'rgba(201,52,0,0.12)', waveInvalidBg:'rgba(142,142,147,0.16)',
-      /* 슈퍼트렌드(10, 3) — 한국 증시 관례: 상승 추세·상승 전환(BUY)=빨강, 하락 추세·하락 전환(SELL)=파랑 (라이트) */
-      stUp:'#FF3B30', stDown:'#007AFF', stUpBg:'rgba(255,59,48,0.12)', stDownBg:'rgba(0,122,255,0.12)',
+      /* 슈퍼트렌드(10, 3) — 한국 증시 관례: 상승 추세·상승 전환(BUY)=빨강, 하락 추세·하락 전환(SELL)=딥 인디고(종가 라인 파랑과 구분) (라이트) */
+      stUp:'#FF3B30', stDown:'#5856D6', stUpBg:'rgba(255,59,48,0.12)', stDownBg:'rgba(88,86,214,0.14)',
       /* 보조 지표 서브차트 CCI·OBV·RSI (라이트) */
       cciLine:'#30B0C7', obvLine:'#FF9500', obvSignal:'#8E8E93', rsiLine:'#AF52DE',
       /* 신규 5종 지표 (라이트) — PSAR · ADX/DMI · MACD · CMF · Williams %R */
@@ -1484,7 +1535,7 @@
       vwapLine:'#00897B', sqzLabel:'#0071A4',
       sqzUpFast:'#FF3B30', sqzUpSlow:'#FF9E99', sqzDownFast:'#0050C8', sqzDownSlow:'#7FB6FF',
       sqzOnDot:'#1D1D1F', sqzOffDot:'#AEAEB2',
-      utUp:'#FF3B30', utDown:'#007AFF', utUpBg:'rgba(255,59,48,0.12)', utDownBg:'rgba(0,122,255,0.12)',
+      utUp:'#FF3B30', utDown:'#0D9488', utUpBg:'rgba(255,59,48,0.12)', utDownBg:'rgba(13,148,136,0.14)',
       subPanelBg:'rgba(0,0,0,0.022)', subTitle:'rgba(29,29,31,0.84)',
       obZoneFill:'rgba(255,59,48,0.08)', osZoneFill:'rgba(0,122,255,0.08)',
       axisBg:'rgba(255,255,255,0.80)'
@@ -1715,7 +1766,8 @@
     var padL = isFocus ? 10 : 8, padB = isFocus ? 28 : 24;
     var padR = narrow ? 84 : (isFocus ? 100 : 92);
     var extBadgeRow = fibExtOut.length ? 1 : 0;   // 범위 밖 확장 레벨 배지가 차지하는 상단 여백 한 줄
-    var padT = basePadT + (aboveN + extBadgeRow) * badgeGap;
+    var topBadges = aboveN + extBadgeRow;         // 차트 상단 전용 여백에 쌓이는 범위 밖 배지 줄 수
+    var padT = basePadT + topBadges * badgeGap;   // 이 줄들만큼 플롯 시작점을 내려 피보나치 라벨과 절대 겹치지 않게 한다
     var plotW = W - padL - padR;
     var totalH = H - padT - padB - subBlock;
     var volH = Math.max(isFocus ? 30 : 24, Math.floor(totalH * 0.14));
@@ -2176,7 +2228,7 @@
       drawIchiLine(ichi.chikou, P.chikou, [4, 3], 1.2, 0.85);
     }
 
-    /* ── 슈퍼트렌드(10, 3) — 상승 추세 빨강 · 하락 추세 파랑 추세선(가격 영역 안에만) ── */
+    /* ── 슈퍼트렌드(10, 3) — 상승 추세 빨강 · 하락 추세 딥 인디고(종가 라인 파랑과 구분) 추세선(가격 영역 안에만) ── */
     if (stRes){
       ctx.save();
       ctx.beginPath(); ctx.rect(padL, priceTop, plotW, priceH); ctx.clip();
@@ -2212,7 +2264,7 @@
       ctx.restore();
     }
 
-    /* ── UT Bot Alerts 트레일링 스톱선(점선) — 포지션에 따라 상승(빨강)/하락(파랑), 가격 영역 안에만 ── */
+    /* ── UT Bot Alerts 트레일링 스톱선(점선) — 포지션에 따라 상승(빨강)/하락(딥 틸, 종가 라인 파랑과 구분), 가격 영역 안에만 ── */
     if (utRes && utRes.stop){
       ctx.save();
       ctx.beginPath(); ctx.rect(padL, priceTop, plotW, priceH); ctx.clip();
@@ -2233,49 +2285,15 @@
       ctx.restore();
     }
 
-    /* ── 피보나치 레벨 라벨 — 우측 현재가·적정가 필과 겹치지 않게 플롯 좌측 안쪽에 정돈 ── */
-    if (fibLevels){
-      var fibFontPx = isFocus ? 10.5 : 9.5;
-      var fibLabelH = isFocus ? 16 : 14;
-      var fibPlaced = [];
-      for (var fn = 0; fn < fibLevels.length; fn++){
-        var fnLv = fibLevels[fn];
-        var fnTxt = fnLv.label + ' (' + fmt(Math.round(fnLv.price)) + ')';
-        var fnGold = Math.abs(fnLv.ratio - 0.618) < 1e-9;
-        ctx.font = (fnGold ? '700 ' : '600 ') + fibFontPx + 'px ' + P.font;
-        var fnTw = ctx.measureText(fnTxt).width;
-        var fnY = Math.max(priceTop + fibLabelH / 2, Math.min(priceBot - fibLabelH / 2, yP(fnLv.price)));
-        fibPlaced.push({ txt: fnTxt, y: fnY, w: fnTw, gold: fnGold });
-      }
-      fibPlaced.sort(function(a, b){ return a.y - b.y; });
-      for (var fp = 1; fp < fibPlaced.length; fp++){
-        if (fibPlaced[fp].y < fibPlaced[fp - 1].y + fibLabelH + 1) fibPlaced[fp].y = fibPlaced[fp - 1].y + fibLabelH + 1;
-      }
-      if (fibPlaced.length && fibPlaced[fibPlaced.length - 1].y > priceBot - fibLabelH / 2){
-        var fibOver = fibPlaced[fibPlaced.length - 1].y - (priceBot - fibLabelH / 2);
-        for (var fq = fibPlaced.length - 1; fq >= 0; fq--){
-          fibPlaced[fq].y -= fibOver;
-          if (fq < fibPlaced.length - 1 && fibPlaced[fq].y > fibPlaced[fq + 1].y - fibLabelH - 1) fibPlaced[fq].y = fibPlaced[fq + 1].y - fibLabelH - 1;
-        }
-      }
-      /* 좌측 그리드 가격 라벨(padL+3 부터, 실측 폭 leftAxisMaxW)과 겹치지 않게 그 오른쪽에서 시작한다 */
-      var fibLabelX = padL + Math.max(narrow ? 38 : 44, Math.ceil(leftAxisMaxW) + 8);
-      for (var fr = 0; fr < fibPlaced.length; fr++){
-        var fpl = fibPlaced[fr];
-        var fpw = Math.ceil(fpl.w) + 10;
-        roundRect(ctx, fibLabelX, fpl.y - fibLabelH / 2, fpw, fibLabelH, fibLabelH / 2);
-        ctx.fillStyle = P.fibLabelBg; ctx.fill();
-        ctx.font = (fpl.gold ? '700 ' : '600 ') + fibFontPx + 'px ' + P.font;
-        ctx.fillStyle = fpl.gold ? P.fibGold : P.fibText;
-        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.fillText(fpl.txt, fibLabelX + 5, fpl.y + 0.5);
-      }
-    }
-
-    /* ── 피보나치 확장 레벨 라벨 — 우측 현재가·적정가 필 왼쪽(플롯 안쪽 우측)에 작고 깔끔하게 배치 ── */
+    /* ── 피보나치 확장 레벨 라벨 — 우측 현재가·적정가 필 왼쪽(플롯 안쪽 우측)에 작고 깔끔하게 배치.
+       상단 배지 영역(priceTop)보다 위로는 넘기지 않는다. ── */
     if (fibExtLevels){
       var fxFontPx = isFocus ? 10.5 : 9.5;
       var fxLabelH = isFocus ? 16 : 14;
+      var fxStep = fxLabelH + 1;
+      var fxTopBound = priceTop + fxLabelH / 2 + 2;
+      var fxBotBound = priceBot - fxLabelH / 2 - 2;
+      var fxSlots = (fxBotBound >= fxTopBound) ? (Math.floor((fxBotBound - fxTopBound) / fxStep) + 1) : 0;
       var fxPlaced = [];
       for (var xn = 0; xn < fibExtLevels.length; xn++){
         var xnLv = fibExtLevels[xn];
@@ -2285,23 +2303,28 @@
         var xnTxt = xnLv.label + ' ' + fmt(Math.round(xnLv.price));
         ctx.font = (xnKey ? '700 ' : '600 ') + fxFontPx + 'px ' + P.font;
         var xnTw = ctx.measureText(xnTxt).width;
-        var xnY = Math.max(priceTop + fxLabelH / 2, Math.min(priceBot - fxLabelH / 2, yP(xnLv.price)));
-        fxPlaced.push({ txt: xnTxt, y: xnY, w: xnTw, key: xnKey });
+        var xnY = Math.max(fxTopBound, Math.min(fxBotBound, yP(xnLv.price)));
+        fxPlaced.push({ txt: xnTxt, y: xnY, w: xnTw, key: xnKey, ratio: xnLv.ratio });
+      }
+      if (fxPlaced.length > fxSlots){
+        fxPlaced.sort(function(a, b){ if (a.key !== b.key) return a.key ? -1 : 1; return a.y - b.y; });
+        fxPlaced = fxPlaced.slice(0, Math.max(0, fxSlots));
       }
       fxPlaced.sort(function(a, b){ return a.y - b.y; });
       for (var xf = 1; xf < fxPlaced.length; xf++){
-        if (fxPlaced[xf].y < fxPlaced[xf - 1].y + fxLabelH + 1) fxPlaced[xf].y = fxPlaced[xf - 1].y + fxLabelH + 1;
+        if (fxPlaced[xf].y < fxPlaced[xf - 1].y + fxStep) fxPlaced[xf].y = fxPlaced[xf - 1].y + fxStep;
       }
-      if (fxPlaced.length && fxPlaced[fxPlaced.length - 1].y > priceBot - fxLabelH / 2){
-        var fxOver = fxPlaced[fxPlaced.length - 1].y - (priceBot - fxLabelH / 2);
+      if (fxPlaced.length && fxPlaced[fxPlaced.length - 1].y > fxBotBound){
+        var fxOver = fxPlaced[fxPlaced.length - 1].y - fxBotBound;
         for (var xq = fxPlaced.length - 1; xq >= 0; xq--){
           fxPlaced[xq].y -= fxOver;
-          if (xq < fxPlaced.length - 1 && fxPlaced[xq].y > fxPlaced[xq + 1].y - fxLabelH - 1) fxPlaced[xq].y = fxPlaced[xq + 1].y - fxLabelH - 1;
+          if (xq < fxPlaced.length - 1 && fxPlaced[xq].y > fxPlaced[xq + 1].y - fxStep) fxPlaced[xq].y = fxPlaced[xq + 1].y - fxStep;
         }
       }
       var fxRight = W - padR - 4;
       for (var xr = 0; xr < fxPlaced.length; xr++){
         var xpl = fxPlaced[xr];
+        if (xpl.y < fxTopBound - 0.5 || xpl.y > fxBotBound + 0.5) continue;   // 상단 배지·플롯 밖 가드
         var xpw = Math.ceil(xpl.w) + 10;
         var xpx = fxRight - xpw;
         roundRect(ctx, xpx, xpl.y - fxLabelH / 2, xpw, fxLabelH, fxLabelH / 2);
@@ -2419,15 +2442,15 @@
       }
     }
 
-    /* ── 슈퍼트렌드 전환 신호 마커 — 상승 전환 BUY(빨간 ▲) · 하락 전환 SELL(파란 ▼) ── */
+    /* ── 슈퍼트렌드 전환 신호 마커 — 상승 전환 BUY(빨간 ▲) · 하락 전환 SELL(딥 인디고 ▼).
+       최근 신호부터 최소 52px 간격·최대 6(모바일)/10(PC)개만 남겨 1200봉 전체에서도 띠처럼 떡지지 않게 한다. ── */
     if (stRes && stRes.signals && stRes.signals.length){
       var smFontPx = isFocus ? 10 : 9;
       var smH = isFocus ? 16 : 14;
-      var smPlaced = [];
-      for (var smi = 0; smi < stRes.signals.length; smi++){
-        var smg = stRes.signals[smi];
-        var smIdx = smg.idx - baseIdx;
-        if (smIdx < 0 || smIdx >= n) continue;
+      var stPicked = pickDenseMarkerSignals(stRes.signals, baseIdx, n, xC, { minGap: ST_UT_MARKER_MIN_GAP, max: narrow ? ST_UT_MARKER_MAX_NARROW : ST_UT_MARKER_MAX_WIDE });
+      for (var smi = 0; smi < stPicked.length; smi++){
+        var smg = stPicked[smi].sig;
+        var smIdx = stPicked[smi].idx;
         var smBar = disp[smIdx];
         var smBuy = smg.side === 'buy';
         var smTxt = smBuy ? '▲ BUY' : '▼ SELL';
@@ -2435,20 +2458,9 @@
         var smW = Math.ceil(ctx.measureText(smTxt).width) + 14;
         var smMinX = padL + (narrow ? 40 : 44);   // 좌측 Y축 가격 라벨 pill을 가리지 않게
         var smX = Math.max(smMinX, Math.min(W - padR - smW - 1, xC(smIdx) - smW / 2));
-        var smY = smBuy ? (yP(smBar.low) + 6) : (yP(smBar.high) - 6 - smH);
-        /* 이미 놓은 마커와 겹치면 바깥쪽(매수 아래·매도 위)으로 밀어낸다 */
-        for (var smT = 0; smT < 4; smT++){
-          var smHit = false;
-          for (var smP = 0; smP < smPlaced.length; smP++){
-            var spl = smPlaced[smP];
-            if (smX < spl.x + spl.w + 2 && smX + smW + 2 > spl.x && smY < spl.y + spl.h + 2 && smY + smH + 2 > spl.y){ smHit = true; break; }
-          }
-          if (!smHit) break;
-          smY += smBuy ? (smH + 4) : -(smH + 4);
-          smY = Math.max(priceTop + 1, Math.min(priceBot - smH - 1, smY));
-        }
-        smY = Math.max(priceTop + 1, Math.min(priceBot - smH - 1, smY));
-        smPlaced.push({ x: smX, y: smY, w: smW, h: smH });
+        var smY0 = smBuy ? (yP(smBar.low) + 6) : (yP(smBar.high) - 6 - smH);
+        /* 파동·ST·UT 마커와 겹치면 바깥쪽 우선, 막히면 안쪽·반대쪽으로 밀어 플롯 안에 배치 */
+        var smY = resolveMarkerY(smY0, smX, smW, smH, smBuy, markerBoxes, priceTop + 1, priceBot - 1);
         markerBoxes.push({ x: smX - 2, y: smY - 2, w: smW + 4, h: smH + 4 });
         roundRect(ctx, smX, smY, smW, smH, smH / 2);
         ctx.fillStyle = smBuy ? P.stUpBg : P.stDownBg; ctx.fill();
@@ -2459,14 +2471,15 @@
       }
     }
 
-    /* ── UT Bot Alerts 전환 신호 마커 — 매수 ▲ UT(빨강) · 매도 ▼ UT(파랑), 파동·ST 마커와 겹치면 바깥쪽으로 밀어낸다 ── */
+    /* ── UT Bot Alerts 전환 신호 마커 — 매수 ▲ UT(빨강) · 매도 ▼ UT(딥 틸), 파동·ST 마커와 겹치면 바깥쪽으로 밀어낸다.
+       최근 신호부터 최소 52px 간격·최대 6(모바일)/10(PC)개만 남겨 1200봉 전체에서도 떡지지 않게 한다. ── */
     if (utRes && utRes.signals && utRes.signals.length){
       var umFontPx = isFocus ? 10 : 9;
       var umH = isFocus ? 16 : 14;
-      for (var umi = 0; umi < utRes.signals.length; umi++){
-        var umg = utRes.signals[umi];
-        var umIdx = umg.idx - baseIdx;
-        if (umIdx < 0 || umIdx >= n) continue;
+      var utPicked = pickDenseMarkerSignals(utRes.signals, baseIdx, n, xC, { minGap: ST_UT_MARKER_MIN_GAP, max: narrow ? ST_UT_MARKER_MAX_NARROW : ST_UT_MARKER_MAX_WIDE });
+      for (var umi = 0; umi < utPicked.length; umi++){
+        var umg = utPicked[umi].sig;
+        var umIdx = utPicked[umi].idx;
         var umBar = disp[umIdx];
         var umBuy = umg.side === 'buy';
         var umTxt = umBuy ? '▲ UT' : '▼ UT';
@@ -2474,18 +2487,8 @@
         var umW = Math.ceil(ctx.measureText(umTxt).width) + 14;
         var umMinX = padL + (narrow ? 40 : 44);   // 좌측 Y축 가격 라벨 pill을 가리지 않게
         var umX = Math.max(umMinX, Math.min(W - padR - umW - 1, xC(umIdx) - umW / 2));
-        var umY = umBuy ? (yP(umBar.low) + 6) : (yP(umBar.high) - 6 - umH);
-        for (var umT = 0; umT < 10; umT++){
-          var umHit = false;
-          for (var umP = 0; umP < markerBoxes.length; umP++){
-            var mbox = markerBoxes[umP];
-            if (umX < mbox.x + mbox.w + 2 && umX + umW + 2 > mbox.x && umY < mbox.y + mbox.h + 2 && umY + umH + 2 > mbox.y){ umHit = true; break; }
-          }
-          if (!umHit) break;
-          umY += umBuy ? (umH + 4) : -(umH + 4);
-          umY = Math.max(priceTop + 1, Math.min(priceBot - umH - 1, umY));
-        }
-        umY = Math.max(priceTop + 1, Math.min(priceBot - umH - 1, umY));
+        var umY0 = umBuy ? (yP(umBar.low) + 6) : (yP(umBar.high) - 6 - umH);
+        var umY = resolveMarkerY(umY0, umX, umW, umH, umBuy, markerBoxes, priceTop + 1, priceBot - 1);
         markerBoxes.push({ x: umX - 2, y: umY - 2, w: umW + 4, h: umH + 4 });
         roundRect(ctx, umX, umY, umW, umH, umH / 2);
         ctx.fillStyle = umBuy ? P.utUpBg : P.utDownBg; ctx.fill();
@@ -2493,6 +2496,85 @@
         ctx.fillStyle = umBuy ? P.utUp : P.utDown;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(umTxt, umX + umW / 2, umY + umH / 2 + 0.5);
+      }
+    }
+
+    /* ── 피보나치 레벨 라벨 — 마커(파동·ST·UT)를 다 그린 뒤 플롯 좌측 안쪽에 정돈.
+       상단 범위 밖 적정가 배지(topBadges) 영역(priceTop 위)으로는 절대 넘지 않고,
+       차트 높이가 작아 전부 들어가지 못하면 범위 밖 클램프 라벨부터 생략하며 0.618 황금비를 우선 유지한다.
+       마커 박스·다른 피보 라벨과 겹치는 자리는 위/아래로 밀고, 빈 자리가 없으면 그 라벨을 생략한다. ── */
+    if (fibLevels){
+      var fibFontPx = isFocus ? 10.5 : 9.5;
+      var fibLabelH = isFocus ? 16 : 14;
+      var fibStep = fibLabelH + 1;
+      var fibTopBound = priceTop + fibLabelH / 2 + 2;   // 상단 배지 영역(padT) 바로 아래부터
+      var fibBotBound = priceBot - fibLabelH / 2 - 2;
+      var fibSlots = (fibBotBound >= fibTopBound) ? (Math.floor((fibBotBound - fibTopBound) / fibStep) + 1) : 0;
+      var fibPlaced = [];
+      for (var fn = 0; fn < fibLevels.length; fn++){
+        var fnLv = fibLevels[fn];
+        var fnTxt = fnLv.label + ' (' + fmt(Math.round(fnLv.price)) + ')';
+        var fnGold = Math.abs(fnLv.ratio - 0.618) < 1e-9;
+        ctx.font = (fnGold ? '700 ' : '600 ') + fibFontPx + 'px ' + P.font;
+        var fnTw = ctx.measureText(fnTxt).width;
+        var fnInRange = isFinite(fnLv.price) && fnLv.price >= lo && fnLv.price <= hi;
+        var fnY = Math.max(fibTopBound, Math.min(fibBotBound, yP(fnLv.price)));
+        fibPlaced.push({ txt: fnTxt, y: fnY, w: fnTw, gold: fnGold, inRange: fnInRange, ratio: fnLv.ratio });
+      }
+      if (fibPlaced.length > fibSlots){
+        /* 자리가 모자라면: 0.618 황금비 → 범위 안 레벨 → 위쪽 순으로 우선 유지 */
+        fibPlaced.sort(function(a, b){
+          if (a.gold !== b.gold) return a.gold ? -1 : 1;
+          if (a.inRange !== b.inRange) return a.inRange ? -1 : 1;
+          return a.y - b.y;
+        });
+        fibPlaced = fibPlaced.slice(0, Math.max(0, fibSlots));
+      }
+      fibPlaced.sort(function(a, b){ return a.y - b.y; });
+      for (var fp = 1; fp < fibPlaced.length; fp++){
+        if (fibPlaced[fp].y < fibPlaced[fp - 1].y + fibStep) fibPlaced[fp].y = fibPlaced[fp - 1].y + fibStep;
+      }
+      if (fibPlaced.length && fibPlaced[fibPlaced.length - 1].y > fibBotBound){
+        var fibOver = fibPlaced[fibPlaced.length - 1].y - fibBotBound;
+        for (var fq = fibPlaced.length - 1; fq >= 0; fq--){
+          fibPlaced[fq].y -= fibOver;
+          if (fq < fibPlaced.length - 1 && fibPlaced[fq].y > fibPlaced[fq + 1].y - fibStep) fibPlaced[fq].y = fibPlaced[fq + 1].y - fibStep;
+        }
+      }
+      /* 좌측 그리드 가격 라벨(padL+3 부터, 실측 폭 leftAxisMaxW)과 겹치지 않게 그 오른쪽에서 시작한다 */
+      var fibLabelX = padL + Math.max(narrow ? 38 : 44, Math.ceil(leftAxisMaxW) + 8);
+      var fibBoxes = [];
+      for (var fr = 0; fr < fibPlaced.length; fr++){
+        var fpl = fibPlaced[fr];
+        if (fpl.y < fibTopBound - 0.5 || fpl.y > fibBotBound + 0.5) continue;   // 상단 배지·플롯 밖 가드
+        var fpw = Math.ceil(fpl.w) + 10;
+        /* 마커(파동·ST·UT) 박스와 겹치면 위/아래로 최대 2칸 밀어 빈 자리를 찾는다 */
+        var fibCands = [fpl.y];
+        for (var fy = 1; fy <= 2; fy++){ fibCands.push(fpl.y + fy * fibStep); fibCands.push(fpl.y - fy * fibStep); }
+        var fibDrawY = null;
+        for (var fc = 0; fc < fibCands.length && fibDrawY === null; fc++){
+          var fcy = fibCands[fc];
+          if (fcy < fibTopBound - 0.5 || fcy > fibBotBound + 0.5) continue;
+          var fbx0 = fibLabelX, fbx1 = fibLabelX + fpw, fby0 = fcy - fibLabelH / 2, fby1 = fcy + fibLabelH / 2;
+          var fClash = false;
+          for (var mb = 0; mb < markerBoxes.length; mb++){
+            var mbox = markerBoxes[mb];
+            if (fbx0 < mbox.x + mbox.w + 2 && fbx1 + 2 > mbox.x && fby0 < mbox.y + mbox.h + 2 && fby1 + 2 > mbox.y){ fClash = true; break; }
+          }
+          if (!fClash) for (var lb = 0; lb < fibBoxes.length; lb++){
+            var lbox = fibBoxes[lb];
+            if (fbx0 < lbox.x + lbox.w + 1 && fbx1 + 1 > lbox.x && fby0 < lbox.y + lbox.h + 1 && fby1 + 1 > lbox.y){ fClash = true; break; }
+          }
+          if (!fClash) fibDrawY = fcy;
+        }
+        if (fibDrawY === null) continue;   // 빈 자리가 없으면 라벨 생략 — 텍스트 겹침보다 깜끔함 우선
+        fibBoxes.push({ x: fibLabelX, y: fibDrawY - fibLabelH / 2, w: fpw, h: fibLabelH });
+        roundRect(ctx, fibLabelX, fibDrawY - fibLabelH / 2, fpw, fibLabelH, fibLabelH / 2);
+        ctx.fillStyle = P.fibLabelBg; ctx.fill();
+        ctx.font = (fpl.gold ? '700 ' : '600 ') + fibFontPx + 'px ' + P.font;
+        ctx.fillStyle = fpl.gold ? P.fibGold : P.fibText;
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(fpl.txt, fibLabelX + 5, fibDrawY + 0.5);
       }
     }
 
@@ -2773,13 +2855,17 @@
           ctx.beginPath(); ctx.moveTo(padL, sbSz0); ctx.lineTo(W - padR, sbSz0); ctx.stroke();
           ctx.setLineDash([]); ctx.globalAlpha = 1;
           sbYLabel('0', sbSz0);
-          /* 0선 스퀴즈 점 — 응축 ON(라이트 검정 / 다크 주황) · 해제(회색) */
-          for (var sbSd = 0; sbSd < n; sbSd++){
+          /* 0선 스퀴즈 점 — 응축 ON(라이트 검정 / 다크 주황) · 해제(회색).
+             1200봉처럼 barStep(slot)이 작으면 점을 건너뛰고 가늘게 그려 0선이 굵은 띠로 뭉개지지 않게 한다. */
+          var sqzDotStep = Math.max(1, Math.ceil(SQZ_DOT_MIN_PX / Math.max(slot, 0.01)));
+          var sqzDotScale = Math.max(0.5, Math.min(1, slot / SQZ_DOT_MIN_PX));
+          for (var sbSd = n - 1; sbSd >= 0; sbSd -= sqzDotStep){
             var gqd = baseIdx + sbSd;
             var onS = !!sqzRes.sqzOn[gqd];
             var offS = !!sqzRes.sqzOff[gqd] || !!sqzRes.noSqz[gqd];
             if (!onS && !offS) continue;
-            ctx.beginPath(); ctx.arc(xC(sbSd), sbSz0, onS ? (isFocus ? 2.8 : 2.3) : (isFocus ? 1.8 : 1.5), 0, Math.PI * 2);
+            var sbDotR = (onS ? (isFocus ? 2.8 : 2.3) : (isFocus ? 1.8 : 1.5)) * sqzDotScale;
+            ctx.beginPath(); ctx.arc(xC(sbSd), sbSz0, Math.max(0.8, sbDotR), 0, Math.PI * 2);
             ctx.fillStyle = onS ? P.sqzOnDot : P.sqzOffDot;
             ctx.fill();
           }
@@ -3252,7 +3338,14 @@
   }
 
   function chartInitialRange(tf){
-    // 일봉은 기억해 둔 기간 프리셋(기본 3M), 분봉은 받은 봉 전체(ALL)
+    // 일봉은 기억해 둔 기간 프리셋(기본 3M), 분봉은 받은 봉 전체(ALL).
+    // 종합(preset=optimal) 진입 직후에는 저장 상태와 무관하게 3M·최신 봉끝으로 연다.
+    if (tf === '1d' && S.optimalPreset){
+      applyRangePreset(OPTIMAL_PRESET_RANGE);
+      S.viewEnd = Math.max(0, chartAll().length - 1);
+      clampView();
+      return;
+    }
     applyRangePreset(tf === '1d' ? (S.lastDailyRange || S.rangeKey || '3M') : 'ALL');
   }
   function loadChart(force){
@@ -3265,7 +3358,7 @@
     var memKey = chartMemKey(code, tf);
     if (!force && chartMem.has(memKey)){
       S.chart = chartMem.get(memKey); S.chartErr = null; S.chartLoading = false; S.hoverIdx = null; S.focusHoverIdx = null;
-      if (S.viewEnd === null) chartInitialRange(tf); else clampView();
+      if (S.viewEnd === null || (tf === '1d' && S.optimalPreset)) chartInitialRange(tf); else clampView();
       renderChartPanel(); renderHeader(); renderDiag();
       return;
     }
@@ -3279,7 +3372,7 @@
       if (!j || !Array.isArray(j.bars) || !j.bars.length) throw new Error(tf === '1d' ? '일봉 데이터 없음' : '분봉 데이터 없음');
       chartMem.set(memKey, j);
       S.chart = j; S.chartErr = null;
-      if (S.viewEnd === null) chartInitialRange(tf); else clampView();
+      if (S.viewEnd === null || (tf === '1d' && S.optimalPreset)) chartInitialRange(tf); else clampView();
     }).catch(function(e){
       if (my !== chartSeq || code !== S.selected || tf !== chartTf()) return;
       S.chart = null; S.chartErr = errMsg(e);
@@ -3429,6 +3522,7 @@
         }
         // 분봉을 보다가 기간 버튼을 누르면 일봉으로 돌아가 그 기간을 적용한다
         if (chartTf() !== '1d'){ switchToDailyRange(rk); return; }
+        S.optimalPreset = false;   // 사용자가 직접 고른 기간이 우선
         applyRangePreset(rk);
         S.hoverIdx = null; S.focusHoverIdx = null;
         renderChartPanel(); return;
@@ -3606,6 +3700,14 @@
         if (S.ind && Object.prototype.hasOwnProperty.call(S.ind, k)) S.ind[k] = true;
       });
       saveIndicators();
+      /* 종합 탭에서 넘어온 첫 화면은 기간을 3M·최신 봉끝으로 강제 — 이전 기간 설정이나 남아 있는 상태가
+         전체(1200봉)로 열려 차트가 뭉개지지 않게 한다. */
+      S.optimalPreset = true;
+      S.timeframe = '1d';
+      S.rangeKey = OPTIMAL_PRESET_RANGE;
+      S.lastDailyRange = OPTIMAL_PRESET_RANGE;
+      S.viewCount = RANGE_PRESETS[OPTIMAL_PRESET_RANGE];
+      S.viewEnd = null;
     }
   }
 

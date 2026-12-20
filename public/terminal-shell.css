@@ -60,9 +60,9 @@
   --wg-neutral-fg:#6E6E73; --wg-neutral-bg:rgba(142,142,147,0.12); --wg-neutral-bd:rgba(142,142,147,0.26);
   /* 파동 매수(빨간 ▲)·익절 매도(파란 ▼)·반등 저항(앰버)·지지 이탈(회색) 참고 마커 토큰 (라이트 · 한국 증시 관례) */
   --wave-buy:#FF3B30; --wave-sell:#007AFF; --wave-resist:#C93400; --wave-invalid:#8E8E93;
-  /* 슈퍼트렌드 추세 색 (라이트) — 상승·BUY=빨강, 하락·SELL=파랑 */
-  --st-up:#FF3B30; --st-down:#007AFF;
-  --ut-up:#FF3B30; --ut-down:#007AFF;
+  /* 슈퍼트렌드·UT Bot 추세 색 (라이트) — 상승·BUY=빨강, 하락·SELL=딥 인디고(ST)·딥 틸(UT) (종가 라인 파랑과 구분) */
+  --st-up:#FF3B30; --st-down:#5856D6;
+  --ut-up:#FF3B30; --ut-down:#0D9488;
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Apple SD Gothic Neo","Pretendard",sans-serif;
   --mono:var(--font);
 }
@@ -121,9 +121,9 @@ html[data-theme="dark"]{
   --wg-neutral-fg:#98989D; --wg-neutral-bg:rgba(142,142,147,0.18); --wg-neutral-bd:rgba(142,142,147,0.30);
   /* 파동 매수(빨간 ▲)·익절 매도(파란 ▼)·반등 저항(앰버)·지지 이탈(회색) 참고 마커 토큰 (다크 · 한국 증시 관례) */
   --wave-buy:#FF453A; --wave-sell:#0A84FF; --wave-resist:#FF9F0A; --wave-invalid:#98989D;
-  /* 슈퍼트렌드 추세 색 (다크) — 상승·BUY=빨강, 하락·SELL=파랑 */
-  --st-up:#FF453A; --st-down:#0A84FF;
-  --ut-up:#FF453A; --ut-down:#0A84FF;
+  /* 슈퍼트렌드·UT Bot 추세 색 (다크) — 상승·BUY=빨강, 하락·SELL=딥 인디고(ST)·딥 틸(UT) (종가 라인 파랑과 구분) */
+  --st-up:#FF453A; --st-down:#7D7AFF;
+  --ut-up:#FF453A; --ut-down:#2DD4BF;
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -460,7 +460,7 @@ a{color:inherit}
 .wa-sell{color:var(--wave-sell);font-weight:800}
 .wa-resist{color:var(--wave-resist);font-weight:800}
 .wa-invalid{color:var(--wave-invalid);font-weight:800}
-/* 슈퍼트렌드 — 한국 증시 관례: 상승(BUY)=빨강, 하락(SELL)=파랑 */
+/* 슈퍼트렌드 — 한국 증시 관례: 상승(BUY)=빨강, 하락(SELL)=딥 인디고(종가 라인 파랑과 구분) */
 .st-buy{color:var(--st-up);font-weight:800}
 .st-sell{color:var(--st-down);font-weight:800}
 .st-status{font-weight:700}
@@ -537,9 +537,9 @@ html[data-theme="dark"] .ichip[data-ind="wr"].on .idot{background:#FF375F}
 html[data-theme="dark"] .ichip[data-ind="vwap"].on .idot{background:#2DD4BF}
 .ichip[data-ind="sqz"].on .idot{background:linear-gradient(135deg,#FF3B30 0 50%,#0050C8 50% 100%)}
 html[data-theme="dark"] .ichip[data-ind="sqz"].on .idot{background:linear-gradient(135deg,#FF453A 0 50%,#0A5BD6 50% 100%)}
-.ichip[data-ind="ut"].on .idot{background:linear-gradient(135deg,#FF3B30 0 50%,#007AFF 50% 100%)}
-html[data-theme="dark"] .ichip[data-ind="ut"].on .idot{background:linear-gradient(135deg,#FF453A 0 50%,#0A84FF 50% 100%)}
-/* UT Bot 전환 마커 색 (한국 증시 관례: 매수 빨강 · 매도 파랑) */
+.ichip[data-ind="ut"].on .idot{background:linear-gradient(135deg,#FF3B30 0 50%,#0D9488 50% 100%)}
+html[data-theme="dark"] .ichip[data-ind="ut"].on .idot{background:linear-gradient(135deg,#FF453A 0 50%,#2DD4BF 50% 100%)}
+/* UT Bot 전환 마커 색 (한국 증시 관례: 매수 빨강 · 매도 딥 틸 — 종가 라인 파랑과 구분) */
 .ut-buy{color:var(--ut-up);font-weight:800}
 .ut-sell{color:var(--ut-down);font-weight:800}
 .ut-status{font-weight:700}
