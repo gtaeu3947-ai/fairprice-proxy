@@ -4471,7 +4471,7 @@ const JELLY_10Y_CACHE_MS = 6 * 60 * 60 * 1000;
 const JELLY_10Y_REFRESH_COOLDOWN_MS = 10 * 60 * 1000;
 const JELLY_FETCH_BARS_10Y = 2700;     // 최근 10년 약 2,500거래일 + SMA120 워밍업 여유 (네이버 일봉 약 2,700봉)
 const JELLY_10Y_DAYS = 2500;           // 전체 10년 백테스트 거래일 (최신 2,500거래일 = 약 2016-10 ~ 2026-12)
-const JELLY_CURVE_SAMPLE_STEP = 5;     // 10년 곡선 응답은 주간(5거래일 간격) 샘플 — MDD·최종 평가액·연도별 수익률은 일봉 전체 기준
+const JELLY_CURVE_SAMPLE_STEP = 10;    // 10년 곡선 응답은 격주(10거래일 간격 · 251점) 샘플 — MDD·최종 평가액·연도별 수익률은 일봉 전체 기준
 // v3 8전략 비교 — 전체 10년 전용 추가 ETF 3종(한국 KODEX 200은 벤치마크로 이미 조회). 실조회 2,710봉(2015-12-01~) 확인.
 const JELLY_10Y_ETFS = [
   { code: '133690', name: 'TIGER 미국나스닥100', role: 'us', etf: true },
@@ -4716,7 +4716,8 @@ function buildJellyPeriodPayload(seriesByCode, periodKey, ctx) {
     },
   };
 
-  // 전체 10년 — 응답 곡선만 주간(5거래일) 샘플로 다운샘플링한다. summary·MDD·최종 평가액·yearly는 위에서 일봉 전체로 이미 계산됐다.
+  // 전체 10년 — 응답 곡선은 격주(10거래일 · 251점)로 다운샘플링하고, 매매 일지는 최근 30건만 남긴다(응답 300KB 이하 목표).
+  // summary·MDD·최종 평가액·연도별 수익률은 위에서 일봉 전체로 이미 계산됐다(1원도 바뀌지 않음).
   if (def.long) {
     const fullLen = (payload.backtest.equityCurve || []).length;
     const idxs = jellyCurveSampleIndices(fullLen, JELLY_CURVE_SAMPLE_STEP);
@@ -4728,10 +4729,20 @@ function buildJellyPeriodPayload(seriesByCode, periodKey, ctx) {
     }
     const bm = payload.backtest.benchmark;
     if (bm && Array.isArray(bm.curve) && bm.curve.length === fullLen) bm.curve = idxs.map(i => bm.curve[i]);
+    const closedAll = Array.isArray(payload.backtest.closedTrades) ? payload.backtest.closedTrades : [];
+    payload.backtest.closedTradesTotal = closedAll.length;
+    payload.backtest.closedTrades = closedAll.slice(0, 30);
+    if (Array.isArray(payload.backtest.tradeLog) && payload.backtest.tradeLog.length > 30) payload.backtest.tradeLog = payload.backtest.tradeLog.slice(0, 30);
     payload.meta.curveSampling = {
-      step: JELLY_CURVE_SAMPLE_STEP, method: 'weekly(5거래일 간격)',
+      step: JELLY_CURVE_SAMPLE_STEP, method: 'biweekly(10거래일 간격) + 마지막 날',
       points: idxs.length, fullPoints: fullLen,
-      note: '응답 곡선만 주간 샘플로 다운샘플링 — 최종 평가액·MDD·연도별 수익률은 일봉 전체 기준',
+      note: '응답 곡선만 격주(10거래일) 샘플로 다운샘플링 — 최종 평가액·MDD·연도별 수익률은 일봉 전체 기준',
+    };
+    payload.meta.lite = {
+      curveStep: JELLY_CURVE_SAMPLE_STEP, curvePoints: idxs.length, fullPoints: fullLen,
+      closedTradesIncluded: payload.backtest.closedTrades.length, closedTradesTotal: payload.backtest.closedTradesTotal,
+      tradeLogIncluded: Array.isArray(payload.backtest.tradeLog) ? payload.backtest.tradeLog.length : 0,
+      note: '10년 응답 경량화 — 곡선 격주 샘플 · 매매 일지는 최근 30건만 포함(전체 수치·MDD·연도별 수익률은 일봉 2,500거래일 전체 기준 그대로)',
     };
   }
   return payload;
@@ -5007,14 +5018,15 @@ app.get('/api/jelly-plan', async (req, res) => {
 
 /* ───────────────────────── 듀얼모멘텀 적립식 (/api/dual-momentum) ─────────────────────────
  *
- * GET /api/dual-momentum?initial=10000000&monthly=500000  — 공개 읽기 전용 · 원본 10년 일봉 전용 6시간 캐시.
- *  · 4개 ETF(069500 KODEX 200 · 133690 TIGER 미국나스닥100 · 132030 KODEX 골드선물(H) · 153130 KODEX 단기채권)의
- *    2,950봉(2014-12 ~ 현재, 약 10년+워밍업)을 dualMomentumCache(TTL 6시간)에 한 번만 받아
- *    initial/monthly 를 바꾼 모든 요청이 같은 원본을 재사용한다(업스트림 추가 호출 0).
- *  · 응답: todayGuide(월말 공식 신호 vs 오늘 종가 기준 실시간 126거래일 모멘텀) +
- *    simulation(초기 자본 + 매월 첫 거래일 시가 직전 적립, 최근 2,500거래일 = 2016-10-12 ~ 2026-12-18)
- *    + KODEX 200 단순 적립식 비교 + 연도별·교체 일지·곡선.
- *  · GET /api/dual-momentum/csv?initial=...&monthly=... — UTF-8(BOM) 전체 매매 일지 CSV.
+ * GET /api/dual-momentum?initial=10000000&monthly=500000&gold=411060|132030  — 공개 읽기 전용 · 원본 10년 일봉 전용 6시간 캐시.
+ *  · 6개 ETF(069500 KODEX 200 · 133690 TIGER 미국나스닥100 · 132030 KODEX 골드선물(H) · 411060 ACE KRX금현물 ·
+ *    360750 TIGER 미국S&P500 · 153130 KODEX 단기채권)의 2,950봉(약 10년+워밍업)을
+ *    dualMomentumCache(TTL 6시간)에 한 번만 받아 initial/monthly/gold 를 바꾼 모든 요청이 같은 원본을 재사용한다(업스트림 추가 호출 0).
+ *  · 411060(ACE KRX금현물, 2021-12-15 상장)과 360750(TIGER 미국S&P500, 2020-08-07 상장)의 상장 전 구간은
+ *    data/gold-411060-prelisting.json(GC=F×USD/KRW 배율 연속) · data/sp500-360750-prelisting.json(143850 배율 연속)으로 메운다.
+ *  · 응답: 3전략 탭(① 나스닥100 100% 적립 · ② 글로벌 듀얼 모멘텀 최신 · ③ 세계 지수 혼합 50/30/20 연 1회 리밸런싱)
+ *    + 참고 KODEX 200 단순 적립식 + todayGuide(월말 공식 신호 vs 오늘 종가 기준 실시간 126거래일 모멘텀) + goldComparison.
+ *  · GET /api/dual-momentum/csv?initial=...&monthly=...&gold=... — UTF-8(BOM) 전체 매매 일지 CSV.
  *  · 실제 주문 API는 절대 호출하지 않는다. 모든 숫자는 공개 일봉 실데이터 계산값이다.
  */
 const DM_CACHE_MS = 6 * 60 * 60 * 1000;
@@ -5023,11 +5035,46 @@ const DM_ETFS = [
   { code: '069500', name: 'KODEX 200' },
   { code: '133690', name: 'TIGER 미국나스닥100' },
   { code: '132030', name: 'KODEX 골드선물(H)' },
+  { code: '411060', name: 'ACE KRX금현물' },
+  { code: '360750', name: 'TIGER 미국S&P500' },
   { code: '153130', name: 'KODEX 단기채권' },
 ];
+const DM_PRELISTING = {
+  '411060': path.join(__dirname, 'data', 'gold-411060-prelisting.json'),
+  '360750': path.join(__dirname, 'data', 'sp500-360750-prelisting.json'),
+};
 const DM_CONCURRENCY = 2;
 let dualMomentumCache = null;      // { at, data } — 원본 10년 일봉 전용 6시간 캐시
 let dualMomentumInFlight = null;
+let dmPrelistingCache = null;
+
+/** 상장 전 대체 데이터(정적 JSON) 로드 — 411060(GC=F×USD/KRW) · 360750(143850) 배율 연속 맞춤. */
+function loadDmPrelisting() {
+  if (dmPrelistingCache) return dmPrelistingCache;
+  const out = {};
+  for (const code of Object.keys(DM_PRELISTING)) {
+    try {
+      const j = JSON.parse(fs.readFileSync(DM_PRELISTING[code], 'utf8'));
+      out[code] = Array.isArray(j.barsData) ? j.barsData : [];
+    } catch (e) { out[code] = []; }
+  }
+  dmPrelistingCache = out;
+  return out;
+}
+function mergeDmPrelisting(code, bars) {
+  const pre = loadDmPrelisting()[code];
+  if (!pre || !pre.length || !bars.length) return { bars, proxyBars: 0, proxyStart: null, proxyEnd: null };
+  const firstReal = bars[0].date;
+  const preBars = pre.filter(b => b.date < firstReal).map(b => ({
+    date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume || 0, proxy: true,
+  }));
+  return {
+    bars: preBars.concat(bars),
+    proxyBars: preBars.length,
+    proxyStart: preBars.length ? preBars[0].date : null,
+    proxyEnd: preBars.length ? preBars[preBars.length - 1].date : null,
+  };
+}
 
 async function buildDualMomentumData() {
   const fetched = await mapLimit(DM_ETFS, DM_CONCURRENCY, async (item) => {
@@ -5047,13 +5094,16 @@ async function buildDualMomentumData() {
   for (const r of fetched) {
     if (!r) continue;
     if (!r.ok) { failed.push({ code: r.item.code, name: r.item.name, error: r.error }); continue; }
-    seriesByCode[r.item.code] = { code: r.item.code, name: r.item.name, bars: r.bars };
+    const merged = DM_PRELISTING[r.item.code] ? mergeDmPrelisting(r.item.code, r.bars) : { bars: r.bars, proxyBars: 0, proxyStart: null, proxyEnd: null };
+    const bars = merged.bars;
+    seriesByCode[r.item.code] = { code: r.item.code, name: r.item.name, bars };
     sources[r.item.code] = r.source;
     barsByCode[r.item.code] = {
-      name: r.item.name, bars: r.bars.length,
-      startDate: r.bars[0] ? r.bars[0].date : null,
-      endDate: r.bars[r.bars.length - 1] ? r.bars[r.bars.length - 1].date : null,
+      name: r.item.name, bars: bars.length,
+      startDate: bars[0] ? bars[0].date : null,
+      endDate: bars[bars.length - 1] ? bars[bars.length - 1].date : null,
       source: r.source,
+      proxyBars: merged.proxyBars, proxyStart: merged.proxyStart, proxyEnd: merged.proxyEnd,
     };
   }
   const missing = DM_ETFS.filter(x => !seriesByCode[x.code]);
@@ -5107,6 +5157,7 @@ app.get('/api/dual-momentum', async (req, res) => {
     const payload = DualMomentum.buildPayload(hit.data.seriesByCode, {
       initial: req.query.initial,
       monthly: req.query.monthly,
+      gold: req.query.gold,
     });
     res.set('Cache-Control', 'no-store, must-revalidate');
     res.json({ ...payload, cached: hit.cached, cacheAgeSec: hit.cacheAgeSec, data: dualMomentumDataMeta(hit) });
@@ -5121,6 +5172,7 @@ app.get('/api/dual-momentum/csv', async (req, res) => {
     const out = DualMomentum.buildCsv(hit.data.seriesByCode, {
       initial: req.query.initial,
       monthly: req.query.monthly,
+      gold: req.query.gold,
     });
     res.set('Cache-Control', 'no-store, must-revalidate');
     res.set('Content-Type', 'text/csv; charset=utf-8');
@@ -5136,7 +5188,7 @@ app.get('/api/dual-momentum/csv', async (req, res) => {
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-20h 듀얼모멘텀 적립식·오늘의 매수 가이드 탭 추가 (젤리 10년 v2 기간·8전략 유지)';
+const BUILD = '2026-12-20h → 2026-12-21a 듀얼모멘텀 3전략 탭(나스닥100·듀얼모멘텀 최신·세계 지수 혼합)·KRX금현물(411060) 토글·나스닥100 비교군 + 젤리 10년 v2 8전략 경량화·v1 기각 표시 (기간 유지)';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -5176,6 +5228,10 @@ app.get('/api/health', (_, res) => res.json({
     dualMomentumTab: true,          // /dual-momentum.html '듀얼모멘텀' 탭 (공개 · 적립식 10년 + 오늘의 매수 가이드)
     dualMomentumDca: true,          // /api/dual-momentum 적립식 시뮬레이션 + todayGuide(월말 신호 vs 실시간 126일 모멘텀)
     dualMomentumCsv: true,          // /api/dual-momentum/csv 전체 매매 일지 CSV(UTF-8 BOM)
+    dualMomentumTabs3: true,        // 3전략 탭(나스닥100 · 듀얼 모멘텀 최신 · 세계 지수 혼합 50/30/20 연 1회 리밸런싱)
+    dualMomentumGoldToggle: true,   // 금 ETF 411060(환노출 기본) ↔ 132030(환헤지) 토글 · 상장 전 대체 데이터 배지
+    dualMomentumNasdaqBenchmark: true, // 나스닥100(133690) 주 비교군 · KODEX 200(069500) 참고 비교군
+    jelly10yLite: true,             // 젤리 10년 응답 경량화(곡선 격주 251점 · 매매 일지 최근 30건 · 목표 300KB 이하)
   },
   universeSourceInUse: LAST_UNIVERSE_SOURCE,
   cache: cache.size,

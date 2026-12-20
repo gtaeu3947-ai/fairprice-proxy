@@ -93,6 +93,10 @@
   .jl-compare-table td.jl-cmp-name{text-align:left;white-space:normal;min-width:180px}
   .jl-compare-table tr:last-child td{border-bottom:0}
   .jl-compare-table tr.jl-cmp-active td{background:var(--fair-bg)}
+  .jl-compare-table tr.jl-cmp-rejected td{opacity:.78}
+  .jl-compare-table tr.jl-cmp-rejected .jl-cmp-name b{text-decoration:line-through;text-decoration-color:var(--down-fg);text-decoration-thickness:1.5px}
+  .jl-reject-badge{display:inline-flex;align-items:center;min-height:18px;padding:1px 6px;border-radius:6px;background:var(--down-bg);border:1px solid var(--down-bd);color:var(--down-fg);font:800 10px/1.3 var(--font);margin-left:5px;text-decoration:none;display:inline-block}
+  .jl-tab-rejected{opacity:.82}
   .jl-compare-table td.up{color:var(--up-fg)} .jl-compare-table td.down{color:var(--down-fg)} .jl-compare-table td.mut{color:var(--ink3);font-weight:500}
   .jl-cmp-notename{display:inline-flex;align-items:center;gap:7px;min-width:0;vertical-align:middle}
   .jl-cmp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;margin-right:7px;vertical-align:middle}
@@ -162,6 +166,7 @@
     font:700 12.5px/1.25 var(--font);letter-spacing:-.01em;white-space:nowrap;
   }
   .jl-tab[aria-selected="true"]{background:var(--accent-ink);border-color:var(--accent-ink);color:#FFFFFF}
+  .jl-tab[hidden]{display:none!important}
   .jl-tab-note{margin-top:7px;font:500 11px/1.5 var(--font);color:var(--ink3);overflow-wrap:anywhere}
 
   /* ── 주문 후보 ── */
@@ -370,20 +375,30 @@
 
 <div class="page jl-wrap">
   <header class="pagehead">
-    <span class="eyebrow">JELLY · PAPER 1,000,000 KRW · 3~8 STRATEGIES · REAL DAILY BARS</span>
-    <h1>젤리 100만 원 전략 v2 <small>가상 모의투자 · 최근 1년·직전 1년·전체 2년·전체 10년(8전략) 실데이터 검증 · 통합 자산 곡선 비교</small></h1>
+    <span class="eyebrow">JELLY · PAPER 1,000,000 KRW · VERIFIED DUAL MOMENTUM FIRST · REAL DAILY BARS</span>
+    <h1>젤리 100만 원 전략 v2 <small>가상 모의투자 · 10년 기본 강조: 글로벌 듀얼 모멘텀(최신) · v1 스윙은 기각 · 최근 1년·직전 1년·전체 2년·전체 10년 실데이터 검증</small></h1>
     <p class="sub">
-      같은 <b>가상 100만 원</b>·같은 규칙을 세 전략으로 나란히 굴려 공개 일봉 실데이터로 비교합니다 —
-      <b>v1 스윙</b>(60% 엔진 A · 20만 원 이하 3종목 · RSI≤42·Squeeze·UT Bot 진입 · -4%/+6%/+14%/12일 · 월 -6% 쿨다운),
-      <b>v2 ① 저회전 추세추종</b>(투입 90% · 최대 3종목 · 추세 돌파 진입 · -8%/2.5×ATR 손절 · SMA60 2일 이탈 청산 · 고정 익절·시간 손절 없음),
-      <b>v2 ② 지수+현금 스위칭</b>(KODEX 200 · 종가 &gt; SMA60 ON 90% 매수 · SMA60 2일 이탈 OFF 현금 · ETF 거래세 0%).
-      <b>전체 10년</b>에는 <b>글로벌 듀얼 모멘텀</b>·<b>핵심+위성 70:30</b>·<b>볼린저·RSI·ADX 역추세</b>·<b>터틀·ADX 추세추종</b> 4전략을 더해 8전략(벤치마크 포함)을 비교합니다.
-      기간 토글로 <b>최근 1년</b>·<b>직전 1년</b>·<b>전체 2년</b>·<b>전체 10년</b>을 같은 규칙 그대로 검증하며(손실이 나도 파라미터를 바꾸지 않음),
-      모든 전략은 <b>i일 종가 신호 → i+1일 시가 체결</b>이며 실제 주문 API는 호출하지 않습니다.
+      같은 <b>가상 100만 원</b>·같은 규칙을 공개 일봉 실데이터로 비교합니다. <b>10년 화면의 기본·강조 전략은 글로벌 듀얼 모멘텀(최신)</b> — KODEX 200·나스닥100·금 ETF vs KODEX 단기채권, 최근 <b>126거래일 모멘텀</b>이 양수인 최고 자산에 95% 투자(5% 현금)하고 모멘텀이 모두 0% 이하면 단기채로 대피하는 규칙입니다.
+      단타성 <b>v1 스윙</b>(60% 엔진 A · RSI≤42·Squeeze·UT Bot · -4%/+6%/+14%/12일 · 월 -6% 쿨다운)은 10년 성적에서 <b>기각</b>되어 비교표 맨 아래에 참고용으로만 표시합니다.
+      <b>v2 ① 저회전 추세추종</b>(투입 90% · 최대 3종목 · 돌파 진입 · -8%/2.5×ATR · SMA60 2일 이탈 청산), <b>v2 ② 지수+현금 스위칭</b>(KODEX 200 · SMA60 ON 90% · 2일 이탈 OFF 현금),
+      전체 10년에는 <b>핵심+위성 70:30</b>·<b>볼린저·RSI·ADX 역추세</b>·<b>터틀·ADX 추세추종</b>을 더해 8전략(벤치마크 포함)을 비교합니다.
+      기간 토글로 <b>최근 1년</b>·<b>직전 1년</b>·<b>전체 2년</b>·<b>전체 10년</b>을 같은 규칙 그대로 검증하며, 모든 전략은 <b>i일 종가 신호 → i+1일 시가 체결</b>이고 실제 주문 API는 호출하지 않습니다.
     </p>
     <div class="jl-disclaimer" role="note">⚠ 실제 주문이 아닌 가상 100만 원 전략 시뮬레이션·참고용 백테스트이며 미래 수익을 보장하지 않습니다.</div>
     <div id="errbox"></div>
   </header>
+
+  <!-- 검증 요약 (듀얼 모멘텀 중심) -->
+  <section class="jl-card" id="verificationSummary" aria-label="10년 검증 요약">
+    <div class="jl-card-head">
+      <h2>검증 요약 <small>10년 실데이터 · 채택 후보와 기각 전략</small></h2>
+    </div>
+    <ul class="jl-rules">
+      <li><em>채택</em><span><b>기본·강조 — 글로벌 듀얼 모멘텀(최신)</b>: KODEX 200 · TIGER 미국나스닥100 · 금 ETF(132030) vs KODEX 단기채권, 126거래일 모멘텀 95% 투자 · 5% 현금. 10년 화면 기본 선택 전략입니다.</span></li>
+      <li><em>기각</em><span><b>v1 스윙 — 기각</b>: 10년 최종 1,179,065원 · MDD −42.37% · 거래 1,074회. 단타·비용 부담으로 기각하고 비교표 맨 아래에 참고용으로만 남깁니다.</span></li>
+      <li><em>기준</em><span><b>기준선 — KODEX 200 단순 보유</b>: 같은 기간 첫날 종가 매수 → 마지막날 종가 평가 · <b>수수료 미반영</b>(전략들은 왕복 수수료·세금 반영, 조건이 다름).</span></li>
+    </ul>
+  </section>
 
   <!-- 0-1. 검증 기간 토글 -->
   <section class="jl-card jl-period-card" id="periodCard" aria-label="백테스트 검증 기간 선택">
@@ -404,7 +419,7 @@
   <!-- 0. 전략 비교 테이블 (최근 1년·2년 4행 / 전체 10년 8행) -->
   <section class="jl-card" id="compareCard" aria-label="전략 성과 비교">
     <div class="jl-card-head">
-      <h2 id="compareTitle">4전략 비교 <small>v1 스윙 · v2 ① 저회전 추세추종 · v2 ② 지수+현금 스위칭 · KODEX 200 단순 보유</small></h2>
+      <h2 id="compareTitle">4전략 비교 <small>v2 ① 저회전 추세추종 · v2 ② 지수+현금 스위칭 · KODEX 200 단순 보유(수수료 미반영) · v1 스윙(기각)</small></h2>
       <span class="jl-stamp" id="comparePeriod">기간 불러오는 중…</span>
     </div>
     <div class="jl-compare-wrap">
@@ -428,7 +443,7 @@
       <span class="jl-stamp">칩을 눌러 곡선 표시 전환</span>
     </div>
     <div class="jl-toggles" id="curveToggles" role="group" aria-label="곡선 표시 전환">
-      <button type="button" class="jl-toggle" data-series="v1" aria-pressed="true"><i class="sw v1"></i>v1 스윙</button>
+      <button type="button" class="jl-toggle" data-series="v1" aria-pressed="false"><i class="sw v1"></i>v1 스윙 (기각)</button>
       <button type="button" class="jl-toggle" data-series="trendSwing" aria-pressed="true"><i class="sw trendSwing"></i>v2 ① 저회전 추세추종</button>
       <button type="button" class="jl-toggle" data-series="indexSwitch" aria-pressed="true"><i class="sw indexSwitch"></i>v2 ② 지수+현금 스위칭</button>
       <button type="button" class="jl-toggle" data-series="dualMomentum" aria-pressed="false" hidden><i class="sw dualMomentum"></i>글로벌 듀얼 모멘텀</button>
@@ -462,12 +477,13 @@
 
   <!-- 2. 전략 상세 전환 탭 -->
   <section class="jl-card jl-tabs-card" aria-label="전략 상세 선택">
-    <div class="jl-tabs" role="tablist" aria-label="전략 상세 전환">
-      <button type="button" class="jl-tab" role="tab" data-strategy="v1" aria-selected="true">v1 스윙</button>
+    <div class="jl-tabs" id="strategyDetailTabs" role="tablist" aria-label="전략 상세 전환">
+      <button type="button" class="jl-tab" role="tab" data-strategy="dualMomentum" aria-selected="true" hidden>글로벌 듀얼 모멘텀 (최신)</button>
       <button type="button" class="jl-tab" role="tab" data-strategy="trendSwing" aria-selected="false">v2 ① 저회전 추세추종</button>
       <button type="button" class="jl-tab" role="tab" data-strategy="indexSwitch" aria-selected="false">v2 ② 지수 스위칭</button>
+      <button type="button" class="jl-tab jl-tab-rejected" role="tab" data-strategy="v1" aria-selected="false">v1 스윙 (기각)</button>
     </div>
-    <div class="jl-tab-note" id="tabNote">선택한 전략의 요약·다음 거래일 후보·보유 포지션·매매 일지가 아래에 표시됩니다.</div>
+    <div class="jl-tab-note" id="tabNote">선택한 전략의 요약·다음 거래일 후보·보유 포지션·매매 일지가 아래에 표시됩니다. 10년 화면 기본은 글로벌 듀얼 모멘텀(최신)이며 v1 스윙은 기각 표시입니다.</div>
   </section>
 
   <!-- 3. 선택 전략 히어로 카드 -->
@@ -522,7 +538,7 @@
   <!-- 5. 전략 규칙 & 자금 배분 -->
   <section class="jl-card" aria-label="전략 규칙과 자금 배분">
     <div class="jl-card-head">
-      <h2 id="rulesTitle">절대 방어 룰 &amp; 자금 배분 <small>60 / 30 / 10 · 서킷브레이커 4줄</small></h2>
+      <h2 id="rulesTitle">전략 규칙 &amp; 자금 배분 <small>기본 강조: 글로벌 듀얼 모멘텀 (최신) · v1 스윙은 기각</small></h2>
     </div>
     <div id="v1RulesBox">
       <div class="jl-alloc-bar" id="allocBar" aria-hidden="true">
@@ -578,13 +594,13 @@
   var state = {
     payload: null, loading: true, err: null,
     period: 'recent1y', periodLoading: false, periodErr: null,
-    active: 'v1',
+    active: 'dualMomentum',
     logScale: false, logPeriod: null,
     periodInfo: {},
     showPeriod: null,
     show: { v1: true, trendSwing: true, indexSwitch: true, dualMomentum: false, coreSatellite: false, meanReversion: false, turtleAdx: false, benchmark: true }
   };
-  var STRATEGY_KEYS = ['v1', 'trendSwing', 'indexSwitch'];
+  var STRATEGY_KEYS = ['dualMomentum', 'trendSwing', 'indexSwitch', 'v1'];
   var EXTRA_STRATEGY_KEYS = ['dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx'];
   var ALL_SERIES_KEYS = ['v1', 'trendSwing', 'indexSwitch', 'dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx', 'benchmark'];
   var PERIOD_DEFS = [
@@ -594,11 +610,11 @@
     { key: '10y', label: '전체 10년' }
   ];
   var YEARLY_KEYS = ['v1', 'trendSwing', 'indexSwitch', 'dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx', 'benchmark'];
-  var YEARLY_LABELS = { v1: 'v1 스윙', trendSwing: 'v2 ① 저회전', indexSwitch: 'v2 ② 지수 스위칭', dualMomentum: '듀얼 모멘텀', coreSatellite: '핵심+위성', meanReversion: '볼린저 역추세', turtleAdx: '터틀+ADX', benchmark: 'KODEX 200' };
-  var YEARLY_FULL_LABELS = { v1: 'v1 스윙', trendSwing: 'v2 ① 저회전 추세추종', indexSwitch: 'v2 ② 지수+현금 스위칭', dualMomentum: '글로벌 듀얼 모멘텀', coreSatellite: '핵심+위성 70:30', meanReversion: '볼린저·RSI·ADX 역추세', turtleAdx: '터틀·슈퍼트렌드·ADX 추세추종', benchmark: 'KODEX 200 단순 보유' };
+  var YEARLY_LABELS = { v1: 'v1(기각)', trendSwing: 'v2 ① 저회전', indexSwitch: 'v2 ② 지수 스위칭', dualMomentum: '듀얼 모멘텀', coreSatellite: '핵심+위성', meanReversion: '볼린저 역추세', turtleAdx: '터틀+ADX', benchmark: 'KODEX 200' };
+  var YEARLY_FULL_LABELS = { v1: 'v1 스윙 (기각)', trendSwing: 'v2 ① 저회전 추세추종', indexSwitch: 'v2 ② 지수+현금 스위칭', dualMomentum: '글로벌 듀얼 모멘텀 (최신)', coreSatellite: '핵심+위성 70:30', meanReversion: '볼린저·RSI·ADX 역추세', turtleAdx: '터틀·슈퍼트렌드·ADX 추세추종', benchmark: 'KODEX 200 단순 보유 (수수료 미반영)' };
   var loadSeq = 0;
   var SERIES_DEFS = [
-    { key: 'v1', label: 'v1 스윙', dashed: false },
+    { key: 'v1', label: 'v1 스윙 (기각)', dashed: false },
     { key: 'trendSwing', label: 'v2 ① 저회전 추세추종', dashed: false },
     { key: 'indexSwitch', label: 'v2 ② 지수+현금 스위칭', dashed: false },
     { key: 'dualMomentum', label: '글로벌 듀얼 모멘텀', dashed: false },
@@ -717,7 +733,7 @@
         note.textContent = '기간을 불러오지 못했습니다: ' + state.periodErr + ' — ' + periodLabelOf(state.period) + ' 화면을 그대로 보여 주고 있습니다.';
       } else if (p) {
         var baseNote = state.period === '10y'
-          ? '전체 10년은 2,700봉 별도 조회(6시간 전용 캐시)로 계산하며, 곡선은 주간(5거래일) 샘플로 줄이고 최종 평가액·MDD·연도별 수익률은 일봉 전체 기준입니다. 신규 4전략(듀얼 모멘텀·핵심+위성 70:30·볼린저/RSI 역추세·터틀+ADX)은 전체 10년에서만 제공하며, 어떤 기간에서 손실이 나더라도 파라미터를 바꾸지 않고 그대로 표시합니다.'
+          ? '전체 10년은 2,700봉 별도 조회(6시간 전용 캐시)로 계산하며, 응답 경량화를 위해 곡선은 격주(10거래일 · 251점) 샘플·매매 일지는 최근 30건만 포함하고 최종 평가액·MDD·연도별 수익률은 일봉 전체 기준입니다. 기본 강조는 글로벌 듀얼 모멘텀(최신)이며 v1 스윙은 기각 전략입니다.'
           : '모든 기간은 같은 720봉 원본 일봉에서 잘라 계산하며, 어떤 기간에서 손실이 나더라도 파라미터를 바꾸지 않고 그대로 표시합니다.';
         note.textContent = (p.nextDayNote ? p.nextDayNote + ' · ' : '') + baseNote;
       }
@@ -770,14 +786,18 @@
     if (state.showPeriod === per) return;
     state.showPeriod = per;
     var hasNew = hasExtraStrategies(p);
+    // 10년 기본: 글로벌 듀얼 모멘텀 강조(+벤치마크), v1 스윙은 기각으로 기본에서 내림. 단기간: 저회전·지수 스위칭(+벤치마크), v1은 기본 OFF.
     state.show = hasNew
-      ? { v1: false, trendSwing: false, indexSwitch: true, dualMomentum: true, coreSatellite: true, meanReversion: false, turtleAdx: false, benchmark: true }
-      : { v1: true, trendSwing: true, indexSwitch: true, dualMomentum: false, coreSatellite: false, meanReversion: false, turtleAdx: false, benchmark: true };
+      ? { v1: false, trendSwing: false, indexSwitch: false, dualMomentum: true, coreSatellite: false, meanReversion: false, turtleAdx: false, benchmark: true }
+      : { v1: false, trendSwing: true, indexSwitch: true, dualMomentum: false, coreSatellite: false, meanReversion: false, turtleAdx: false, benchmark: true };
+    state.active = hasNew ? 'dualMomentum' : 'trendSwing';
     var chips = document.querySelectorAll('.jl-toggle[data-series]');
     for (var i = 0; i < chips.length; i++) {
       var k = chips[i].getAttribute('data-series');
       if (EXTRA_STRATEGY_KEYS.indexOf(k) >= 0) chips[i].hidden = !hasNew;
     }
+    var tabDm = document.querySelector('.jl-tab[data-strategy="dualMomentum"]');
+    if (tabDm) tabDm.hidden = !hasNew;
     var at = $('allToggle');
     if (at) at.hidden = !hasNew;
     syncToggleUi();
@@ -841,8 +861,8 @@
     var retCls = ret === null ? 'mut' : (ret > 0 ? 'up' : (ret < 0 ? 'down' : ''));
     var cagrCls = cagr === null ? 'mut' : (cagr > 0 ? 'up' : (cagr < 0 ? 'down' : ''));
     var diffCls = (isBench || diff === null) ? 'mut' : (diff > 0 ? 'up' : (diff < 0 ? 'down' : ''));
-    return '<tr class="' + (row.active ? 'jl-cmp-active' : '') + '" data-strategy="' + esc(row.key) + '">' +
-      '<td class="jl-cmp-name" data-label="전략"><span class="jl-cmp-dot ' + esc(row.key) + '"></span><span class="jl-cmp-t"><b>' + esc(row.name) + '</b><small>' + esc(row.sub) + '</small></span></td>' +
+    return '<tr class="' + (row.active ? 'jl-cmp-active ' : '') + (row.rejected ? 'jl-cmp-rejected' : '') + '" data-strategy="' + esc(row.key) + '">' +
+      '<td class="jl-cmp-name" data-label="전략"><span class="jl-cmp-dot ' + esc(row.key) + '"></span><span class="jl-cmp-t"><b>' + esc(row.name) + (row.rejected ? '<span class="jl-reject-badge">기각</span>' : '') + '</b><small>' + esc(row.sub) + '</small></span></td>' +
       '<td data-label="최종 평가액">' + fmtWon(s.finalEquity) + '</td>' +
       '<td data-label="총수익률" class="' + retCls + '">' + fmtPct(ret) + '</td>' +
       '<td data-label="연평균(CAGR)" class="' + cagrCls + '">' + (cagr === null ? '—' : fmtPct(cagr)) + '</td>' +
@@ -910,26 +930,26 @@
     var titleEl = $('compareTitle');
     if (titleEl) {
       titleEl.innerHTML = hasNew
-        ? '8전략 비교 <small>v1 스윙 · v2 ① 저회전 · v2 ② 지수 스위칭 · 글로벌 듀얼 모멘텀 · 핵심+위성 70:30 · 볼린저·RSI 역추세 · 터틀+ADX · KODEX 200 단순 보유</small>'
-        : '4전략 비교 <small>v1 스윙 · v2 ① 저회전 추세추종 · v2 ② 지수+현금 스위칭 · KODEX 200 단순 보유</small>';
+        ? '8전략 비교 <small>글로벌 듀얼 모멘텀(기본) · 핵심+위성 70:30 · 볼린저·RSI 역추세 · 터틀+ADX · v2 ① 저회전 · v2 ② 지수 스위칭 · KODEX 200(수수료 미반영) · v1 스윙(기각)</small>'
+        : '4전략 비교 <small>v2 ① 저회전 추세추종 · v2 ② 지수+현금 스위칭 · KODEX 200 단순 보유(수수료 미반영) · v1 스윙(기각)</small>';
     }
     var section = $('compareCard');
     if (section) section.setAttribute('aria-label', (hasNew ? '8전략' : '4전략') + ' 성과 비교');
     var cn = $('compareNote');
     if (cn) cn.textContent = '모든 행은 초기 1,000,000원 · 같은 ' + (v1 && v1.summary ? v1.summary.tradingDays : '') + '거래일(' + periodLabelOf(state.period) + ') · 공개 일봉 실데이터 계산값입니다. 연평균(CAGR)은 거래일 252일/년 기준 (최종÷초기)^(252÷거래일)−1 환산이며 미래 수익률 보장이 아닙니다. 벤치마크 대비는 KODEX 200 단순 보유 수익률과의 차이(%p)입니다.';
-    var rows = [
-      { key: 'v1', name: 'v1 스윙', sub: '엔진 A · 60% · 손절 -4%/+6%/+14% · 12일 · 서킷브레이커', summary: (v1 && v1.summary) || v1SummaryFallback(p && p.backtest), active: state.active === 'v1', tradingDays: periodDays },
-      { key: 'trendSwing', name: 'v2 ① 저회전 추세추종', sub: '투입 90% · 3종목 · 돌파 진입 · -8%/2.5×ATR · SMA60 2일 이탈', summary: ts && ts.summary, active: state.active === 'trendSwing', tradingDays: periodDays },
-      { key: 'indexSwitch', name: 'v2 ② 지수+현금 스위칭', sub: 'KODEX 200(069500) · SMA60 ON 90% · 2일 이탈 OFF 현금 · ETF 거래세 0%', summary: idx && idx.summary, active: state.active === 'indexSwitch', tradingDays: periodDays }
-    ];
+    var rows = [];
     if (hasNew) {
       var dm = st.dualMomentum, cs = st.coreSatellite, mr = st.meanReversion, ta = st.turtleAdx;
-      if (dm && dm.summary) rows.push({ key: 'dualMomentum', name: '글로벌 듀얼 모멘텀', sub: 'KODEX 200·미국나스닥100·금 vs 단기채 · 월 1회 126일 모멘텀 · 95% 투입 · ETF 거래세 0%', summary: dm.summary, active: state.active === 'dualMomentum', tradingDays: periodDays });
+      if (dm && dm.summary) rows.push({ key: 'dualMomentum', name: '글로벌 듀얼 모멘텀 (최신)', sub: '기본 강조 · KODEX 200·미국나스닥100·금 vs 단기채 · 월 1회 126일 모멘텀 · 95% 투입 · ETF 거래세 0%', summary: dm.summary, active: state.active === 'dualMomentum', tradingDays: periodDays });
       if (cs && cs.summary) rows.push({ key: 'coreSatellite', name: '핵심+위성 70:30', sub: '핵심 70% v2 ② + 위성 30% v2 ① · 매년 첫 거래일 70:30 리밸런싱(0.015%×2)', summary: cs.summary, active: state.active === 'coreSatellite', tradingDays: periodDays });
       if (mr && mr.summary) rows.push({ key: 'meanReversion', name: '볼린저·RSI·ADX 역추세', sub: 'KODEX 200 · BB(20,2) 하단 + RSI<35 + ADX<35 진입 · 중심/RSI>60 청산 · -5% 손절', summary: mr.summary, active: state.active === 'meanReversion', tradingDays: periodDays });
       if (ta && ta.summary) rows.push({ key: 'turtleAdx', name: '터틀+ADX 추세추종', sub: 'KODEX 200+미국나스닥100 · Donchian 20일 돌파 + ST(10,3) + ADX≥20 · ST하락/10일 저가 청산', summary: ta.summary, active: state.active === 'turtleAdx', tradingDays: periodDays });
     }
-    rows.push({ key: 'benchmark', name: (bm && bm.name ? bm.name : 'KODEX 200') + ' 단순 보유', sub: '같은 기간 첫날 종가 매수 → 마지막날 종가 평가 · 수수료 미반영', summary: bm, isBenchmark: true, active: false, tradingDays: periodDays });
+    rows.push({ key: 'trendSwing', name: 'v2 ① 저회전 추세추종', sub: '투입 90% · 3종목 · 돌파 진입 · -8%/2.5×ATR · SMA60 2일 이탈', summary: ts && ts.summary, active: state.active === 'trendSwing', tradingDays: periodDays });
+    rows.push({ key: 'indexSwitch', name: 'v2 ② 지수+현금 스위칭', sub: 'KODEX 200(069500) · SMA60 ON 90% · 2일 이탈 OFF 현금 · ETF 거래세 0%', summary: idx && idx.summary, active: state.active === 'indexSwitch', tradingDays: periodDays });
+    rows.push({ key: 'benchmark', name: (bm && bm.name ? bm.name : 'KODEX 200') + ' 단순 보유 (수수료 미반영)', sub: '같은 기간 첫날 종가 매수 → 마지막날 종가 평가 · 수수료 미반영(전략은 왕복 수수료·세금 반영)', summary: bm, isBenchmark: true, active: false, tradingDays: periodDays });
+    // v1 스윙은 기각 — 비교표 맨 아래에 참고용으로만 표시
+    rows.push({ key: 'v1', name: 'v1 스윙', sub: '기각 · 엔진 A 60% · 손절 -4%/+6%/+14% · 12일 · 서킷브레이커 · 거래 다수', summary: (v1 && v1.summary) || v1SummaryFallback(p && p.backtest), active: state.active === 'v1', rejected: true, tradingDays: periodDays });
     body.innerHTML = rows.map(compareRowHtml).join('');
   }
 
@@ -937,7 +957,10 @@
   function renderHero(p) {
     var active = getActive(p);
     var s = (active && active.summary) || v1SummaryFallback(p && p.backtest) || {};
+    var activeKey = (active && active.key) || state.active;
     var label = (active && active.label) || 'v1 스윙';
+    if (activeKey === 'dualMomentum') label = '글로벌 듀얼 모멘텀 (최신) · 기본 강조';
+    else if (activeKey === 'v1') label = 'v1 스윙 (기각)';
     var bm = benchmarkOf(p) || {};
     $('heroStrategyName').textContent = label;
     $('heroPeriod').textContent = s.startDate ? (periodLabelOf(state.period) + ' · ' + s.startDate + ' ~ ' + s.endDate + ' · ' + s.tradingDays + '거래일') : '—';
@@ -1150,7 +1173,7 @@
       var mv = lastVals[visible[mi].key];
       if (mv !== undefined && mv !== null) metaParts.push(visible[mi].label + ' ' + fmtWon(mv));
     }
-    var sampleNote = (p.meta && p.meta.curveSampling) ? ' · 곡선 주간 샘플 ' + p.meta.curveSampling.points + '점(일봉 ' + p.meta.curveSampling.fullPoints + '개 전체로 MDD·최종 평가액·연도별 수익률 계산)' : '';
+    var sampleNote = (p.meta && p.meta.curveSampling) ? ' · 곡선 격주 샘플 ' + p.meta.curveSampling.points + '점(일봉 ' + p.meta.curveSampling.fullPoints + '개 전체로 MDD·최종 평가액·연도별 수익률 계산)' : '';
     $('chartMeta').textContent = '기준일 ' + dates[N - 1] + ' · ' + metaParts.join(' · ') + ' · 시작 1,000,000원(초기 자본) · 세로축 ' + (useLog ? '로그 스케일' : '단위: 만 원') + sampleNote;
   }
 
@@ -1500,7 +1523,7 @@
     var key = active.key || state.active;
     var v1Box = $('v1RulesBox'), v2List = $('v2RuleList'), v2Note = $('v2NextNote');
     if (key === 'v1') {
-      $('rulesTitle').innerHTML = '절대 방어 룰 &amp; 자금 배분 <small>v1 스윙 · 60 / 30 / 10 · 서킷브레이커 4줄</small>';
+      $('rulesTitle').innerHTML = '기각된 v1 스윙 규칙 &amp; 자금 배분 <small>기각 · 60 / 30 / 10 · 서킷브레이커 4줄</small>';
       v1Box.hidden = false;
       v2List.hidden = true; v2List.innerHTML = '';
       v2Note.hidden = true; v2Note.innerHTML = '';
@@ -1538,7 +1561,7 @@
     var body = $('tradeBody'), empty = $('tradeEmpty');
     var sub = $('tradeSubTitle');
     if (sub) sub.textContent = state.active === 'v1'
-      ? 'v1 스윙 · 최근 30건 · 부분 익절 포함 · 다음 거래일 시가 체결'
+      ? 'v1 스윙 (기각) · 최근 30건 · 부분 익절 포함 · 다음 거래일 시가 체결'
       : ((active && active.label) || '') + ' · 최근 30건 · 다음 거래일 시가 체결';
     if (!rows.length) {
       body.innerHTML = ''; empty.hidden = false;
@@ -1572,7 +1595,8 @@
     var note = $('tabNote');
     if (!note) return;
     var desc = {
-      v1: 'v1 스윙은 기존 기준선 그대로 보존합니다 — 엔진 A 60% · 스윙 3슬롯 × 약 200,000원 · -4% 손절/+6%·+14% 익절/12거래일 시간 손절 · 월 -6% 서킷브레이커.',
+      dualMomentum: '글로벌 듀얼 모멘텀 (최신) — KODEX 200(069500) · TIGER 미국나스닥100(133690) · KODEX 골드선물(H)(132030) vs KODEX 단기채권(153130). 매월 마지막 거래일 종가에 126거래일 모멘텀을 비교해 최고 모멘텀 > 0%면 해당 자산에 95% 투자(5% 현금), 모두 0% 이하면 단기채로 95% 대피. ETF 증권거래세 0%. 10년 화면 기본 강조 전략입니다.',
+      v1: 'v1 스윙 (기각) — 엔진 A 60% · 스윙 3슬롯 × 약 200,000원 · -4% 손절/+6%·+14% 익절/12거래일 시간 손절 · 월 -6% 서킷브레이커. 10년 성적에서 기각되어 참고용으로만 남깁니다.',
       trendSwing: 'v2 ① 저회전 추세추종 — 1주 200,000원 이하 · 투입 상한 90%(슬롯당 약 300,000원) · 예비 현금 10% · 종가 > SMA120 & SMA60 > SMA120 + 돌파/Squeeze/UT BUY · 손절 -8% 또는 -2.5×ATR · SMA60 2일 이탈 시 다음날 시가 청산.',
       indexSwitch: 'v2 ② 지수+현금 스위칭 — KODEX 200(069500) 단일 · 종가 > SMA60이면 ON(가용 현금 90% 매수, 100,000원 유보) · 종가 < SMA60 2거래일 연속이면 OFF(다음날 시가 전량 매도 → 현금) · ETF 거래세 0%.'
     };
@@ -1608,8 +1632,8 @@
       var ct = $('curveTitle');
       if (ct) {
         ct.innerHTML = hasExtraStrategies(p)
-          ? '8전략 자산 곡선 <small>1,000,000원 기준 · 같은 10년 · 실데이터 · 칩으로 8곡선 토글</small>'
-          : '4전략 자산 곡선 <small>1,000,000원 기준 · 같은 기간 · 실데이터</small>';
+          ? '8전략 자산 곡선 <small>1,000,000원 기준 · 같은 10년 · 실데이터 · 기본 강조: 글로벌 듀얼 모멘텀(최신) · 칩으로 8곡선 토글</small>'
+          : '4전략 자산 곡선 <small>1,000,000원 기준 · 같은 기간 · 실데이터 · v1 스윙은 기각</small>';
       }
       syncToggleUi();
       if (p.backtest || p.strategies) {

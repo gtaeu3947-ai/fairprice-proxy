@@ -235,7 +235,7 @@ function buildPeriodBars(n) {
     pageSrc.includes('다음 거래일 장전 후보 · 가상 주문표') && pageSrc.includes('orderList') &&
     pageSrc.includes('손절 (') && pageSrc.includes('1차 익절') && pageSrc.includes('2차 익절') && pageSrc.includes('jl-reasons') &&
     pageSrc.includes("'terminal.html?code=' + encodeURIComponent(code) + '&preset=optimal'"));
-  check('절대 방어 룰 & 자금 배분 — 60/30/10 시각화 + 서킷브레이커 4줄',
+  check('v1 스윙 (기각) 규칙 & 자금 배분 — 60/30/10 시각화 + 서킷브레이커 4줄',
     pageSrc.includes('id="allocBar"') && pageSrc.includes('width:60%') && pageSrc.includes('width:30%') && pageSrc.includes('width:10%') &&
     (pageSrc.match(/<li><em>0[1-4]<\/em>/g) || []).length === 4 && pageSrc.includes('월 누적 손실 -6%') && pageSrc.includes('예비 현금 10%') &&
     pageSrc.includes('동일 종목 중복 보유 금지') && pageSrc.includes('시간 손절 12거래일'));
@@ -312,6 +312,13 @@ function buildPeriodBars(n) {
     srvSrc.includes('strategies,') && srvSrc.includes('jellyStrategyPayload(\'v1\'') &&
     srvSrc.includes('jellyV2: true') && /const BUILD = '[^']*v2[^']*'/.test(srvSrc));
 
+  check('jelly.html — v1 스윙 기각 표시(비교표 맨 아래·기각 배지) · 10년 기본 강조 글로벌 듀얼 모멘텀 · 검증 요약 카드 · KODEX 200 단순 보유(수수료 미반영)',
+    pageSrc.includes('v1 스윙 (기각)') && pageSrc.includes('jl-reject-badge') && pageSrc.includes('jl-cmp-rejected') &&
+    pageSrc.includes("state.active = hasNew ? 'dualMomentum' : 'trendSwing'") &&
+    pageSrc.includes('id="verificationSummary"') && pageSrc.includes('기본·강조 — 글로벌 듀얼 모멘텀(최신)') &&
+    pageSrc.includes('v1 스윙 — 기각') && pageSrc.includes('KODEX 200 단순 보유 (수수료 미반영)') &&
+    pageSrc.includes('기각된 v1 스윙 규칙') && pageSrc.includes('rejected: true') &&
+    pageSrc.includes('10년 화면 기본 강조'));
   check('jelly.html — Math.random 미사용 · $() 참조 ID 모두 존재',
     !/Math\.random/.test(pageSrc) && (() => {
       const refs = Array.from(pageSrc.matchAll(/\$\('([A-Za-z0-9_]+)'\)/g)).map(m => m[1]);
@@ -1092,7 +1099,7 @@ function buildPeriodBars(n) {
         r.winner && [r.returns.v1, r.returns.trendSwing, r.returns.indexSwitch, r.returns.benchmark].every(v => v == null || r.returns[r.winner] >= v)),
       { years: yLong.years, v1: [comp('v1', lV1), lV1.finalEquity], ts: [comp('trendSwing', lTS), lTS.finalEquity], ix: [comp('indexSwitch', lIX), lIX.finalEquity], bm: [comp('benchmark'), lV1.benchmark.finalEquity] });
     function serverJellyCurveSampleIndicesForTest() {
-      const n = 2500, s = 5, idx = [];
+      const n = 2500, s = 10, idx = [];
       for (let i = 0; i < n; i += s) idx.push(i);
       if (idx[idx.length - 1] !== n - 1) idx.push(n - 1);
       return idx;
@@ -1101,11 +1108,11 @@ function buildPeriodBars(n) {
     const sampledV1 = idxs10.map(i => lV1.equityCurve[i]);
     const dailyMdd = Math.min(...lV1.equityCurve.map(p => p.drawdownPct));
     const sampledMdd = Math.min(...sampledV1.map(p => p.drawdownPct));
-    check('다운샘플 곡선 MDD 정합성 — 다운샘플(501점, 5거래일 간격 + 마지막 봉) 최저 drawdown은 일봉 전체 MDD보다 얕거나 같고(놓친 구간 없음), 일봉 전체 MDD는 lV1.mddPct와 정확히 일치',
-      idxs10.length === 501 && idxs10[0] === 0 && idxs10[500] === 2499 &&
-      sampledV1.length === 501 && sampledV1[0].equity === 1000000 && sampledV1[500].equity === lV1.finalEquity &&
+    check('다운샘플 곡선 MDD 정합성 — 다운샘플(251점, 10거래일 간격 + 마지막 봉) 최저 drawdown은 일봉 전체 MDD보다 얕거나 같고(놓친 구간 없음), 일봉 전체 MDD는 lV1.mddPct와 정확히 일치',
+      idxs10.length === 251 && idxs10[0] === 0 && idxs10[250] === 2499 &&
+      sampledV1.length === 251 && sampledV1[0].equity === 1000000 && sampledV1[250].equity === lV1.finalEquity &&
       Math.abs(lV1.mddPct - r2(dailyMdd)) < 0.02 && lV1.mddPct <= r2(sampledMdd) + 1e-9,
-      { points: idxs10.length, dailyMdd: lV1.mddPct, sampledMdd, lastEq: sampledV1[500].equity });
+      { points: idxs10.length, dailyMdd: lV1.mddPct, sampledMdd, lastEq: sampledV1[250].equity });
   }
 
   /* ══════════════ 8-D. v3 신규 4전략 — 듀얼 모멘텀 · 핵심+위성 70:30 · 볼린저/RSI/ADX 역추세 · 터틀/ADX 추세추종 ══════════════ */
@@ -1776,14 +1783,23 @@ function buildPeriodBars(n) {
       Y8.every(k => lj.yearly.strategies[k] && lj.yearly.strategies[k].byYear['2026'].endEquity === (k === 'benchmark' ? lj.backtest.benchmark.finalEquity : lj.strategies[k].summary.finalEquity)) &&
       lj.yearly.rows.every(r => { const mx = Math.max(...Y8.map(k => r.returns[k])); return r.winnerReturnPct === mx; }),
       { years: lj.yearly && lj.yearly.years, first: lj.yearly && lj.yearly.rows[0], last: lj.yearly && lj.yearly.rows[lj.yearly.rows.length - 1] });
-    check('10y 다운샘플 곡선 — curveSampling step 5 · 501점(2,500거래일) · 7전략 curve·backtest.equityCurve·benchmark.curve 모두 501개 · 첫날 1,000,000원 · 마지막날 평가액 = summary.finalEquity',
-      lj.meta.curveSampling && lj.meta.curveSampling.step === 5 && lj.meta.curveSampling.points === 501 && lj.meta.curveSampling.fullPoints === 2500 &&
-      ['v1', 'trendSwing', 'indexSwitch', 'dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx'].every(k => lj.strategies[k].curve.length === 501 && lj.strategies[k].curve[0].equity === 1000000 &&
-        lj.strategies[k].curve[500].equity === lj.strategies[k].summary.finalEquity) &&
-      lj.backtest.equityCurve.length === 501 && lj.backtest.benchmark.curve.length === 501 &&
-      lj.backtest.benchmark.curve[500] === lj.backtest.benchmark.finalEquity &&
-      lj.strategies.v1.curve[500].date === dLong[2699] && lj.strategies.v1.curve[0].date === dLong[200],
+    check('10y 다운샘플 곡선 — curveSampling step 10 · 251점(2,500거래일) · 7전략 curve·backtest.equityCurve·benchmark.curve 모두 251개 · 첫날 1,000,000원 · 마지막날 평가액 = summary.finalEquity',
+      lj.meta.curveSampling && lj.meta.curveSampling.step === 10 && lj.meta.curveSampling.points === 251 && lj.meta.curveSampling.fullPoints === 2500 &&
+      ['v1', 'trendSwing', 'indexSwitch', 'dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx'].every(k => lj.strategies[k].curve.length === 251 && lj.strategies[k].curve[0].equity === 1000000 &&
+        lj.strategies[k].curve[250].equity === lj.strategies[k].summary.finalEquity) &&
+      lj.backtest.equityCurve.length === 251 && lj.backtest.benchmark.curve.length === 251 &&
+      lj.backtest.benchmark.curve[250] === lj.backtest.benchmark.finalEquity &&
+      lj.strategies.v1.curve[250].date === dLong[2699] && lj.strategies.v1.curve[0].date === dLong[200],
       lj.meta.curveSampling);
+    check('10y 응답 경량화 — 전체 JSON 300KB 이하 · 곡선 격주 251점 · closedTrades 최근 30건 · tradeLog 최근 30건 · 전체 건수 보존 · meta.lite 표시',
+      Buffer.byteLength(longRes.text, 'utf8') <= 300 * 1024 &&
+      lj.meta.lite && lj.meta.lite.curveStep === 10 && lj.meta.lite.curvePoints === 251 && lj.meta.lite.fullPoints === 2500 &&
+      Array.isArray(lj.backtest.closedTrades) && lj.backtest.closedTrades.length <= 30 &&
+      typeof lj.backtest.closedTradesTotal === 'number' && lj.backtest.closedTradesTotal >= lj.backtest.closedTrades.length &&
+      Array.isArray(lj.backtest.tradeLog) && lj.backtest.tradeLog.length <= 30 &&
+      ['v1', 'trendSwing', 'indexSwitch', 'dualMomentum', 'coreSatellite', 'meanReversion', 'turtleAdx'].every(k => lj.strategies[k].trades.length <= 30) &&
+      lj.strategies.v1.summary.trades === lj.backtest.trades,
+      { bytes: Buffer.byteLength(longRes.text, 'utf8'), kb: Math.round(Buffer.byteLength(longRes.text, 'utf8') / 102.4) / 10, lite: lj.meta.lite, closed: lj.backtest.closedTrades && lj.backtest.closedTrades.length });
     // curve MDD 정합성 — 같은 mock 일봉으로 일봉 전체 백테스트를 다시 돌려 비교(요약·MDD는 전체 일봉, 응답 곡선은 샘플)
     {
       const lSeriesFull = {};
@@ -1802,7 +1818,7 @@ function buildPeriodBars(n) {
       const directDm = JS.backtestDualMomentum(lSeriesFull, { benchmarkCode: '069500', backtestDays: 2500, periodOffset: 0 });
       const directMr = JS.backtestMeanReversion(lSeriesFull, { benchmarkCode: '069500', backtestDays: 2500, periodOffset: 0 });
       const directTa = JS.backtestTurtleAdx(lSeriesFull, { benchmarkCode: '069500', backtestDays: 2500, periodOffset: 0 });
-      const idxs = server.jellyCurveSampleIndices(2500, 5);
+      const idxs = server.jellyCurveSampleIndices(2500, 10);
       const sampledEq = idxs.map(i => directV1.equityCurve[i]);
       const sampledMdd = Math.min(...sampledEq.map(p => p.drawdownPct));
       const sV1 = lj.strategies.v1.summary, sIx = lj.strategies.indexSwitch.summary;
@@ -1812,7 +1828,7 @@ function buildPeriodBars(n) {
         Math.abs(sV1.finalEquity - directV1.finalEquity) < 0.02 && Math.abs(sIx.mddPct - directIx.mddPct) < 0.02 && Math.abs(sIx.finalEquity - directIx.finalEquity) < 0.02 &&
         JSON.stringify(lj.strategies.v1.curve.map(p => p.equity)) === JSON.stringify(sampledEq.map(p => p.equity)) &&
         JSON.stringify(lj.yearly.rows.map(r => r.returns.v1)) === JSON.stringify(JS.computeYearlyReturns(directV1.equityCurve.map(p => p.date), { v1: directV1.equityCurve, benchmark: directV1.benchmark.curve }, 1000000).rows.map(r => r.returns.v1)) &&
-        idxs.length === 501 && idxs[0] === 0 && idxs[500] === 2499,
+        idxs.length === 251 && idxs[0] === 0 && idxs[250] === 2499,
         { summaryMdd: sV1.mddPct, directMdd: directV1.mddPct, sampledMdd, eq: [sV1.finalEquity, directV1.finalEquity], pMdd: sIx.mddPct, dMdd: directIx.mddPct });
       check('10y 신규 4전략 직접 재계산 일치 — 응답 summary(finalEquity·totalReturnPct·mddPct·cagrPct)와 다운샘플 곡선이 mock 일봉 직접 계산과 일치 · coreSatellite 구성 = 기존 indexSwitch/tendSwing 그대로 · ETF 3종 제외 시 기존 3전략 수치 불변',
         [['trendSwing', directTs], ['indexSwitch', directIx], ['coreSatellite', directCs], ['dualMomentum', directDm], ['meanReversion', directMr], ['turtleAdx', directTa]].every(([k, d]) => {

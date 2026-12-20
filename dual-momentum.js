@@ -1,16 +1,18 @@
 /**
  * 글로벌 듀얼 모멘텀 적립식(초기 자본 + 매월 첫 거래일 시가 직전 적립) ·
- * 오늘의 매수 가이드 · CSV 매매 일지 계산 모듈 (서버 전용, 순수 함수).
+ * 3전략 탭(① 나스닥100 100% 적립 · ② 글로벌 듀얼 모멘텀 최신 · ③ 세계 지수 혼합 50/30/20 연 1회 리밸런싱) ·
+ * 오늘의 규칙 신호 가이드 · CSV 매매 일지 계산 모듈 (서버 전용, 순수 함수).
  *
  * 규칙(기존 jelly-strategy.js backtestDualMomentum 과 동일):
- *  · 자산 풀: KODEX 200(069500) · TIGER 미국나스닥100(133690) · KODEX 골드선물(H)(132030)
- *    vs 안전자산 KODEX 단기채권(153130)
+ *  · 자산 풀: KODEX 200(069500) · TIGER 미국나스닥100(133690) · 금 ETF(기본 ACE KRX금현물 411060 환노출,
+ *    토글 KODEX 골드선물(H) 132030 환헤지) vs 안전자산 KODEX 단기채권(153130)
  *  · 매월 마지막 거래일 종가에 각 위험자산의 최근 126거래일 수익률을 계산
  *    → 최고 모멘텀 > 0%면 그 자산에 총자산의 95% 투자(5% 현금), ≤ 0%면 153130(단기채)에 95% 대피
  *  · 현재 보유와 목표가 같으면 전량 매도/재매수 없이 새로 들어온 현금만 매수해 95% 비중 유지
  *  · 목표가 바뀌면 다음 거래일 시가에 전량 매도 → 전량 매수 (매수 0.015% · 매도 0.015% · 거래세 0%)
  *  · 매월 첫 거래일 시가 직전에 월 적립금 입금(2016-11 ~ )
- *  · 비교군: 같은 초기 자본 + 월 적립금을 KODEX 200 단순 적립식(매수 0.015%)으로 매수
+ *  · 비교군: 같은 초기 자본 + 월 적립금을 TIGER 미국나스닥100(133690)·KODEX 200(069500) 단순 적립식
+ *  · 세계 지수 혼합: S&P500(360750) 50% + 나스닥100(133690) 30% + KODEX 200(069500) 20%, 매년 첫 거래일 시가 리밸런싱
  *  · 미래 참조 금지: i일(월말) 종가 신호 → i+1일 시가 체결
  *
  * 모든 숫자는 공개 일봉 실데이터 계산값이다. 실제 주문 API는 호출하지 않는다.
@@ -20,12 +22,40 @@
 const CODES = {
   '069500': 'KODEX 200',
   '133690': 'TIGER 미국나스닥100',
+  '360750': 'TIGER 미국S&P500',
   '132030': 'KODEX 골드선물(H)',
+  '411060': 'ACE KRX금현물',
   '153130': 'KODEX 단기채권',
 };
-const RISK = ['069500', '133690', '132030'];
+const GOLD_OPTIONS = {
+  '411060': {
+    code: '411060', name: 'ACE KRX금현물', shortName: 'KRX금현물', hedge: false, recommended: true,
+    label: 'KRX금현물(환노출 · 권장)', toggleLabel: 'KRX금현물(환노출 · 권장)',
+  },
+  '132030': {
+    code: '132030', name: 'KODEX 골드선물(H)', shortName: '골드선물(H)', hedge: true, recommended: false,
+    label: 'KODEX 골드선물(H)(환헤지)', toggleLabel: 'KODEX 골드선물(H)(환헤지)',
+  },
+};
+const GOLD_CODES = ['411060', '132030'];
+const DEFAULT_GOLD = '411060';
+const BASE_RISK = ['069500', '133690'];
+const RISK = ['069500', '133690', DEFAULT_GOLD];
 const SAFE = '153130';
 const BENCH = '069500';
+const NASDAQ = '133690';
+const SP500 = '360750';
+const MIX_WEIGHTS = [
+  { code: '360750', weightPct: 50, name: 'TIGER 미국S&P500' },
+  { code: '133690', weightPct: 30, name: 'TIGER 미국나스닥100' },
+  { code: '069500', weightPct: 20, name: 'KODEX 200' },
+];
+const ACCOUNT_ASSUMPTION = {
+  taxBasis: '세전 결과',
+  account: '연금저축 계좌 가정',
+  badge: '세전 결과 · 연금저축 계좌 가정',
+  note: '일반계좌에서는 해외·금·채권 ETF 매매차익에 15.4%(연 2,000만 원 초과 시 금융소득종합과세)가 부과될 수 있어 세후 순위가 달라질 수 있습니다.',
+};
 
 const LOOKBACK = 126;          // 최근 126거래일(약 6개월) 모멘텀
 const INVEST_PCT = 0.95;       // 총자산의 95% 투자, 5% 현금 유보
@@ -58,8 +88,12 @@ const RULES = {
   depositTiming: '매월 첫 거래일 시가 직전 입금',
   signalTiming: '매월 마지막 거래일 종가 신호 → 다음 거래일 시가 체결',
   riskAssets: RISK.map(code => ({ code, name: CODES[code] })),
+  goldOptions: GOLD_CODES.map(code => Object.assign({}, GOLD_OPTIONS[code])),
+  defaultGold: DEFAULT_GOLD,
   safeAsset: { code: SAFE, name: CODES[SAFE] },
   benchmark: { code: BENCH, name: CODES[BENCH] },
+  benchmarks: [{ code: NASDAQ, name: CODES[NASDAQ] }, { code: BENCH, name: CODES[BENCH] }],
+  mixWeights: MIX_WEIGHTS.map(w => ({ code: w.code, name: CODES[w.code], weightPct: w.weightPct })),
   defaults: { initial: DEFAULT_INITIAL, monthly: DEFAULT_MONTHLY },
   ranges: { initial: [MIN_INITIAL, MAX_INITIAL], monthly: [MIN_MONTHLY, MAX_MONTHLY] },
   backtestDays: BACKTEST_DAYS,
@@ -136,10 +170,22 @@ function clampParams(rawInitial, rawMonthly) {
 
 /* ───────────── 일봉 정리 ───────────── */
 
+/** gold 파라미터 파싱 — 411060(환노출 기본) | 132030(환헤지). 그 밖의 값은 기본값으로 복귀하고 valid:false. */
+function parseGold(raw) {
+  const s = raw === undefined || raw === null ? '' : String(raw).trim();
+  if (s === '') return { code: DEFAULT_GOLD, valid: true, clamped: false, requested: null };
+  if (GOLD_OPTIONS[s]) return { code: s, valid: true, clamped: false, requested: s };
+  return { code: DEFAULT_GOLD, valid: false, clamped: false, requested: s };
+}
+function riskCodesForGold(goldCode) {
+  return BASE_RISK.concat([GOLD_OPTIONS[goldCode] ? goldCode : DEFAULT_GOLD]);
+}
+
 /** seriesByCode → { code: { code, name, bars, idx: Map(date→index) } } (날짜 오름차순·중복 제거) */
 function normalizeSeries(seriesByCode) {
   const out = {};
-  for (const code of Object.keys(CODES)) {
+  const codes = new Set(Object.keys(CODES).concat(Object.keys(seriesByCode || {})));
+  for (const code of codes) {
     const src = seriesByCode && seriesByCode[code];
     if (!src || !Array.isArray(src.bars) || !src.bars.length) continue;
     const byDate = new Map();
@@ -150,6 +196,7 @@ function normalizeSeries(seriesByCode) {
         open: Number(b.open), high: Number(b.high), low: Number(b.low),
         close: Number(b.close), volume: Number(b.volume || 0),
       };
+      if (b.proxy) bar.proxy = true;
       if (!(bar.close > 0) || !(bar.open > 0) || !isFinite(bar.close) || !isFinite(bar.open)) continue;
       byDate.set(bar.date, bar);
     }
@@ -157,7 +204,7 @@ function normalizeSeries(seriesByCode) {
     if (!bars.length) continue;
     const idx = new Map();
     bars.forEach((b, i) => idx.set(b.date, i));
-    out[code] = { code, name: src.name || CODES[code], bars, idx };
+    out[code] = { code, name: src.name || CODES[code] || code, bars, idx };
   }
   return out;
 }
@@ -182,12 +229,13 @@ function momentumAt(asset, date) {
 }
 
 /** 월말 종가 기준 목표 자산 결정 (backtestDualMomentum·sim.py와 동일). */
-function signalAt(data, date) {
+function signalAt(data, date, riskCodes) {
+  const codes = Array.isArray(riskCodes) && riskCodes.length ? riskCodes : RISK;
   const mom = [];
   let bestCode = null, bestM = -Infinity;
-  for (const code of RISK) {
+  for (const code of codes) {
     const m = momentumAt(data[code], date);
-    mom.push({ code, name: CODES[code], momentum: m });
+    mom.push({ code, name: CODES[code] || code, momentum: m });
     if (m !== null && m > bestM) { bestM = m; bestCode = code; }
   }
   let target, reason;
@@ -239,6 +287,7 @@ function runDualMomentum(data, calendar, opts) {
   opts = opts || {};
   const initial = Number.isFinite(Number(opts.initial)) ? Number(opts.initial) : DEFAULT_INITIAL;
   const monthly = Number.isFinite(Number(opts.monthly)) ? Number(opts.monthly) : DEFAULT_MONTHLY;
+  const riskCodes = Array.isArray(opts.riskCodes) && opts.riskCodes.length ? opts.riskCodes : RISK;
 
   let cash = initial;
   let holding = null;
@@ -447,7 +496,7 @@ function runDualMomentum(data, calendar, opts) {
 
     // 2) 종가 — 이번 거래일이 그 달의 마지막 거래일이면 다음 거래일 시가용 목표 결정
     if (t < calendar.length - 1 && calendar[t + 1].slice(0, 7) !== month) {
-      pending = signalAt(data, date);
+      pending = signalAt(data, date, riskCodes);
       pending.signal_date = date;
     }
   }
@@ -486,13 +535,15 @@ function runDualMomentum(data, calendar, opts) {
   };
 }
 
-/* ───────────── 비교군: KODEX 200 단순 적립식 ───────────── */
+/* ───────────── 비교군: 단일 ETF 단순 적립식 (나스닥100 · KODEX 200) ───────────── */
 
-function runBenchmarkKodex200(data, calendar, opts) {
+function runBenchmarkDca(data, calendar, opts) {
   opts = opts || {};
+  const code = opts.code || BENCH;
   const initial = Number.isFinite(Number(opts.initial)) ? Number(opts.initial) : DEFAULT_INITIAL;
   const monthly = Number.isFinite(Number(opts.monthly)) ? Number(opts.monthly) : DEFAULT_MONTHLY;
-  const a = data[BENCH];
+  const a = data[code];
+  if (!a) throw new Error('비교군 일봉이 없습니다: ' + code + ' ' + (CODES[code] || ''));
   let cash = 0;
   let qty = 0;
   let totalPrincipal = initial;
@@ -560,6 +611,7 @@ function runBenchmarkKodex200(data, calendar, opts) {
   const xirrRate = xirr(flows);
 
   return {
+    code, name: CODES[code] || code,
     initial, monthly,
     final_equity: finalEquity,
     total_principal: totalPrincipal,
@@ -569,10 +621,199 @@ function runBenchmarkKodex200(data, calendar, opts) {
     mdd_nav_pct: mddNav,
     mdd_raw_pct: mddRaw,
     total_fees: totalFees,
+    total_tax: 0,
     deposit_count: events.filter(e => e.type === '적립매수').length,
     events, curve,
     end_qty: qty,
     end_cash: cash,
+  };
+}
+
+function runBenchmarkKodex200(data, calendar, opts) {
+  return runBenchmarkDca(data, calendar, Object.assign({}, opts || {}, { code: BENCH }));
+}
+
+/* ───────────── ③ 세계 지수 혼합: S&P500 50% + 나스닥100 30% + KODEX 200 20% · 연 1회 리밸런싱 ───────────── */
+
+function runGlobalMix(data, calendar, opts) {
+  opts = opts || {};
+  const initial = Number.isFinite(Number(opts.initial)) ? Number(opts.initial) : DEFAULT_INITIAL;
+  const monthly = Number.isFinite(Number(opts.monthly)) ? Number(opts.monthly) : DEFAULT_MONTHLY;
+  const weights = (Array.isArray(opts.weights) && opts.weights.length ? opts.weights : MIX_WEIGHTS).map(w => ({
+    code: w.code, name: CODES[w.code] || w.name || w.code,
+    weightPct: Number(w.weightPct) || 0, weight: (Number(w.weightPct) || 0) / 100,
+  }));
+  let cash = 0;
+  const qty = {};
+  weights.forEach(w => { qty[w.code] = 0; });
+  let totalPrincipal = initial;
+  let totalFees = 0, totalTax = 0;
+  const events = [], rebalances = [], curve = [];
+  let nav = 1.0, navPeak = 1.0, mddNav = 0.0;
+  let eqPeak = initial, mddRaw = 0.0;
+
+  function openPx(code, date) {
+    const a = data[code];
+    const bi = a && a.idx.get(date);
+    return bi === undefined ? null : a.bars[bi].open;
+  }
+  function closePx(code, date) {
+    const a = data[code];
+    const bi = a && a.idx.get(date);
+    return bi === undefined ? null : a.bars[bi].close;
+  }
+  function buyBudget(code, date, budget) {
+    const px = openPx(code, date);
+    let q = 0, gross = 0, fee = 0, amount = 0;
+    if (px && px > 0 && budget > 0) {
+      q = Math.floor(budget / (px * (1 + BUY_FEE)));
+      if (q >= 1) {
+        gross = q * px; fee = gross * BUY_FEE; amount = gross + fee;
+        if (amount <= budget + 1e-9 && amount <= cash + 1e-9) {
+          cash -= amount; totalFees += fee; qty[code] += q;
+        } else { q = 0; gross = 0; fee = 0; amount = 0; }
+      }
+    }
+    return { code, name: CODES[code] || code, qty: q, price: px, gross, fee, amount };
+  }
+  function sellQty(code, date, q) {
+    const px = openPx(code, date);
+    if (!(px > 0) || q < 1) return null;
+    const n = Math.min(qty[code], Math.floor(q));
+    if (n < 1) return null;
+    const gross = n * px, fee = gross * SELL_FEE, tax = gross * TAX;
+    cash += gross - fee - tax;
+    totalFees += fee; totalTax += tax; qty[code] -= n;
+    return { code, name: CODES[code] || code, qty: n, price: px, gross, fee, tax, proceeds: gross - fee - tax };
+  }
+  function allocate(date, amount, type, note) {
+    const trades = [];
+    for (const w of weights) {
+      const budget = amount * w.weight;
+      if (budget > 0) {
+        const tr = buyBudget(w.code, date, budget);
+        if (tr.qty > 0) trades.push(tr);
+      }
+    }
+    events.push({ date, type, amount, total_principal: totalPrincipal, trades, note: note || '' });
+    return trades;
+  }
+
+  for (let t = 0; t < calendar.length; t++) {
+    const date = calendar[t];
+    const year = date.slice(0, 4);
+    const prevYear = t > 0 ? calendar[t - 1].slice(0, 4) : null;
+    const month = date.slice(0, 7);
+    const prevMonth = t > 0 ? calendar[t - 1].slice(0, 7) : null;
+    let deposit = 0;
+
+    if (t === 0) {
+      cash += initial;
+      allocate(date, initial, '초기매수', '초기 자본 50/30/20 분할 매수');
+    } else {
+      // 0) 매월 첫 거래일 시가 직전 적립금 입금 → 50/30/20 분할 매수
+      if (monthly > 0 && month !== prevMonth) {
+        deposit = monthly;
+        cash += deposit;
+        totalPrincipal += deposit;
+        allocate(date, deposit, '적립매수', '월 적립금 50/30/20 분할 매수');
+      }
+      // 1) 매년 첫 거래일 시가 — 목표 비중 50/30/20으로 연 1회 리밸런싱
+      if (year !== prevYear) {
+        const valued = weights.map(w => {
+          const px = openPx(w.code, date);
+          const curVal = px ? qty[w.code] * px : 0;
+          return { code: w.code, name: w.name, weightPct: w.weightPct, weight: w.weight, px, curVal };
+        });
+        const totalOpen = cash + valued.reduce((s, x) => s + x.curVal, 0);
+        const targets = valued.map(x => Object.assign({}, x, { targetVal: totalOpen * x.weight, diff: totalOpen * x.weight - x.curVal }));
+        const beforeVals = {};
+        targets.forEach(x => { beforeVals[x.code] = x.curVal; });
+        const sells = [], buys = [];
+        // 비중 초과 자산부터 매도
+        for (const x of targets.slice().sort((a, b) => a.diff - b.diff)) {
+          if (x.diff < -1 && x.px > 0) {
+            const tr = sellQty(x.code, date, Math.floor((-x.diff) / x.px));
+            if (tr) sells.push(tr);
+          }
+        }
+        // 부족한 자산 매수 — 매도 후 현금 범위 안에서
+        for (const x of targets.slice().sort((a, b) => b.diff - a.diff)) {
+          if (x.diff > 1 && x.px > 0) {
+            const budget = Math.min(x.diff, cash);
+            const tr = buyBudget(x.code, date, budget);
+            if (tr.qty > 0) { tr.note = '연 1회 리밸런싱 매수'; buys.push(tr); }
+          }
+        }
+        const turnover = sells.concat(buys).reduce((s, x) => s + (x.gross || 0), 0);
+        const afterVals = {};
+        weights.forEach(w => { const px = openPx(w.code, date); afterVals[w.code] = px ? qty[w.code] * px : 0; });
+        rebalances.push({ date, totalOpen, sells, buys, turnover, beforeVals, afterVals });
+        events.push({ date, type: '연간리밸런싱', amount: 0, total_principal: totalPrincipal, sells, buys, turnover, totalOpen });
+      }
+    }
+
+    // 당일 종가 평가
+    let investedValue = 0;
+    const dayHoldings = [];
+    for (const w of weights) {
+      const cpx = closePx(w.code, date);
+      const v = cpx ? qty[w.code] * cpx : 0;
+      investedValue += v;
+      dayHoldings.push({ code: w.code, qty: qty[w.code], value: v, weightPct: 0 });
+    }
+    const equity = cash + investedValue;
+    if (equity > 0) dayHoldings.forEach(h => { h.weightPct = h.value / equity * 100; });
+
+    // TWR(기여금 조정) NAV
+    if (t === 0) {
+      nav = 1.0;
+    } else {
+      const prevEq = curve[curve.length - 1].equity;
+      const denom = prevEq + deposit;
+      if (denom > 0) nav *= equity / denom;
+    }
+    if (nav > navPeak) navPeak = nav;
+    const ddNav = (nav / navPeak - 1) * 100;
+    if (ddNav < mddNav) mddNav = ddNav;
+    if (equity > eqPeak) eqPeak = equity;
+    const ddRaw = (equity / eqPeak - 1) * 100;
+    if (ddRaw < mddRaw) mddRaw = ddRaw;
+
+    curve.push({
+      date, equity, cash, invested: investedValue,
+      nav, drawdown_nav_pct: ddNav, drawdown_raw_pct: ddRaw,
+      deposit, total_principal: totalPrincipal, holdings: dayHoldings,
+    });
+  }
+
+  const last = curve[curve.length - 1];
+  const finalEquity = last.equity;
+  const flows = [{ date: calendar[0], amount: -initial }]
+    .concat(events.filter(e => e.type === '적립매수').map(e => ({ date: e.date, amount: -e.amount })))
+    .concat([{ date: last.date, amount: finalEquity }]);
+  const xirrRate = xirr(flows);
+  const endHoldings = weights.map(w => {
+    const px = closePx(w.code, last.date);
+    const v = qty[w.code] * (px || 0);
+    return { code: w.code, name: CODES[w.code] || w.name, qty: qty[w.code], price: px, value: v, weightPct: finalEquity > 0 ? (v / finalEquity * 100) : null };
+  });
+
+  return {
+    initial, monthly, weights,
+    final_equity: finalEquity,
+    total_principal: totalPrincipal,
+    net_profit: finalEquity - totalPrincipal,
+    return_on_principal_pct: pctOf(finalEquity, totalPrincipal),
+    xirr_pct: xirrRate === null ? null : xirrRate * 100,
+    mdd_nav_pct: mddNav,
+    mdd_raw_pct: mddRaw,
+    total_fees: totalFees,
+    total_tax: totalTax,
+    deposit_count: events.filter(e => e.type === '적립매수').length,
+    events, rebalances, curve,
+    end_cash: cash,
+    end_holdings: endHoldings,
   };
 }
 
@@ -605,25 +846,39 @@ function safeHoldingSpans(fullCurve) {
   return spans;
 }
 
-/** 연도별 원금·평가액·수익률 (2016~2026) — 일봉 전체 곡선 기준, export.py와 동일 공식. */
-function buildYearly(dmCurve, bmCurve) {
+/** 연도별 원금·평가액·수익률 (2016~2026) — 일봉 전체 곡선 기준, export.py와 동일 공식 + 3전략 확장. */
+function buildYearly(dmCurve, bmCurve, extras) {
+  extras = extras || {};
+  const ndCurve = Array.isArray(extras.nasdaq100) ? extras.nasdaq100 : [];
+  const mixCurve = Array.isArray(extras.globalMix) ? extras.globalMix : [];
   const years = Array.from(new Set(dmCurve.map(p => p.date.slice(0, 4)))).sort();
   const dmByDate = new Map(dmCurve.map(p => [p.date, p]));
   const bmByDate = new Map(bmCurve.map(p => [p.date, p]));
+  const ndByDate = new Map(ndCurve.map(p => [p.date, p]));
+  const mixByDate = new Map(mixCurve.map(p => [p.date, p]));
   const rows = [];
-  let prevDmNav = 1.0, prevBmNav = 1.0;
+  let prevDmNav = 1.0, prevBmNav = 1.0, prevNdNav = 1.0, prevMixNav = 1.0;
   for (const y of years) {
     const inYear = dmCurve.filter(p => p.date.startsWith(y));
     if (!inYear.length) continue;
     const endD = inYear[inYear.length - 1].date;
     const pDm = dmByDate.get(endD);
     const pBm = bmByDate.get(endD) || pDm;
+    const pNd = ndByDate.get(endD) || pDm;
+    const pMix = mixByDate.get(endD) || pDm;
+    const ndHas = ndByDate.has(endD), mixHas = mixByDate.has(endD);
     rows.push({
       year: y, date: endD,
       principal: pDm.total_principal,
       dmEquity: pDm.equity,
       dmYearRetPct: r2((pDm.nav / prevDmNav - 1) * 100),
       dmCumRetPct: r2(pctOf(pDm.equity, pDm.total_principal)),
+      ndEquity: ndHas ? pNd.equity : null,
+      ndYearRetPct: ndHas ? r2((pNd.nav / prevNdNav - 1) * 100) : null,
+      ndCumRetPct: ndHas ? r2(pctOf(pNd.equity, pNd.total_principal)) : null,
+      mixEquity: mixHas ? pMix.equity : null,
+      mixYearRetPct: mixHas ? r2((pMix.nav / prevMixNav - 1) * 100) : null,
+      mixCumRetPct: mixHas ? r2(pctOf(pMix.equity, pMix.total_principal)) : null,
       bmEquity: pBm.equity,
       bmYearRetPct: r2((pBm.nav / prevBmNav - 1) * 100),
       bmCumRetPct: r2(pctOf(pBm.equity, pBm.total_principal)),
@@ -633,6 +888,8 @@ function buildYearly(dmCurve, bmCurve) {
     });
     prevDmNav = pDm.nav;
     prevBmNav = pBm.nav;
+    if (ndHas) prevNdNav = pNd.nav;
+    if (mixHas) prevMixNav = pMix.nav;
   }
   return rows;
 }
@@ -701,7 +958,10 @@ function monthEndDates(cal) {
  * todayGuide — 월말 공식 신호 기준 목표 vs 오늘 종가 기준 실시간 126거래일 모멘텀 둘 다.
  *  · data: normalizeSeries 결과(4개 ETF), fullCal: 전체 거래일 오름차순
  */
-function buildTodayGuide(data, fullCal) {
+function buildTodayGuide(data, fullCal, opts) {
+  opts = opts || {};
+  const riskCodes = Array.isArray(opts.riskCodes) && opts.riskCodes.length ? opts.riskCodes : RISK;
+  const goldCode = opts.goldCode || DEFAULT_GOLD;
   const asOf = fullCal[fullCal.length - 1];
   const ends = monthEndDates(fullCal);
   const lastSignalDate = ends.length ? ends[ends.length - 1] : asOf;
@@ -714,9 +974,9 @@ function buildTodayGuide(data, fullCal) {
   }
 
   // ── 월말 공식 신호 ──
-  const sig = signalAt(data, lastSignalDate);
+  const sig = signalAt(data, lastSignalDate, riskCodes);
   const sigCode = sig.target;
-  const sigBest = sig.best_code ? { code: sig.best_code, name: CODES[sig.best_code], momPct: r2(sig.best_m * 100) } : null;
+  const sigBest = sig.best_code ? { code: sig.best_code, name: CODES[sig.best_code] || sig.best_code, momPct: r2(sig.best_m * 100) } : null;
   const sigReason = sigCode === SAFE
     ? ('최고 모멘텀 ' + (sigBest ? sigBest.name + ' ' + signedPct(sigBest.momPct) : '—') + ' ≤ 0% → ' + CODES[SAFE] + ' 95% 대피')
     : ('최고 모멘텀 ' + sigBest.name + ' ' + signedPct(sigBest.momPct) + ' > 0% → 95% 투자');
@@ -736,18 +996,18 @@ function buildTodayGuide(data, fullCal) {
   };
 
   // ── 오늘 종가 기준 실시간 126거래일 모멘텀 ──
-  const rows = RISK.map(code => {
+  const rows = riskCodes.map(code => {
     const a = data[code];
-    const bi = a.idx.get(asOf);
+    const bi = a ? a.idx.get(asOf) : undefined;
     const price = bi === undefined ? null : a.bars[bi].close;
-    const m = momentumAt(a, asOf);
+    const m = a ? momentumAt(a, asOf) : null;
     let ret1m = null;
-    if (bi !== undefined && bi >= RET_1M_BARS) {
+    if (a && bi !== undefined && bi >= RET_1M_BARS) {
       const c0 = a.bars[bi - RET_1M_BARS].close, c1 = a.bars[bi].close;
       if (c0 > 0) ret1m = c1 / c0 - 1;
     }
     return {
-      code, name: CODES[code], price,
+      code, name: CODES[code] || code, price,
       mom126Pct: m === null ? null : r2(m * 100),
       _momRaw: m,
       isPositive: m !== null && m > 0,
@@ -776,7 +1036,7 @@ function buildTodayGuide(data, fullCal) {
     mom126Pct: r.mom126Pct, isPositive: r.isPositive, rank: r.rank, ret1mPct: r.ret1mPct,
   }));
   const liveTarget = {
-    code: liveCode, name: CODES[liveCode], isSafe: liveCode === SAFE,
+    code: liveCode, name: CODES[liveCode] || liveCode, isSafe: liveCode === SAFE,
     reason: liveReason,
     price: closeOn(liveCode, asOf), priceDate: asOf,
     bestCode: liveBest ? liveBest.code : null,
@@ -819,6 +1079,8 @@ function buildTodayGuide(data, fullCal) {
 
   return {
     asOf, lastSignalDate,
+    goldCode,
+    riskCodes: riskCodes.map(code => ({ code, name: CODES[code] || code })),
     signalTarget,
     liveTarget,
     differs,
@@ -828,16 +1090,79 @@ function buildTodayGuide(data, fullCal) {
   };
 }
 
+/** ③ 세계 지수 혼합 오늘의 규칙 — 목표 비중 50/30/20과 다음 연 1회 리밸런싱 안내. */
+function buildGlobalMixGuide(data, fullCal) {
+  const asOf = fullCal[fullCal.length - 1];
+  const weights = MIX_WEIGHTS.map(w => {
+    const a = data[w.code];
+    let price = null;
+    if (a) { const bi = a.idx.get(asOf); price = bi === undefined ? null : a.bars[bi].close; }
+    return { code: w.code, name: CODES[w.code] || w.name, weightPct: w.weightPct, price, priceDate: asOf };
+  });
+  const y = Number(asOf.slice(0, 4)) || new Date().getFullYear();
+  const nextYear = y + 1;
+  return {
+    asOf,
+    weights,
+    nextRebalance: {
+      year: String(nextYear),
+      checkLabel: nextYear + '년 첫 거래일 시가',
+      executionLabel: nextYear + '년 첫 거래일 시가에 목표 비중 50/30/20으로 리밸런싱',
+      text: '매년 첫 거래일 시가에 목표 비중(TIGER 미국S&P500 50% · TIGER 미국나스닥100 30% · KODEX 200 20%)으로 연 1회 리밸런싱합니다. 다음 리밸런싱: ' + nextYear + '년 첫 거래일 시가.',
+    },
+    ruleText: '매월 첫 거래일 시가 직전 월 적립금 입금 → S&P500 50% · 나스닥100 30% · KODEX 200 20% 분할 매수 · 매년 첫 거래일 시가에 목표 비중으로 연 1회 리밸런싱(매수·매도 0.015%, 증권거래세 0%)',
+    buyFeePct: BUY_FEE_PCT,
+  };
+}
+
 /* ───────────── 전체 응답 조립 ───────────── */
 
-function requireAllAssets(data) {
-  const missing = Object.keys(CODES).filter(code => !data[code]);
+function requireAllAssets(data, goldCode) {
+  const gold = GOLD_OPTIONS[goldCode] ? goldCode : DEFAULT_GOLD;
+  const need = [BENCH, NASDAQ, SP500, SAFE, gold];
+  const missing = need.filter(code => !data[code]);
   if (missing.length) {
-    throw new Error('듀얼 모멘텀 ETF 일봉이 없습니다: ' + missing.map(c => c + ' ' + CODES[c]).join(', '));
+    throw new Error('듀얼 모멘텀 ETF 일봉이 없습니다: ' + missing.map(c => c + ' ' + (CODES[c] || c)).join(', '));
   }
 }
 
-function buildCurveOut(dm, bm, fullCalLen) {
+/** 자산 메타 — proxy(대체 데이터) 구간과 실제 상장일을 정리한다. */
+function buildAssetMeta(data, code, base, periodStart) {
+  const a = data[code];
+  const bars = a ? a.bars : [];
+  const proxyBars = bars.filter(b => b.proxy);
+  const realBars = bars.filter(b => !b.proxy);
+  const meta = Object.assign({}, base || {}, {
+    code, name: CODES[code] || (base && base.name) || code,
+    proxyUsed: proxyBars.length > 0,
+    proxyBars: proxyBars.length,
+    proxyStart: proxyBars.length ? proxyBars[0].date : null,
+    proxyEnd: proxyBars.length ? proxyBars[proxyBars.length - 1].date : null,
+    // listingDate는 상장 전 대체 구간이 있을 때만 의미가 있다(132030처럼 처음부터 실제 일봉이면 null).
+    listingDate: proxyBars.length && realBars.length ? realBars[0].date : null,
+    realStartDate: realBars.length ? realBars[0].date : null,
+  });
+  if (proxyBars.length) {
+    const pe = proxyBars[proxyBars.length - 1].date;
+    const lastDate = bars[bars.length - 1].date;
+    const firstPeriod = periodStart || extrasFirstDate(data);
+    const ps = proxyBars[0].date < firstPeriod ? firstPeriod : proxyBars[0].date;
+    meta.proxyRange = { start: ps, end: pe };
+    meta.proxyRangeLabel = ps.slice(0, 7) + ' ~ ' + pe.slice(0, 7);
+    meta.lastDate = lastDate;
+  }
+  return meta;
+}
+function extrasFirstDate(data) {
+  let min = null;
+  for (const code of Object.keys(data)) {
+    const d = data[code].bars[0].date;
+    if (!min || d < min) min = d;
+  }
+  return min || '';
+}
+
+function buildCurveOut(dm, bm, nd, mix) {
   const dmIdx = curveSampleIndices(dm.curve.length, CURVE_STEP);
   const bmIdx = curveSampleIndices(bm.curve.length, CURVE_STEP);
   const dmCurve = dmIdx.map(i => {
@@ -859,11 +1184,38 @@ function buildCurveOut(dm, bm, fullCalLen) {
     const p = bm.curve[i];
     return { date: p.date, ddPct: p.drawdown_nav_pct, ddRawPct: p.drawdown_raw_pct };
   });
-  return { dmCurve, dmDd, bmCurve, bmDd, points: dmIdx.length, fullPoints: dm.curve.length };
+  function simpleCurve(run) {
+    const idx = curveSampleIndices(run.curve.length, CURVE_STEP);
+    return {
+      curve: idx.map(i => { const p = run.curve[i]; return { date: p.date, equity: p.equity, principal: p.total_principal }; }),
+      dd: idx.map(i => { const p = run.curve[i]; return { date: p.date, ddPct: p.drawdown_nav_pct, ddRawPct: p.drawdown_raw_pct }; }),
+      points: idx.length,
+    };
+  }
+  const ndOut = simpleCurve(nd || bm);
+  const mixOut = simpleCurve(mix || bm);
+  return {
+    dmCurve, dmDd, bmCurve, bmDd,
+    ndCurve: ndOut.curve, ndDd: ndOut.dd,
+    mixCurve: mixOut.curve, mixDd: mixOut.dd,
+    points: dmIdx.length, fullPoints: dm.curve.length,
+  };
+}
+
+function diffPair(a, b) {
+  return {
+    finalEquityDiff: a.final_equity - b.final_equity,
+    finalEquityDiffPct: b.final_equity > 0 ? r2((a.final_equity / b.final_equity - 1) * 100) : null,
+    returnPctDiff: (a.return_on_principal_pct === null || b.return_on_principal_pct === null) ? null : r2(a.return_on_principal_pct - b.return_on_principal_pct),
+    xirrDiffPctp: (a.xirr_pct === null || b.xirr_pct === null) ? null : r2(a.xirr_pct - b.xirr_pct),
+    mddDiffPctp: r2(a.mdd_nav_pct - b.mdd_nav_pct),
+  };
 }
 
 /**
- * buildPayload(seriesByCode, { initial, monthly }) — GET /api/dual-momentum 응답 본문.
+ * buildPayload(seriesByCode, { initial, monthly, gold }) — GET /api/dual-momentum 응답 본문.
+ *  3전략 탭: ① 나스닥100(133690 100% 적립) · ② 듀얼 모멘텀 최신(411060/132030 토글) · ③ 세계 지수 혼합(50/30/20 연 1회 리밸런싱)
+ *  + 참고 KODEX 200 단순 적립식. gold 미지정 시 기본 411060(ACE KRX금현물, 환노출).
  */
 function buildPayload(seriesByCode, opts) {
   opts = opts || {};
@@ -873,25 +1225,34 @@ function buildPayload(seriesByCode, opts) {
   );
   const initial = params.initial;
   const monthly = params.monthly;
+  const goldParam = parseGold(opts.gold);
+  const goldCode = goldParam.code;
+  const goldOpt = GOLD_OPTIONS[goldCode];
+  const riskCodes = riskCodesForGold(goldCode);
   const data = normalizeSeries(seriesByCode);
-  requireAllAssets(data);
+  requireAllAssets(data, goldCode);
 
   const fullCal = unionCalendar(data);
   const calendar = fullCal.slice(-BACKTEST_DAYS);
   if (calendar.length < LOOKBACK + 10) {
     throw new Error('공통 거래일이 부족합니다 (' + calendar.length + '일)');
   }
-
-  const dm = runDualMomentum(data, calendar, { initial, monthly });
-  const bm = runBenchmarkKodex200(data, calendar, { initial, monthly });
-  const curves = buildCurveOut(dm, bm);
-
+  const periodStart = calendar[0];
   const endDate = calendar[calendar.length - 1];
+
+  const dm = runDualMomentum(data, calendar, { initial, monthly, riskCodes });
+  const bm = runBenchmarkKodex200(data, calendar, { initial, monthly });
+  const nd = runBenchmarkDca(data, calendar, { initial, monthly, code: NASDAQ });
+  const mix = runGlobalMix(data, calendar, { initial, monthly });
+  const curves = buildCurveOut(dm, bm, nd, mix);
+
   const endHold = dm.end_holding;
   const endHoldPx = endHold ? data[endHold.code].bars[data[endHold.code].idx.get(endDate)].close : null;
   const endHoldVal = endHold ? endHold.qty * endHoldPx : 0;
   const bmEndPx = data[BENCH].bars[data[BENCH].idx.get(endDate)].close;
   const bmEndVal = bm.end_qty * bmEndPx;
+  const ndEndPx = data[NASDAQ].bars[data[NASDAQ].idx.get(endDate)].close;
+  const ndEndVal = nd.end_qty * ndEndPx;
 
   const dualMomentum = {
     finalEquity: dm.final_equity,
@@ -907,8 +1268,9 @@ function buildPayload(seriesByCode, opts) {
     winRatePct: r2(dm.win_rate_pct),
     totalFees: r2(dm.total_fees),
     totalTax: r2(dm.total_tax),
+    goldCode, goldName: goldOpt.name,
     finalHoldings: endHold ? {
-      code: endHold.code, name: CODES[endHold.code], qty: endHold.qty,
+      code: endHold.code, name: CODES[endHold.code] || endHold.code, qty: endHold.qty,
       price: endHoldPx, value: endHoldVal,
       weightPct: dm.final_equity > 0 ? r2(endHoldVal / dm.final_equity * 100) : null,
     } : null,
@@ -916,7 +1278,7 @@ function buildPayload(seriesByCode, opts) {
     curve: curves.dmCurve,
     ddCurve: curves.dmDd,
     safeSpans: safeHoldingSpans(dm.curve),
-    yearly: buildYearly(dm.curve, bm.curve),
+    yearly: buildYearly(dm.curve, bm.curve, { nasdaq100: nd.curve, globalMix: mix.curve }),
     switches: buildSwitches(dm),
   };
 
@@ -944,24 +1306,138 @@ function buildPayload(seriesByCode, opts) {
     })),
   };
 
-  const diff = {
-    finalEquityDiff: dm.final_equity - bm.final_equity,
-    finalEquityDiffPct: bm.final_equity > 0 ? r2((dm.final_equity / bm.final_equity - 1) * 100) : null,
-    returnPctDiff: (dm.return_on_principal_pct === null || bm.return_on_principal_pct === null) ? null : r2(dm.return_on_principal_pct - bm.return_on_principal_pct),
-    xirrDiffPctp: (dm.xirr_pct === null || bm.xirr_pct === null) ? null : r2(dm.xirr_pct - bm.xirr_pct),
-    mddDiffPctp: r2(dm.mdd_nav_pct - bm.mdd_nav_pct),
+  const nasdaq100 = {
+    code: NASDAQ, name: CODES[NASDAQ],
+    finalEquity: nd.final_equity,
+    netProfit: nd.net_profit,
+    returnPct: r2(nd.return_on_principal_pct),
+    xirrPct: r2(nd.xirr_pct),
+    mddTwrPct: r2(nd.mdd_nav_pct),
+    mddSimplePct: r2(nd.mdd_raw_pct),
+    totalFees: r2(nd.total_fees),
+    totalTax: r2(nd.total_tax),
+    depositCount: nd.deposit_count,
+    finalHoldings: {
+      code: NASDAQ, name: CODES[NASDAQ], qty: nd.end_qty,
+      price: ndEndPx, value: ndEndVal,
+      weightPct: nd.final_equity > 0 ? r2(ndEndVal / nd.final_equity * 100) : null,
+    },
+    endCash: r2(nd.end_cash),
+    curve: curves.ndCurve,
+    ddCurve: curves.ndDd,
+    yearly: buildYearly(nd.curve, nd.curve).map(r => ({
+      year: r.year, date: r.date, principal: r.principal,
+      equity: r.dmEquity, yearRetPct: r.dmYearRetPct, cumRetPct: r.dmCumRetPct,
+    })),
   };
 
-  const todayGuide = buildTodayGuide(data, fullCal);
+  const globalMix = {
+    name: '세계 지수 혼합',
+    weights: MIX_WEIGHTS.map(w => ({ code: w.code, name: CODES[w.code] || w.name, weightPct: w.weightPct })),
+    finalEquity: mix.final_equity,
+    netProfit: mix.net_profit,
+    returnPct: r2(mix.return_on_principal_pct),
+    xirrPct: r2(mix.xirr_pct),
+    mddTwrPct: r2(mix.mdd_nav_pct),
+    mddSimplePct: r2(mix.mdd_raw_pct),
+    totalFees: r2(mix.total_fees),
+    totalTax: r2(mix.total_tax),
+    depositCount: mix.deposit_count,
+    rebalanceCount: mix.rebalances.length,
+    rebalances: mix.rebalances.map(r => ({
+      date: r.date, totalOpen: r2(r.totalOpen), turnover: r2(r.turnover),
+      sells: r.sells, buys: r.buys,
+      beforeVals: r.beforeVals, afterVals: r.afterVals,
+    })),
+    finalHoldings: mix.end_holdings.map(h => ({
+      code: h.code, name: h.name, qty: h.qty, price: h.price, value: h.value,
+      weightPct: h.weightPct === null ? null : r2(h.weightPct),
+    })),
+    endCash: r2(mix.end_cash),
+    curve: curves.mixCurve,
+    ddCurve: curves.mixDd,
+    yearly: buildYearly(mix.curve, mix.curve).map(r => ({
+      year: r.year, date: r.date, principal: r.principal,
+      equity: r.dmEquity, yearRetPct: r.dmYearRetPct, cumRetPct: r.dmCumRetPct,
+    })),
+  };
 
-  const barInfo = {};
-  for (const code of Object.keys(CODES)) {
-    const a = data[code];
-    barInfo[code] = {
-      name: CODES[code], bars: a.bars.length,
-      startDate: a.bars[0].date, endDate: a.bars[a.bars.length - 1].date,
+  const diff = diffPair(dm, bm);
+  const diffNasdaq = diffPair(dm, nd);
+  const diffGlobalMix = diffPair(dm, mix);
+
+  const todayGuide = buildTodayGuide(data, fullCal, { riskCodes, goldCode });
+  const globalMixGuide = buildGlobalMixGuide(data, fullCal);
+
+  // 금 ETF 선택 메타 — 411060은 상장 전 구간(proxy)을 대체 데이터(GC=F×USD/KRW)로 채웠다.
+  const goldMeta = buildAssetMeta(data, goldCode, goldOpt, periodStart);
+  goldMeta.hedge = !!goldOpt.hedge;
+  goldMeta.recommended = !!goldOpt.recommended;
+  goldMeta.label = goldOpt.label;
+  goldMeta.toggleLabel = goldOpt.toggleLabel;
+  goldMeta.shortName = goldOpt.shortName;
+  goldMeta.proxyNote = goldMeta.proxyUsed
+    ? ('상장 전(' + goldMeta.proxyRangeLabel + ')은 대체 데이터(국제 금×환율) + 상장일 배율 연속 맞춤')
+    : null;
+
+  const goldComparison = {};
+  for (const gc of GOLD_CODES) {
+    if (!data[gc]) continue;
+    const gOpt = GOLD_OPTIONS[gc];
+    let runG = null, guideG = null;
+    if (gc === goldCode) { runG = dm; guideG = todayGuide; }
+    else {
+      const rCodes = riskCodesForGold(gc);
+      runG = runDualMomentum(data, calendar, { initial, monthly, riskCodes: rCodes });
+      guideG = buildTodayGuide(data, fullCal, { riskCodes: rCodes, goldCode: gc });
+    }
+    const metaG = buildAssetMeta(data, gc, gOpt, periodStart);
+    goldComparison[gc] = {
+      code: gc, name: gOpt.name, shortName: gOpt.shortName, label: gOpt.label, toggleLabel: gOpt.toggleLabel,
+      hedge: !!gOpt.hedge, recommended: !!gOpt.recommended,
+      proxyUsed: metaG.proxyUsed,
+      proxyNote: metaG.proxyUsed ? ('상장 전(' + metaG.proxyRangeLabel + ')은 대체 데이터(국제 금×환율) + 상장일 배율 연속 맞춤') : null,
+      finalEquity: runG.final_equity,
+      netProfit: runG.net_profit,
+      returnPct: r2(runG.return_on_principal_pct),
+      xirrPct: r2(runG.xirr_pct),
+      mddTwrPct: r2(runG.mdd_nav_pct),
+      switchCount: runG.switch_trades.length,
+      todaySignalCode: guideG.signalTarget.code,
+      todaySignalName: guideG.signalTarget.name,
+      todaySignalIsSafe: guideG.signalTarget.isSafe,
+      todaySignalMomentumPct: guideG.signalTarget.bestMomentumPct,
+      todayLiveCode: guideG.liveTarget.code,
+      todayLiveName: guideG.liveTarget.name,
+      todayLiveIsSafe: guideG.liveTarget.isSafe,
+      todayLiveMomentumPct: guideG.liveTarget.bestMomentumPct,
+      todayDiffers: guideG.differs,
+      differs: guideG.differs,
     };
   }
+
+  const sp500Meta = buildAssetMeta(data, SP500, {
+    name: CODES[SP500], proxyTicker: '143850', proxyName: 'TIGER 미국S&P500선물(H)',
+  }, periodStart);
+  sp500Meta.proxyNote = sp500Meta.proxyUsed
+    ? ('상장 전(' + sp500Meta.proxyRangeLabel + ')은 TIGER 미국S&P500선물(H)(143850) 대체 데이터 + 상장일 배율 연속 맞춤')
+    : null;
+
+  const barInfo = {};
+  for (const code of Object.keys(data)) {
+    const a = data[code];
+    barInfo[code] = {
+      name: CODES[code] || a.name, bars: a.bars.length,
+      startDate: a.bars[0].date, endDate: a.bars[a.bars.length - 1].date,
+      proxyBars: a.bars.filter(b => b.proxy).length,
+    };
+  }
+
+  const tabs = [
+    { key: 'nasdaq100', label: '나스닥100', sub: 'TIGER 미국나스닥100(133690) 100% 월 적립' },
+    { key: 'dualMomentum', label: '듀얼 모멘텀 (최신)', sub: '126거래일 모멘텀 95% 투자·5% 현금 · 금 ETF ' + goldOpt.label },
+    { key: 'globalMix', label: '세계 지수 혼합', sub: 'S&P500 50% + 나스닥100 30% + KODEX 200 20% · 연 1회 리밸런싱' },
+  ];
 
   return {
     ok: true,
@@ -969,14 +1445,26 @@ function buildPayload(seriesByCode, opts) {
     asOf: endDate,
     params: {
       initial, monthly,
+      gold: goldCode,
+      goldValid: goldParam.valid,
+      goldRequested: goldParam.requested,
+      goldOptions: GOLD_CODES.map(gc => Object.assign({}, GOLD_OPTIONS[gc])),
+      defaultGold: DEFAULT_GOLD,
       initialClamped: params.initialClamped, monthlyClamped: params.monthlyClamped, clamped: params.clamped,
       initialRange: [MIN_INITIAL, MAX_INITIAL], monthlyRange: [MIN_MONTHLY, MAX_MONTHLY],
       defaults: { initial: DEFAULT_INITIAL, monthly: DEFAULT_MONTHLY },
     },
+    tabs,
+    defaultTab: 'dualMomentum',
+    gold: goldMeta,
+    goldComparison,
+    sp500: sp500Meta,
+    accounting: ACCOUNT_ASSUMPTION,
     todayGuide,
+    globalMixGuide,
     simulation: {
       initial, monthly,
-      periodStart: calendar[0],
+      periodStart,
       periodEnd: endDate,
       tradingDays: calendar.length,
       totalPrincipal: dm.total_principal,
@@ -985,12 +1473,21 @@ function buildPayload(seriesByCode, opts) {
       depositFirstDate: dm.deposit_events.length ? dm.deposit_events[0].date : null,
       depositLastDate: dm.deposit_events.length ? dm.deposit_events[dm.deposit_events.length - 1].date : null,
       dualMomentum,
+      nasdaq100,
+      globalMix,
       kodex200,
       diff,
+      diffNasdaq,
+      diffGlobalMix,
     },
     strategy: {
       name: '글로벌 듀얼 모멘텀 적립식',
-      benchmarkName: 'KODEX 200 단순 적립식',
+      benchmarkName: 'TIGER 미국나스닥100 단순 적립식',
+      benchmarks: [{ code: NASDAQ, name: CODES[NASDAQ] }, { code: BENCH, name: CODES[BENCH] }],
+      gold: goldMeta,
+      sp500: sp500Meta,
+      mixWeights: MIX_WEIGHTS.map(w => ({ code: w.code, name: CODES[w.code] || w.name, weightPct: w.weightPct })),
+      accountAssumption: ACCOUNT_ASSUMPTION,
       rules: RULES,
       feePct: BUY_FEE_PCT,
       roundTripFeePct: 0.03,
@@ -1002,6 +1499,7 @@ function buildPayload(seriesByCode, opts) {
         note: '응답 곡선만 주간 샘플 — 최종 평가액·MDD·연도별 수익률·교체 일지는 일봉 전체 기준',
       },
       bars: barInfo,
+      goldCode,
       fullCalendarStart: fullCal[0],
       fullCalendarEnd: fullCal[fullCal.length - 1],
       fullCalendarDays: fullCal.length,
@@ -1037,20 +1535,23 @@ const CSV_HEADERS = [
 ];
 
 /**
- * buildCsv(seriesByCode, { initial, monthly }) — UTF-8 BOM 포함 전체 매매 일지 CSV
+ * buildCsv(seriesByCode, { initial, monthly, gold }) — UTF-8 BOM 포함 전체 매매 일지 CSV
  * (초기자본 + 월별 적립/교체 이벤트 + 기말평가). 열 구성은 export.py의 CSV와 동일.
+ * gold=132030은 기존 CSV와 바이트 동일(헤더·행 동일), gold=411060은 해당 금 ETF 모멘텀으로 계산.
  */
 function buildCsv(seriesByCode, opts) {
   opts = opts || {};
   const params = clampParams(opts.initial, opts.monthly);
   const initial = params.initial, monthly = params.monthly;
+  const goldParam = parseGold(opts.gold);
+  const goldCode = goldParam.code;
   const data = normalizeSeries(seriesByCode);
-  requireAllAssets(data);
+  requireAllAssets(data, goldCode);
   const fullCal = unionCalendar(data);
   const calendar = fullCal.slice(-BACKTEST_DAYS);
   if (calendar.length < LOOKBACK + 10) throw new Error('공통 거래일이 부족합니다 (' + calendar.length + '일)');
 
-  const dm = runDualMomentum(data, calendar, { initial, monthly });
+  const dm = runDualMomentum(data, calendar, { initial, monthly, riskCodes: riskCodesForGold(goldCode) });
 
   function closeOn(code, date) {
     const a = data[code];
@@ -1120,7 +1621,7 @@ function buildCsv(seriesByCode, opts) {
       '모멘텀_기준일': sig.signal_date,
       '모멘텀_KODEX200(%)': momPct('069500'),
       '모멘텀_나스닥100(%)': momPct('133690'),
-      '모멘텀_골드(%)': momPct('132030'),
+      '모멘텀_골드(%)': momPct(goldCode),
       '모멘텀_최고자산': bestName,
       '모멘텀_최고(%)': f2(bestPct),
       '목표판정': judge,
@@ -1153,16 +1654,18 @@ function buildCsv(seriesByCode, opts) {
   const lines = [csvLine(CSV_HEADERS)];
   for (const r of rows) lines.push(csvLine(CSV_HEADERS.map(h => r[h] === undefined ? '' : r[h])));
   const csv = '\uFEFF' + lines.join('\r\n') + '\r\n';
-  const filename = 'dual-momentum-dca-' + Math.round(initial) + '-' + Math.round(monthly) + '.csv';
-  return { ok: true, csv, rowCount: rows.length, filename, initial, monthly };
+  const filename = 'dual-momentum-dca-' + Math.round(initial) + '-' + Math.round(monthly) + '-' + goldCode + '.csv';
+  return { ok: true, csv, rowCount: rows.length, filename, initial, monthly, gold: goldCode };
 }
 
 module.exports = {
-  CODES, RISK, SAFE, BENCH, LOOKBACK, INVEST_PCT, BUY_FEE, SELL_FEE, TAX,
+  CODES, GOLD_OPTIONS, GOLD_CODES, DEFAULT_GOLD, BASE_RISK, RISK, SAFE, BENCH, NASDAQ, SP500, MIX_WEIGHTS, ACCOUNT_ASSUMPTION,
+  LOOKBACK, INVEST_PCT, BUY_FEE, SELL_FEE, TAX,
   DEFAULT_INITIAL, DEFAULT_MONTHLY, MAX_INITIAL, MAX_MONTHLY,
   BACKTEST_DAYS, FETCH_BARS, CURVE_STEP, RET_1M_BARS, DISCLAIMER, RULES,
+  parseGold, riskCodesForGold,
   clampParams, normalizeSeries, unionCalendar, momentumAt, signalAt, xirr,
-  runDualMomentum, runBenchmarkKodex200, curveSampleIndices, safeHoldingSpans,
-  buildYearly, buildSwitches, buildTodayGuide, monthEndDates, buildPayload, buildCsv,
+  runDualMomentum, runBenchmarkDca, runBenchmarkKodex200, runGlobalMix, curveSampleIndices, safeHoldingSpans,
+  buildYearly, buildSwitches, buildTodayGuide, buildGlobalMixGuide, monthEndDates, buildPayload, buildCsv,
   CSV_HEADERS,
 };
