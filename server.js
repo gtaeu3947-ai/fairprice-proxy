@@ -16,6 +16,7 @@
  *   GET /api/intraday/signals         전 종목 장중 스캔 신호 (공개, 개인 보유주식 정보 없음)
  *   PUT /api/intraday/signals         장중 스캔 상태 업로드 (Basic Auth, Lightsail 크론 전용)
  *   GET /optimal.html, /api/optimal-signals  종합 최적화 모델 (가치·수급·파동·Squeeze·추세, 공개 15분 캐시)
+ *   GET /jelly.html, /api/jelly-plan      젤리 100만 원 전략 — 가상 모의투자·최근 1년 일봉 백테스트·다음 거래일 후보 (공개 20분 캐시)
  *   GET /api/chart/:code?tf=1m..60m   분봉 차트 — data/minute-archive 누적 분봉 + 네이버 최신 분봉 병합
  */
 
@@ -30,6 +31,7 @@ const MC = require('./public/momentum-core.js');
 const US = require('./us-market.js');
 const BT = require('./backtest.js');
 const CompositeSignal = require('./composite-signal.js');
+const JellyStrategy = require('./jelly-strategy.js');
 const MinuteArchive = require('./minute-archive.js');
 
 const app = express();
@@ -94,6 +96,13 @@ app.get('/terminal.html', (req, res) => {
 app.get('/optimal.html', (req, res) => {
   res.set('Cache-Control', 'no-store, must-revalidate');
   res.sendFile(path.join(__dirname, 'public', 'optimal.html'));
+});
+
+// 젤리 탭 — 100만 원 가상 모의투자(페이퍼 트레이딩) + 최근 1년 실제 일봉 백테스트 + 다음 거래일 후보.
+// 공개 읽기 전용 화면이다. 실제 주문 API는 호출하지 않는다.
+app.get('/jelly.html', (req, res) => {
+  res.set('Cache-Control', 'no-store, must-revalidate');
+  res.sendFile(path.join(__dirname, 'public', 'jelly.html'));
 });
 
 // 시작 화면(/)은 터미널을 바로 연다. 302 리다이렉트 대신 직접 sendFile해서
@@ -4433,12 +4442,172 @@ app.get('/api/optimal-signals', async (req, res) => {
   }
 });
 
+/* ───────────────────────── 젤리 100만 원 전략 (/api/jelly-plan) ─────────────────────────
+ *
+ * GET /api/jelly-plan — 공개 읽기 전용 · 20분 메모리 캐시 · 일봉 조회 동시성 4.
+ *  · 관심종목(watchlist.json) + 시총 상위 대표 종목(20만 원 이하 위주 15개 + 고가주 6개) + KODEX 200(069500)
+ *    의 일봉(기본 420거래일 = 최근 250거래일 백테스트 + SMA120 워밍업)을 받아
+ *    젤리 전략 백테스트(자산 곡선·총수익률·MDD·승률·손익비·매매 일지)와
+ *    다음 거래일 장전 가상 주문 후보·제외 고가주 목록을 돌려준다.
+ *  · 실제 주문 API는 절대 호출하지 않는다. 모든 숫자는 공개 일봉 실데이터 계산값이다.
+ */
+const JELLY_CACHE_MS = 20 * 60 * 1000;
+const JELLY_REFRESH_COOLDOWN_MS = 3 * 60 * 1000;
+const JELLY_CONCURRENCY = 4;
+const JELLY_FETCH_BARS = 420;          // 최근 250거래일 백테스트 + SMA120 워밍업 여유
+const JELLY_BACKTEST_DAYS = 250;       // 최근 약 1년
+const JELLY_BENCHMARK = { code: '069500', name: 'KODEX 200' };
+// 20만 원 이하 대표 종목 15개 + 20만 원 초과 고가주 6개(필터 제외 사유 표시용).
+// 관심종목(watchlist.json)에 다른 종목이 있으면 뒤에 자동으로 합친다.
+const JELLY_UNIVERSE = [
+  { code: '005930', name: '삼성전자' },
+  { code: '015760', name: '한국전력' },
+  { code: '017670', name: 'SK텔레콤' },
+  { code: '034020', name: '두산에너빌리티' },
+  { code: '042660', name: '한화오션' },
+  { code: '055550', name: '신한지주' },
+  { code: '064350', name: '현대로템' },
+  { code: '086790', name: '하나금융지주' },
+  { code: '105560', name: 'KB금융' },
+  { code: '000990', name: 'DB하이텍' },
+  { code: '000950', name: '전방' },
+  { code: '033780', name: 'KT&G' },
+  { code: '042700', name: '한미반도체' },
+  { code: '010120', name: 'LS ELECTRIC' },
+  { code: '052690', name: '한전기술' },
+  { code: '000660', name: 'SK하이닉스' },
+  { code: '329180', name: 'HD현대중공업' },
+  { code: '012450', name: '한화에어로스페이스' },
+  { code: '079550', name: 'LIG디펜스앤에어로스페이스' },
+  { code: '267260', name: 'HD현대일렉트릭' },
+  { code: '000810', name: '삼성화재' },
+];
+let jellyCache = null;
+let jellyBuiltAt = 0;
+let jellyInFlight = null;
+
+/** 젤리 전략에 넣을 종목 목록 — 대표 종목 먼저, 이어서 관심종목 중 겹치지 않는 종목. */
+function pickJellyUniverse(watchSource) {
+  const out = [];
+  const seen = new Set();
+  const add = (rawCode, rawName) => {
+    const code = normalizeOptimalCode(rawCode);
+    if (!/^\d{6}$/.test(code) || seen.has(code)) return;
+    if (code === JELLY_BENCHMARK.code) return;
+    seen.add(code);
+    out.push({ code, name: rawName ? String(rawName) : code });
+  };
+  for (const it of JELLY_UNIVERSE) add(it.code, it.name);
+  for (const cat of ((watchSource && watchSource.categories) || [])) {
+    for (const s of ((cat && cat.stocks) || [])) add(s && s.code, s && s.name);
+  }
+  return out;
+}
+
+async function buildJellyPlan() {
+  let watchSource = { categories: [] };
+  try { watchSource = await getWatchlistSource(); } catch { /* 파일 없음 → 대표 종목만 */ }
+  const universe = pickJellyUniverse(watchSource);
+  const fetchList = universe.concat([{ code: JELLY_BENCHMARK.code, name: JELLY_BENCHMARK.name, benchmark: true }]);
+
+  const fetched = await mapLimit(fetchList, JELLY_CONCURRENCY, async (item) => {
+    try {
+      const chart = await getTerminalChart(item.code, JELLY_FETCH_BARS);
+      const bars = chart && Array.isArray(chart.bars) ? chart.bars : [];
+      if (bars.length < 30) return { ok: false, item, error: '일봉 부족 (' + bars.length + '개)' };
+      return { ok: true, item, bars, source: chart.source || null };
+    } catch (e) {
+      return { ok: false, item, error: e && e.message ? e.message : String(e) };
+    }
+  });
+
+  const seriesByCode = {};
+  const sources = {};
+  const failed = [];
+  let benchmarkOk = false;
+  for (const r of fetched) {
+    if (!r) continue;
+    if (!r.ok) { failed.push({ code: r.item.code, name: r.item.name, error: r.error }); continue; }
+    seriesByCode[r.item.code] = { code: r.item.code, name: r.item.name, bars: r.bars };
+    sources[r.item.code] = r.source;
+    if (r.item.benchmark) benchmarkOk = true;
+  }
+
+  const opts = { benchmarkCode: JELLY_BENCHMARK.code, backtestDays: JELLY_BACKTEST_DAYS };
+  const backtest = JellyStrategy.backtestJellyPortfolio(seriesByCode, opts);
+  if (!backtest || backtest.ok !== true) {
+    throw new Error('젤리 백테스트를 계산하지 못했습니다: ' + ((backtest && backtest.error) || '일봉 데이터 없음'));
+  }
+  const plan = JellyStrategy.buildNextDayPlan(seriesByCode, backtest, opts);
+
+  const payload = {
+    ok: true,
+    updatedAt: new Date().toISOString(),
+    asOf: backtest.endDate,
+    cached: false,
+    disclaimer: JellyStrategy.DISCLAIMER,
+    strategy: {
+      name: '젤리 100만 원 전략',
+      initialCapital: JellyStrategy.INITIAL_CAPITAL,
+      fees: JellyStrategy.FEES,
+      roundTripCostPct: JellyStrategy.roundTripCostPct(),
+      rules: JellyStrategy.RULES,
+    },
+    backtest,
+    plan,
+    meta: {
+      universe: fetchList.length,
+      fetched: Object.keys(seriesByCode).length,
+      failed,
+      benchmark: { code: JELLY_BENCHMARK.code, name: JELLY_BENCHMARK.name, ok: benchmarkOk },
+      concurrency: JELLY_CONCURRENCY,
+      fetchBars: JELLY_FETCH_BARS,
+      backtestDays: JELLY_BACKTEST_DAYS,
+      sources,
+    },
+  };
+  jellyBuiltAt = Date.now();
+  jellyCache = { at: Date.now(), payload };
+  return payload;
+}
+
+app.get('/api/jelly-plan', async (req, res) => {
+  try {
+    const now = Date.now();
+    const refreshReq = String(req.query.refresh || '') === '1';
+    const owner = isOwnerRequest(req);
+    const cacheAge = jellyCache ? now - jellyCache.at : Infinity;
+    const cooldownRemainMs = Math.max(0, JELLY_REFRESH_COOLDOWN_MS - (now - jellyBuiltAt));
+    const refreshAllowed = refreshReq && (owner || !jellyBuiltAt || cooldownRemainMs <= 0);
+    if (jellyCache && cacheAge < JELLY_CACHE_MS && !refreshAllowed) {
+      res.set('Cache-Control', 'no-store, must-revalidate');
+      const body = { ...jellyCache.payload, cached: true, cacheAgeSec: Math.round(cacheAge / 1000) };
+      if (refreshReq && !owner && cooldownRemainMs > 0) {
+        body.refreshSkipped = 'cooldown';
+        body.cooldownRemainSec = Math.ceil(cooldownRemainMs / 1000);
+      }
+      return res.json(body);
+    }
+    if (jellyInFlight) {
+      const shared = await jellyInFlight;
+      res.set('Cache-Control', 'no-store, must-revalidate');
+      return res.json({ ...shared, cached: true, shared: true });
+    }
+    jellyInFlight = buildJellyPlan().finally(() => { jellyInFlight = null; });
+    const payload = await jellyInFlight;
+    res.set('Cache-Control', 'no-store, must-revalidate');
+    res.json({ ...payload, cached: false });
+  } catch (e) {
+    res.status(502).json({ error: e.message });
+  }
+});
+
 /**
  * 배포 확인용 표식.
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-20b 종합 최적화 모델 · 지표 즐겨찾기 칩 · 분봉 누적 아카이브';
+const BUILD = '2026-12-20c 젤리 탭 · 100만 원 전략 · 실데이터 백테스트';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -4469,6 +4638,8 @@ app.get('/api/health', (_, res) => res.json({
     terminalFlow: true,             // /api/terminal/flow/:code 종목별 수급 (공개, 5분 캐시)
     optimalTab: true,               // /optimal.html '종합' 탭 (공개)
     optimalSignals: true,           // /api/optimal-signals 종합 점수(15분 캐시, 동시성 4, refresh 쿨다운 3분)
+    jellyTab: true,                 // /jelly.html '젤리' 탭 (공개 · 가상 100만 원 전략)
+    jellyPlan: true,                // /api/jelly-plan 실데이터 일봉 백테스트 + 다음 거래일 후보(20분 캐시, 동시성 4)
   },
   universeSourceInUse: LAST_UNIVERSE_SOURCE,
   cache: cache.size,
@@ -4826,6 +4997,8 @@ module.exports = {
   getTerminalChart, fetchIndexBasic, getTerminalMinuteChart, fetchNaverMinuteBars, parseNaverMinuteBars, resampleMinuteBars, MINUTE_TF,
   isOwnerRequest, mapLimit, pickOptimalUniverse, buildOptimalSignals, CompositeSignal, MinuteArchive,
   OPTIMAL_MAX_STOCKS, OPTIMAL_CACHE_MS, OPTIMAL_REFRESH_COOLDOWN_MS, OPTIMAL_CONCURRENCY, OPTIMAL_BARS,
+  JellyStrategy, pickJellyUniverse, buildJellyPlan,
+  JELLY_UNIVERSE, JELLY_BENCHMARK, JELLY_CACHE_MS, JELLY_REFRESH_COOLDOWN_MS, JELLY_CONCURRENCY, JELLY_FETCH_BARS, JELLY_BACKTEST_DAYS,
   // 테스트에서 캐시 상태를 리셋하기 위한 것. alsoLastGood=true면 '마지막 성공 목록'까지 지운다.
   __clearCaches(alsoLastGood) {
     cache.clear();
@@ -4836,6 +5009,9 @@ module.exports = {
     optimalCache = null;
     optimalBuiltAt = 0;
     optimalInFlight = null;
+    jellyCache = null;
+    jellyBuiltAt = 0;
+    jellyInFlight = null;
     if (alsoLastGood) LAST_GOOD_UNIVERSE.clear();
   },
   // 테스트에서 15분 캐시·3분 쿨다운 경과를 흉내 낼 때 사용
@@ -4843,6 +5019,11 @@ module.exports = {
     const d = Math.max(0, Number(ms) || 0);
     if (optimalCache) optimalCache.at -= d;
     if (optimalBuiltAt) optimalBuiltAt -= d;
+  },
+  __ageJellyCache(ms) {
+    const d = Math.max(0, Number(ms) || 0);
+    if (jellyCache) jellyCache.at -= d;
+    if (jellyBuiltAt) jellyBuiltAt -= d;
   },
   __resetWatchlistMemory() { watchlistMem = null; intradayStateMem = null; },
 };

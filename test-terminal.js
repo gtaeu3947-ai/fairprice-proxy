@@ -188,13 +188,13 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
     ['FLOW RADAR', 'FLOW RADAR'], ['DIAGNOSTICS / NOTES', 'DIAGNOSTICS / NOTES'],
   ].forEach(([label, needle]) => check('패널 헤더 ' + label, termSrc.includes(needle)));
 
-  // 전역 뷰 탭 (공통 셸이 9개 탭을 렌더링) — 소유자 탭 4번째는 '저평가'(screener.html)
-  ['터미널', '종합', '계산기', '관심종목', '시뮬레이터', '저평가', '모멘텀', '미국장', '백테스트'].forEach(nm => {
+  // 전역 뷰 탭 (공통 셸이 10개 탭을 렌더링) — 소유자 탭 4번째는 '저평가'(screener.html)
+  ['터미널', '종합', '젤리', '계산기', '관심종목', '시뮬레이터', '저평가', '모멘텀', '미국장', '백테스트'].forEach(nm => {
     check('전역 뷰 탭에 ' + nm, shellJs.includes("label: '" + nm + "'") || shellJs.includes('>' + nm + '<') || shellJs.includes(nm + '<span'));
   });
   check('스크리너 탭 라벨 → 저평가(소유자) · 예전 라벨 제거', /key: 'screener',\s*href: 'screener\.html',\s*label: '저평가',\s*owner: true/.test(shellJs) && !/label: '스크리너'/.test(shellJs));
   check('소유자 전용 뷰 4개(저평가·모멘텀·미국장·백테스트)에 소유자 표시', (shellJs.match(/<span class="own">소유자<\/span>/g) || []).length === 1 && (shellJs.match(/owner: true/g) || []).length === 4);
-  check('전역 탭 링크 9개 · 종합 탭은 터미널 바로 다음(공개)', (shellJs.match(/href: '[a-z-]+\.html'/g) || []).length === 9 && /\{ key: 'terminal',\s*href: 'terminal\.html',\s*label: '터미널' \},\s*\{ key: 'optimal',\s*href: 'optimal\.html',\s*label: '종합' \},\s*\{ key: 'calculator',/.test(shellJs));
+  check('전역 탭 링크 10개 · 종합·젤리 탭은 터미널 다음(공개)', (shellJs.match(/href: '[a-z-]+\.html'/g) || []).length === 10 && /\{ key: 'terminal',\s*href: 'terminal\.html',\s*label: '터미널' \},\s*\{ key: 'optimal',\s*href: 'optimal\.html',\s*label: '종합' \},\s*\{ key: 'jelly',\s*href: 'jelly\.html',\s*label: '젤리' \},\s*\{ key: 'calculator',/.test(shellJs));
 
   // 차트: 직접 렌더링, 외부 차트 라이브러리 없음
   check('차트 지표 칩 바 — `지표 설정 · N ▾` 버튼 + ON 칩 동적 노출 + localStorage fp_chart_indicators', termSrc.includes('id="chartIndicatorChips"') && termSrc.includes('id="focusIndicatorChips"') && ['sma', 'ichi', 'bb', 'vp', 'st', 'psar', 'cci', 'obv', 'rsi', 'adx', 'macd', 'cmf', 'wr', 'fib', 'fibExt'].every(k => (termSrc.match(new RegExp('data-ind="' + k + '"', 'g')) || []).length >= 2) && ['이동평균선', '일목균형표', '볼린저밴드', '매물대', '파동 · 매매신호', '피보나치 되돌림'].every(t => termSrc.includes('>' + t + '<')) && termSrc.includes("IND_KEY = 'fp_chart_indicators'") && termSrc.includes('localStorage.setItem(IND_KEY') && termSrc.includes('localStorage.getItem(IND_KEY') && termSrc.includes("class=\"indsetbtn\"") && termSrc.includes('data-ind-count') && termSrc.includes('indset-count'));
@@ -482,6 +482,7 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
     ['public/momentum.html', 'momentum', ['shellRoot', 'condSec', 'condMeta', 'btnToggleCond', 'condPanel', 'condList', 'condNote', 'market', 'n', 'barsAgo', 'regime', 'kbase', 'minTurnover', 'weightCond', 'weightSector', 'weightVolume', 'weightKeyword', 'keywords', 'minPass', 'btnScan', 'status', 'marketSec', 'marketMeta', 'marketVerdict', 'sectorChips', 'sectorChipsDown', 'resultSec', 'cards', 'kosdaqSec', 'cardsKosdaq', 'emptyMsg', 'runnerSec', 'runnerTable', 'funnelSec', 'funnelTable', 'recoDate', 'asOfDate', 'recoPicks', 'btnPerf', 'perfStatus', 'perfResult', 'perfVerdict', 'perfTable', 'buildInfo']],
     ['public/us-momentum.html', 'us-momentum', ['shellRoot', 'condMeta', 'btnToggleCond', 'condPanel', 'condList', 'condNote', 'mode', 'n', 'barsAgo', 'minPass', 'minPrice', 'minMarketCap', 'minTurnover', 'minListedYears', 'weightCond', 'weightSector', 'weightVolume', 'weightKeyword', 'regime', 'kbase', 'keywords', 'btnScan', 'status', 'marketSec', 'marketMeta', 'marketVerdict', 'sectorChips', 'sectorChipsDown', 'resultSec', 'cards', 'emptyMsg', 'runnerSec', 'runnerTable', 'funnelSec', 'funnelTable', 'buildInfo']],
     ['public/backtest.html', 'backtest', ['shellRoot', 'market', 'n', 'krDays', 'range', 'pullback', 'pullbackWait', 'addOn', 'firstWeight', 'target', 'stop', 'hold', 'splitDate', 'useBase', 'baseLabel', 'filterList', 'btnRun', 'btnClear', 'status', 'resultSec', 'resultMeta', 'verdict', 'kpis', 'edgeNote', 'addOnBox', 'addOnTable', 'addOnNote', 'splitTable', 'yearTable', 'passTable', 'maxFilters', 'objective', 'minTrades', 'minYearAvg', 'btnSearch', 'searchStatus', 'searchSec', 'searchMeta', 'freqTable', 'baselineNote', 'comboTable', 'compareSec', 'compareTable', 'tradesSec', 'tradeTable', 'buildInfo']],
+    ['public/jelly.html', 'jelly', ['shellRoot', 'heroFinal', 'kpiReturn', 'kpiMdd', 'kpiWin', 'kpiPf', 'kpiVsBench', 'equityChart', 'ordersNote', 'orderList', 'ordersEmpty', 'positionsBox', 'positionsList', 'watchBox', 'watchList', 'excludedBox', 'excludedList', 'allocBar', 'ruleList', 'breakerList', 'tradeBody', 'tradeEmpty', 'footNote', 'errbox']],
   ];
   for (const [rel, active, ids] of PAGES) {
     const s = fs.readFileSync(path.join(__dirname, rel), 'utf8');
