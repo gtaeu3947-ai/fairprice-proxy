@@ -679,7 +679,7 @@ body.wl-modal-open{overflow:hidden}
     var custom = !!activeCustom();
     if (!items.length){
       if (custom){
-        el.innerHTML = '<div class="wl-empty"><b>' + esc(activeName() || '관심그룹') + '이 비어 있습니다</b>+ 종목추가로 주식·ETF·코스피/코스닥 지수를 추가해 보세요.</div>';
+        el.innerHTML = '<div class="wl-empty"><b>' + esc(activeName() || '관심그룹') + '에 종목이 없습니다</b>+ 종목추가로 주식·ETF·코스피/코스닥 지수를 추가해 보세요.</div>';
       } else {
         el.innerHTML = '<div class="wl-empty">종목을 불러오는 중…</div>';
       }
