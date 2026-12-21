@@ -398,8 +398,9 @@ function jsonRes(status, obj) {
   const base = 'http://127.0.0.1:' + process.env.PORT;
   const authHeader = 'Basic ' + Buffer.from('owner:testpass').toString('base64');
 
-  async function httpJson(method, p, body, headers) {
+  async function httpJson(method, p, body, headers, opts) {
     const h = Object.assign({ Accept: 'application/json' }, headers || {});
+    if (!(opts && opts.noAuth) && !h.Authorization) h.Authorization = authHeader;
     if (body !== undefined) h['Content-Type'] = 'application/json';
     const r = await realFetch(base + p, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
     const text = await r.text();
@@ -450,8 +451,10 @@ function jsonRes(status, obj) {
         { name: '조선·방산', stocks: [{ code: '12', name: '짧은코드' }] },
       ],
     };
-    const noAuth = await httpJson('PUT', '/api/watchlist', newWl);
+    const noAuth = await httpJson('PUT', '/api/watchlist', newWl, undefined, { noAuth: true });
     check('PUT /api/watchlist: 인증 없으면 401', noAuth.status === 401 && /인증/.test(noAuth.text), noAuth.status);
+    const noAuthGet = await httpJson('GET', '/api/watchlist', undefined, undefined, { noAuth: true });
+    check('GET /api/watchlist: 잠금 후 인증 없으면 401', noAuthGet.status === 401, noAuthGet.status);
     const wrongAuth = await httpJson('PUT', '/api/watchlist', newWl, { Authorization: 'Basic ' + Buffer.from('owner:wrong').toString('base64') });
     check('PUT /api/watchlist: 비밀번호 틀리면 401', wrongAuth.status === 401, wrongAuth.status);
     const empty = await httpJson('PUT', '/api/watchlist', { categories: [] }, { Authorization: authHeader });
@@ -471,8 +474,10 @@ function jsonRes(status, obj) {
 
   // 장중 상태 PUT (2차 스캔 결과 state2 사용)
   {
-    const noAuth = await httpJson('PUT', '/api/intraday/signals', state2);
+    const noAuth = await httpJson('PUT', '/api/intraday/signals', state2, undefined, { noAuth: true });
     check('PUT /api/intraday/signals: 인증 없으면 401', noAuth.status === 401, noAuth.status);
+    const noAuthSig = await httpJson('GET', '/api/intraday/signals', undefined, undefined, { noAuth: true });
+    check('GET /api/intraday/signals: 잠금 후 인증 없으면 401', noAuthSig.status === 401, noAuthSig.status);
     const bad = await httpJson('PUT', '/api/intraday/signals', { updatedAt: 'x' }, { Authorization: authHeader });
     check('PUT /api/intraday/signals: snapshot·signals 없으면 400', bad.status === 400, bad.json);
     const personal = await httpJson('PUT', '/api/intraday/signals', {

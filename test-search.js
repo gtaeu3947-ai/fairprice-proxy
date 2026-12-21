@@ -14,6 +14,8 @@
 'use strict';
 
 process.env.PORT = '39993';
+process.env.STATS_USER = 'owner';
+process.env.STATS_PASS = 'testpass';
 
 const realFetch = globalThis.fetch;
 
@@ -91,7 +93,7 @@ const { searchByNaverPage, mapNaverAutoItem, normSearchText, normalizeStockCode,
 const base = 'http://127.0.0.1:' + process.env.PORT;
 
 async function httpGet(p) {
-  const r = await realFetch(base + p);
+  const r = await realFetch(base + p, { headers: { Authorization: 'Basic ' + Buffer.from(process.env.STATS_USER + ':' + process.env.STATS_PASS).toString('base64') } });
   const t = await r.text();
   let j = null; try { j = JSON.parse(t); } catch {}
   return { status: r.status, json: j, text: t };

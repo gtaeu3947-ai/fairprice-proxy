@@ -241,8 +241,10 @@ const INTRADAY_STATE = {
     throw new Error('unexpected upstream fetch: ' + u);
   };
 
-  async function http(method, p, headers) {
-    const r = await realFetch(base + p, { method, headers: headers || {} });
+  async function http(method, p, headers, opts) {
+    const h = Object.assign({}, headers || {});
+    if (!(opts && opts.noAuth) && !h.Authorization) h.Authorization = 'Basic ' + Buffer.from(process.env.STATS_USER + ':' + process.env.STATS_PASS).toString('base64');
+    const r = await realFetch(base + p, { method, headers: h });
     const text = await r.text();
     let json = null; try { json = JSON.parse(text); } catch {}
     return { status: r.status, json, text, headers: r.headers };
@@ -306,8 +308,8 @@ const INTRADAY_STATE = {
     const second = await http('GET', '/api/optimal-signals');
     check('15분 메모리 캐시 — 두 번째 요청 cached:true · 업스트림 재호출 없음', second.status === 200 && second.json.cached === true && calls.chart === 4 && calls.trend === 4 && second.json.results.length === 4, { cached: second.json.cached, calls });
 
-    const refreshBlocked = await http('GET', '/api/optimal-signals?refresh=1');
-    check('?refresh=1 비소유자 — 3분 쿨다운으로 차단(refreshSkipped:"cooldown" · 재계산/업스트림 없음)', refreshBlocked.status === 200 && refreshBlocked.json.cached === true && refreshBlocked.json.refreshSkipped === 'cooldown' && refreshBlocked.json.cooldownRemainSec > 0 && calls.chart === 4 && calls.trend === 4, { cached: refreshBlocked.json.cached, skipped: refreshBlocked.json.refreshSkipped, remain: refreshBlocked.json.cooldownRemainSec });
+    const refreshBlocked = await http('GET', '/api/optimal-signals?refresh=1', undefined, { noAuth: true });
+    check('?refresh=1 인증 없이 — 전체 잠금 후 401(재계산/업스트림 없음)', refreshBlocked.status === 401 && calls.chart === 4 && calls.trend === 4, { s: refreshBlocked.status, calls });
 
     const basic = 'Basic ' + Buffer.from('owner:testpass').toString('base64');
     const ownerRefresh = await http('GET', '/api/optimal-signals?refresh=1', { Authorization: basic });
@@ -315,7 +317,7 @@ const INTRADAY_STATE = {
 
     server.__ageOptimalCache(server.OPTIMAL_REFRESH_COOLDOWN_MS + 1000);
     const coolRefresh = await http('GET', '/api/optimal-signals?refresh=1');
-    check('?refresh=1 비소유자 — 3분 쿨다운 경과 후에는 재계산 허용(cached:false)', coolRefresh.status === 200 && coolRefresh.json.cached === false && coolRefresh.json.refreshSkipped === undefined, { cached: coolRefresh.json.cached, skipped: coolRefresh.json.refreshSkipped });
+    check('?refresh=1 쿨다운 경과 후에는 재계산 허용(cached:false)', coolRefresh.status === 200 && coolRefresh.json.cached === false && coolRefresh.json.refreshSkipped === undefined, { cached: coolRefresh.json.cached, skipped: coolRefresh.json.refreshSkipped });
 
     server.__ageOptimalCache(server.OPTIMAL_CACHE_MS + 1000);
     const expired = await http('GET', '/api/optimal-signals');

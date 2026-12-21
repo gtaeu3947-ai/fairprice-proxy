@@ -260,8 +260,10 @@ function axisFixture(labels) {
     throw new Error('unexpected upstream fetch: ' + u);
   };
 
-  async function http(method, p, headers) {
-    const r = await realFetch(base + p, { method, headers: headers || {} });
+  async function http(method, p, headers, opts) {
+    const h = Object.assign({}, headers || {});
+    if (!(opts && opts.noAuth) && !h.Authorization) h.Authorization = 'Basic ' + Buffer.from(process.env.STATS_USER + ':' + process.env.STATS_PASS).toString('base64');
+    const r = await realFetch(base + p, { method, headers: h });
     const text = await r.text();
     let json = null; try { json = JSON.parse(text); } catch {}
     return { status: r.status, json, text, headers: r.headers };

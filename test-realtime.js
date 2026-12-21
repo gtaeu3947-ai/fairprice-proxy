@@ -107,8 +107,9 @@ globalThis.fetch = async (url) => {
 
 const server = require('./server.js');
 const baseUrl = 'http://127.0.0.1:' + process.env.PORT;
-async function http(method, p) {
-  const r = await realFetch(baseUrl + p, { method, headers: {} });
+async function http(method, p, headers) {
+  const h = Object.assign({ Authorization: 'Basic ' + Buffer.from(process.env.STATS_USER + ':' + process.env.STATS_PASS).toString('base64') }, headers || {});
+  const r = await realFetch(baseUrl + p, { method, headers: h });
   const text = await r.text();
   let json = null; try { json = JSON.parse(text); } catch {}
   return { status: r.status, json, text, headers: r.headers };

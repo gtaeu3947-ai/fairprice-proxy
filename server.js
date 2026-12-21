@@ -4,8 +4,11 @@
  * 브라우저는 네이버 금융·FnGuide를 직접 호출할 수 없습니다(CORS).
  * 이 서버가 대신 페이지를 받아 파싱한 뒤 JSON으로 넘겨줍니다.
  *
+ * 2026-12-21부터 전체 사이트(모든 화면·API)는 소유자 인증(fp_session 30일 서명 쿠키 또는 Basic Auth)이 필요하다.
+ * 인증 없이 여는 것은 GET /api/health · /login · /login.html · /logout 과 /login 화면 자산(terminal-shell.css/js)뿐이다.
+ *
  * 엔드포인트
- *   GET /api/health
+ *   GET /api/health                   배포 확인·슬립 방지 핑 (유일하게 공개인 API, 비밀값 없음)
  *   GET /api/search?q=삼성전자        종목명 → 종목코드
  *   GET /api/stock/005930             계산기에 필요한 값 일괄 수집
  *   GET /api/raw/005930?src=fnguide   원본 HTML (파싱이 깨졌을 때 확인용)
@@ -87,29 +90,28 @@ app.get('/us-momentum.html', checkStatsAuth, (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'us-momentum.html'));
 });
 
-// 고밀도 다크 터미널 뷰. 공개 페이지다 — 소유자 전용 스크리너와 달리 브라우저
-// 하나가 여는 조회는 가볍고, 데이터도 모두 공개 시세·재무뿐이다.
-app.get('/terminal.html', (req, res) => {
+// 고밀도 다크 터미널 뷰. 2026-12-21부터 전체 사이트가 소유자 인증 뒤에 있다.
+app.get('/terminal.html', checkStatsAuth, (req, res) => {
   res.set('Cache-Control', 'no-store, must-revalidate');
   res.sendFile(path.join(__dirname, 'public', 'terminal.html'));
 });
 
-// 종합 최적화 모델 — S-RIM 가치 + 수급·파동·Squeeze·추세 전환을 하나의 점수로 보는 공개 화면.
-app.get('/optimal.html', (req, res) => {
+// 종합 최적화 모델 — S-RIM 가치 + 수급·파동·Squeeze·추세 전환을 하나의 점수로 보는 화면(소유자 전용).
+app.get('/optimal.html', checkStatsAuth, (req, res) => {
   res.set('Cache-Control', 'no-store, must-revalidate');
   res.sendFile(path.join(__dirname, 'public', 'optimal.html'));
 });
 
 // 젤리 탭 — 100만 원 가상 모의투자(페이퍼 트레이딩) + 최근 1년 실제 일봉 백테스트 + 다음 거래일 후보.
-// 공개 읽기 전용 화면이다. 실제 주문 API는 호출하지 않는다.
-app.get('/jelly.html', (req, res) => {
+// 읽기 전용 화면(소유자 전용)이다. 실제 주문 API는 호출하지 않는다.
+app.get('/jelly.html', checkStatsAuth, (req, res) => {
   res.set('Cache-Control', 'no-store, must-revalidate');
   res.sendFile(path.join(__dirname, 'public', 'jelly.html'));
 });
 
 // 듀얼모멘텀 탭 — 글로벌 듀얼 모멘텀 적립식 10년 시뮬레이션 + 오늘의 매수 가이드 + 여윳돈 계산기.
-// 공개 읽기 전용 화면이다. 실제 주문 API는 호출하지 않는다.
-app.get('/dual-momentum.html', (req, res) => {
+// 읽기 전용 화면(소유자 전용)이다. 실제 주문 API는 호출하지 않는다.
+app.get('/dual-momentum.html', checkStatsAuth, (req, res) => {
   res.set('Cache-Control', 'no-store, must-revalidate');
   res.sendFile(path.join(__dirname, 'public', 'dual-momentum.html'));
 });
@@ -118,7 +120,7 @@ app.get('/dual-momentum.html', (req, res) => {
 // 주소창의 쿼리스트링(?code=005930)이 그대로 유지되고 클라이언트 스크립트가 읽는다.
 // 기존 적정주가 계산기 화면은 /index.html 경로와 상단 '계산기' 탭에서 그대로 동작한다.
 // 방문자 카운터(recordVisit)는 위 미들웨어에서 / 와 /index.html 모두 집계한다.
-app.get('/', (req, res) => {
+app.get('/', checkStatsAuth, (req, res) => {
   res.set('Cache-Control', 'no-store, must-revalidate');
   res.sendFile(path.join(__dirname, 'public', 'terminal.html'));
 });
@@ -183,6 +185,24 @@ app.post('/logout', (req, res) => {
 app.get('/logout', (req, res) => {
   clearSessionCookie(req, res);
   res.redirect(302, '/terminal.html');
+});
+
+/* ───────────────────────── 전체 사이트 접근 잠금 (2026-12-21) ─────────────────────────
+ * 모든 화면·API를 소유자 인증(fp_session 쿠키 또는 Basic Auth) 뒤로 잠근다.
+ * 인증 없이 열어 두는 것은 로그인과 연결 유지에 꼭 필요한 것뿐이다:
+ *   - GET /api/health (Lightsail Render 슬립 방지 핑)
+ *   - /login · /login.html · POST /logout · GET /logout (위에서 처리)
+ *   - /login 화면이 불러오는 공통 자산 /terminal-shell.css · /terminal-shell.js
+ * 이 게이트는 express.static보다 먼저 등록해, 아래의 정적 파일(.html·.js 등)과
+ * 그 뒤에 등록된 모든 /api/* 라우트가 인증을 거치게 한다.
+ * 브라우저 HTML 이동은 302 /login?next=..., 그 밖의 요청은 401(Basic)이다.
+ */
+const PUBLIC_STATIC_ASSETS = new Set(['/terminal-shell.css', '/terminal-shell.js']);
+app.use((req, res, next) => {
+  if (req.method === 'OPTIONS') return next(); // CORS 프리플라이트
+  const p = req.path || '';
+  if ((req.method === 'GET' || req.method === 'HEAD') && (p === '/api/health' || PUBLIC_STATIC_ASSETS.has(p))) return next();
+  return checkStatsAuth(req, res, next);
 });
 
 // HTML은 캐시하지 않는다.
@@ -6210,7 +6230,7 @@ app.get('/api/dual-momentum/csv', async (req, res) => {
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-21c 실시간 시세(/api/realtime · 네이버 폴링 3초) + 증권플러스 스타일 관심그룹 화면(/watchlist.html) + 터미널 ☆ 즐겨찾기·실시간 현재가 → 2026-12-21a 듀얼모멘텀 보조 방어 신호(금리기준 ^IRX×0.5 · 추적손절 −15%) + 2026-12-20h → 2026-12-21b 듀얼모멘텀 3전략 탭·KRX금현물(411060) 토글·나스닥100 비교군 + 젤리 10년 v2 8전략 경량화·v1 기각 표시 (기간 유지) + 종합 실전 성과 추적(포워드 테스트) + 전역 상단 탭 순서·숨기기(⚙ 탭)';
+const BUILD = '2026-12-21d 전체 사이트 로그인 잠금(모든 화면·API 소유자 인증 · /login 30일 쿠키 · /api/health만 공개) + 2026-12-21c 실시간 시세(/api/realtime · 네이버 폴링 3초) + 증권플러스 스타일 관심그룹 화면(/watchlist.html) + 터미널 ☆ 즐겨찾기·실시간 현재가 → 2026-12-21a 듀얼모멘텀 보조 방어 신호(금리기준 ^IRX×0.5 · 추적손절 −15%) + 2026-12-20h → 2026-12-21b 듀얼모멘텀 3전략 탭·KRX금현물(411060) 토글·나스닥100 비교군 + 젤리 10년 v2 8전략 경량화·v1 기각 표시 (기간 유지) + 종합 실전 성과 추적(포워드 테스트) + 전역 상단 탭 순서·숨기기(⚙ 탭)';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,

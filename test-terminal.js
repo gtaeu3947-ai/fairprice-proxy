@@ -1010,8 +1010,10 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
     throw new Error('unexpected upstream fetch: ' + u);
   };
 
-  async function http(method, p, headers) {
-    const r = await realFetch(base + p, { method, headers: headers || {} });
+  async function http(method, p, headers, opts) {
+    const h = Object.assign({}, headers || {});
+    if (!(opts && opts.noAuth) && !h.Authorization) h.Authorization = 'Basic ' + Buffer.from(process.env.STATS_USER + ':' + process.env.STATS_PASS).toString('base64');
+    const r = await realFetch(base + p, { method, headers: h, redirect: (opts && opts.manualRedirect) ? 'manual' : 'follow' });
     const text = await r.text();
     let json = null; try { json = JSON.parse(text); } catch {}
     return { status: r.status, json, text, headers: r.headers };
@@ -1029,12 +1031,12 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
 
   {
     const r = await http('GET', '/terminal.html');
-    check('GET /terminal.html 공개 200 · HTML 반환', r.status === 200 && /text\/html/.test(r.headers.get('content-type') || '') && r.text.includes('FairPrice Terminal'), r.status);
+    check('GET /terminal.html (소유자 인증 후) 200 · HTML 반환', r.status === 200 && /text\/html/.test(r.headers.get('content-type') || '') && r.text.includes('FairPrice Terminal'), r.status);
     check('GET /terminal.html Cache-Control no-store', /no-store/.test(r.headers.get('cache-control') || ''), r.headers.get('cache-control'));
 
     /* 시작 화면(/) → 터미널 직접 서빙(302 리다이렉트 아님 · 쿼리 유지) · 계산기는 /index.html 로 보존 */
     const root = await http('GET', '/');
-    check('GET / → 시작 화면이 터미널(terminal.html)로 바로 열림 (200 · 302 아님)', root.status === 200 && /text\/html/.test(root.headers.get('content-type') || '') && root.text.includes('FairPrice Terminal') && root.text.includes('id="chartIndicatorChips"') && root.text.includes('id="chartCanvas"'), root.status);
+    check('GET / → 시작 화면이 터미널(terminal.html)로 바로 열림 (인증 후 200 · 302 아님)', root.status === 200 && /text\/html/.test(root.headers.get('content-type') || '') && root.text.includes('FairPrice Terminal') && root.text.includes('id="chartIndicatorChips"') && root.text.includes('id="chartCanvas"'), root.status);
     check('GET / Cache-Control no-store', /no-store/.test(root.headers.get('cache-control') || ''), root.headers.get('cache-control'));
     const rootQ = await http('GET', '/?code=005930');
     check('GET /?code=005930 → 쿼리스트링 유지한 200 터미널 HTML', rootQ.status === 200 && rootQ.text.includes('FairPrice Terminal') && rootQ.text.includes('id="chartCanvas"'), rootQ.status);
@@ -1052,13 +1054,22 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
     const pv3 = await todayPv();
     check('방문자 카운터 — / 와 /index.html 모두 집계(각 +1) · /terminal.html은 미집계', pv1 === pv0 + 1 && pv2 === pv1 + 1 && pv3 === pv2, { pv0, pv1, pv2, pv3 });
 
-    for (const p of ['/screener.html', '/momentum.html', '/backtest.html', '/us-momentum.html', '/api/screen', '/api/flow/005930', '/api/ohlcv/005930']) {
-      const pr = await http('GET', p);
-      check('소유자 전용 유지 — 인증 없이 ' + p + ' → 401', pr.status === 401, pr.status);
+    for (const p of ['/screener.html', '/momentum.html', '/backtest.html', '/us-momentum.html', '/terminal.html', '/optimal.html', '/jelly.html', '/dual-momentum.html', '/watchlist.html', '/index.html', '/', '/api/screen', '/api/flow/005930', '/api/ohlcv/005930', '/api/watchlist', '/api/intraday/signals', '/api/realtime?codes=005930', '/api/chart/005930', '/api/dual-momentum', '/api/jelly-plan']) {
+      const pr = await http('GET', p, undefined, { noAuth: true });
+      check('전체 사이트 잠금 — 인증 없이 ' + p + ' → 401', pr.status === 401, pr.status);
     }
-    const h = await http('GET', '/api/health');
+    const htmlAccept = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
+    for (const p of ['/', '/terminal.html', '/optimal.html', '/jelly.html', '/dual-momentum.html', '/watchlist.html', '/index.html']) {
+      const pr = await http('GET', p, { Accept: htmlAccept }, { noAuth: true, manualRedirect: true });
+      check('브라우저 HTML 이동 — 인증 없이 ' + p + ' → 302 /login?next=...', pr.status === 302 && (pr.headers.get('location') || '') === '/login?next=' + encodeURIComponent(p), { s: pr.status, loc: pr.headers.get('location') });
+    }
+    for (const a of ['/terminal-shell.css', '/terminal-shell.js']) {
+      const pub = await http('GET', a, undefined, { noAuth: true });
+      check('로그인 화면 자산 ' + a + ' → 인증 없이 200', pub.status === 200, pub.status);
+    }
+    const h = await http('GET', '/api/health', undefined, { noAuth: true });
     check('health features에 terminal·chartApi(최대 1500봉)·chartMinute·minuteArchive·marketStrip·terminalFlow·optimalSignals', h.status === 200 && h.json.features.terminal === true && h.json.features.chartApi === true && h.json.features.chartDaysMax === 1500 && h.json.features.chartMinute === true && Array.isArray(h.json.features.chartMinuteTimeframes) && h.json.features.chartMinuteTimeframes.length === 8 && h.json.features.minuteArchive === true && h.json.features.marketStrip === true && h.json.features.terminalFlow === true && h.json.features.optimalTab === true && h.json.features.optimalSignals === true && /2026-12-20/.test(h.json.build), h.json && h.json.features);
-    check('shallow: 관심종목·장중 신호 공개 API는 그대로', (await http('GET', '/api/watchlist')).status === 200 && (await http('GET', '/api/intraday/signals')).status === 200);
+    check('잠금 후 소유자 인증으로 관심종목·장중 신호 API 200', (await http('GET', '/api/watchlist')).status === 200 && (await http('GET', '/api/intraday/signals')).status === 200);
 
     /* 로그인 후 기본 이동 경로 = /terminal.html (safeNext fallback) + GET / 회귀 */
     const srvSrc = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');

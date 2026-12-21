@@ -162,8 +162,8 @@ function syntheticGuide(series) {
 async function main() {
   console.log('\n[1] 소스 정적 검사 — server.js · terminal-shell.js · dual-momentum.html');
   {
-    check('server.js — GET /dual-momentum.html(공개 200 · no-store) 라우트 존재',
-      srvSrc.includes("app.get('/dual-momentum.html', (req, res) => {") &&
+    check('server.js — GET /dual-momentum.html(소유자 인증 잠금 후 200 · no-store) 라우트 존재',
+      srvSrc.includes("app.get('/dual-momentum.html', checkStatsAuth, (req, res) => {") &&
       /app\.get\('\/dual-momentum\.html'[\s\S]{0,200}sendFile\(path\.join\(__dirname, 'public', 'dual-momentum\.html'\)\)/.test(srvSrc));
     check('server.js — GET /api/dual-momentum · GET /api/dual-momentum/csv 라우트 · 6시간 전용 캐시 · 2,950봉 · 6개 ETF(411060·360750 포함) · 상장 전 대체 JSON 병합',
       srvSrc.includes("app.get('/api/dual-momentum', async (req, res) => {") &&
@@ -965,8 +965,10 @@ async function main() {
 
     const server = require('./server.js');
     const baseUrl = 'http://127.0.0.1:' + process.env.PORT;
-    async function http(method, p, headers) {
-      const r = await realFetch(baseUrl + p, { method, headers: headers || {} });
+    async function http(method, p, headers, opts) {
+      const h = Object.assign({}, headers || {});
+      if (!(opts && opts.noAuth) && !h.Authorization) h.Authorization = 'Basic ' + Buffer.from(process.env.STATS_USER + ':' + process.env.STATS_PASS).toString('base64');
+      const r = await realFetch(baseUrl + p, { method, headers: h });
       const buf = Buffer.from(await r.arrayBuffer());
       const text = buf.toString('utf8');
       let json = null; try { json = JSON.parse(text); } catch {}

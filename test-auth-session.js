@@ -2,13 +2,17 @@
  * 터미널 로그인 화면(/login) · 30일 서명 쿠키(fp_session) 인증 테스트
  *
  *  1) API·비HTML 요청은 기존처럼 401 + WWW-Authenticate: Basic 유지
- *  2) 브라우저 HTML 요청(소유자 페이지)은 /login?next=... 로 302 리다이렉트
+ *  2) 브라우저 HTML 요청은 /login?next=... 로 302 리다이렉트 (2026-12-21 전체 사이트 잠금)
  *  3) Basic Auth(크론·기존 API 호출)는 그대로 통과
  *  4) GET /login 화면 폼(iCloud 키체인 자동완성용 속성)과 next 주입
  *  5) POST /login — 쿠키 속성(HttpOnly·Path·SameSite·Max-Age·Secure), 페이지·API 통과
  *  6) 변조·만료·다른 사용자·다른 비밀번호 서명 쿠키 거부 (HMAC-SHA256 독립 재현)
  *  7) 오픈 리다이렉트(//evil.com 등) 차단
  *  8) /logout(쿠키 삭제) 후 다시 401
+ *
+ * 전체 사이트 잠금(2026-12-21): 화면(/, terminal·index·watchlist·optimal·jelly·dual-momentum·simulator)과
+ * 모든 /api/* 는 인증이 필요하다. 인증 없이 열리는 것은 GET /api/health · /login · /login.html ·
+ * /logout 과 로그인 화면이 쓰는 /terminal-shell.css · /terminal-shell.js 뿐이다.
  *
  * 실제 네이버 등 업스트림에는 접속하지 않는다.
  */
@@ -41,6 +45,9 @@ function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 const USER = process.env.STATS_USER;
 const PASS = process.env.STATS_PASS;
 const HTML_ACCEPT = 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8';
+const ALL_HTML_PAGES = ['/', '/terminal.html', '/index.html', '/watchlist.html', '/optimal.html', '/jelly.html', '/dual-momentum.html', '/simulator.html', '/screener.html', '/momentum.html', '/us-momentum.html', '/backtest.html', '/stats'];
+const PROTECTED_PAGES_FOR_COOKIE = ['/', '/terminal.html', '/index.html', '/watchlist.html', '/optimal.html', '/jelly.html', '/dual-momentum.html', '/simulator.html'];
+const LOGIN_ASSETS = ['/terminal-shell.css', '/terminal-shell.js'];
 
 // 서버와 독립적으로 같은 서명 규칙을 재현한다(재시작·슬립 후에도 쿠키가 유효한지 = 무상태 HMAC 검증).
 function independentToken(user, expOffsetSec, passOverride) {
@@ -87,34 +94,49 @@ function independentToken(user, expOffsetSec, passOverride) {
 
   console.log('\n[2] API·비HTML 요청 401 유지');
   {
-    for (const p of ['/api/screen', '/api/flow/005930', '/api/ohlcv/005930', '/api/stats.json', '/api/backtest/filters']) {
+    for (const p of ['/api/screen', '/api/flow/005930', '/api/ohlcv/005930', '/api/stats.json', '/api/backtest/filters',
+      '/api/realtime?codes=005930', '/api/watchlist', '/api/intraday/signals', '/api/chart/005930', '/api/market-strip',
+      '/api/search?q=005930', '/api/stock/005930', '/api/dual-momentum', '/api/dual-momentum/csv', '/api/jelly-plan',
+      '/api/optimal-signals', '/api/optimal-track', '/api/terminal/flow/005930']) {
       const r = await http('GET', p);
       check('인증 없이 ' + p + ' → 401·WWW-Authenticate Basic', r.status === 401 && r.headers.get('www-authenticate') === 'Basic realm="stats"', { s: r.status, w: r.headers.get('www-authenticate') });
     }
     const apiHtmlAccept = await http('GET', '/api/screen', { headers: { Accept: HTML_ACCEPT } });
     check('Accept: text/html 이어도 /api/screen 은 302가 아니라 401', apiHtmlAccept.status === 401 && !apiHtmlAccept.location, { s: apiHtmlAccept.status, loc: apiHtmlAccept.location });
+    const apiLiveHtmlAccept = await http('GET', '/api/realtime?codes=005930', { headers: { Accept: HTML_ACCEPT } });
+    check('Accept: text/html 이어도 /api/realtime 은 302가 아니라 401', apiLiveHtmlAccept.status === 401 && !apiLiveHtmlAccept.location, { s: apiLiveHtmlAccept.status, loc: apiLiveHtmlAccept.location });
 
-    for (const p of ['/screener.html', '/momentum.html', '/us-momentum.html', '/backtest.html', '/stats']) {
+    for (const p of ALL_HTML_PAGES) {
       const r = await http('GET', p);   // Node fetch 기본 Accept: */* (비HTML)
       check('비HTML Accept ' + p + ' → 401', r.status === 401 && r.headers.get('www-authenticate') === 'Basic realm="stats"', { s: r.status });
     }
     const jsonAccept = await http('GET', '/screener.html', { headers: { Accept: 'application/json' } });
     check('Accept: application/json 스크리너 → 401', jsonAccept.status === 401 && !jsonAccept.location, { s: jsonAccept.status });
+    for (const p of ['/fairvalue-core.js', '/indicators.js', '/jelly-strategy.js', '/momentum-core.js', '/sim-core.js']) {
+      const r = await http('GET', p);
+      check('정적 JS ' + p + ' (로그인 화면용 아님) → 401', r.status === 401, r.status);
+    }
+    for (const p of LOGIN_ASSETS) {
+      const r = await http('GET', p);
+      check('로그인 화면용 공통 자산 ' + p + ' → 인증 없이 200', r.status === 200, r.status);
+    }
   }
 
   /* ══════════════ 3. 브라우저 HTML 요청 → 302 /login ══════════════ */
 
-  console.log('\n[3] 브라우저 HTML 요청 → 302 /login?next=...');
+  console.log('\n[3] 브라우저 HTML 요청 → 302 /login?next=... (전체 사이트 잠금)');
   {
-    for (const p of ['/screener.html', '/momentum.html', '/us-momentum.html', '/backtest.html', '/stats']) {
+    for (const p of ALL_HTML_PAGES) {
       const r = await http('GET', p, { headers: { Accept: HTML_ACCEPT } });
       const wantLoc = '/login?next=' + encodeURIComponent(p);
       check('인증 없이 ' + p + ' (HTML) → 302 ' + wantLoc, r.status === 302 && r.location === wantLoc, { s: r.status, loc: r.location });
     }
     const q = await http('GET', '/screener.html?foo=1&bar=2', { headers: { Accept: HTML_ACCEPT } });
     check('쿼리 포함 원본 경로를 next로 보존', q.status === 302 && q.location === '/login?next=' + encodeURIComponent('/screener.html?foo=1&bar=2'), q.location);
+    const q2 = await http('GET', '/?code=005930', { headers: { Accept: HTML_ACCEPT } });
+    check('/?code=005930 → 302 next에 쿼리까지 보존', q2.status === 302 && q2.location === '/login?next=' + encodeURIComponent('/?code=005930'), { s: q2.status, loc: q2.location });
 
-    for (const p of ['/terminal.html', '/index.html', '/watchlist.html', '/login', '/api/health']) {
+    for (const p of ['/login', '/api/health']) {
       const r = await http('GET', p, { headers: { Accept: HTML_ACCEPT } });
       check('공개 경로 ' + p + ' → 200', r.status === 200, r.status);
     }
@@ -133,6 +155,10 @@ function independentToken(user, expOffsetSec, passOverride) {
     check('Basic Auth /stats → 200 HTML', stats.status === 200 && /방문자 통계/.test(stats.text), stats.status);
     const wrong = await http('GET', '/api/stats.json', { headers: { Authorization: 'Basic ' + Buffer.from(USER + ':wrong').toString('base64') } });
     check('Basic Auth 틀린 비밀번호 API → 401', wrong.status === 401, wrong.status);
+    const termBasic = await http('GET', '/terminal.html', { headers: { Accept: HTML_ACCEPT, Authorization: basic } });
+    check('Basic Auth로 /terminal.html → 200 HTML (크론·기존 클라이언트 통과)', termBasic.status === 200 && /text\/html/.test(termBasic.headers.get('content-type') || '') && termBasic.text.includes('FairPrice Terminal'), termBasic.status);
+    const apiBasic = await http('GET', '/api/backtest/filters', { headers: { Authorization: basic } });
+    check('Basic Auth로 /api/backtest/filters → 200 JSON (잠금 전 공개 API)', apiBasic.status === 200 && !!apiBasic.json, apiBasic.status);
   }
 
   /* ══════════════ 5. GET /login 화면 ══════════════ */
@@ -161,6 +187,12 @@ function independentToken(user, expOffsetSec, passOverride) {
 
     const xss = await http('GET', '/login?next=' + encodeURIComponent('/screener.html"><script>alert(1)</script>'), { headers: { Accept: HTML_ACCEPT } });
     check('next에 HTML이 섞여도 이스케이프(반사 XSS 없음)', !/<script>alert\(1\)<\/script>/.test(xss.text) && /value="\/screener\.html&quot;&gt;&lt;script&gt;/.test(xss.text), xss.text.slice(0, 0));
+
+    check('로그인 화면이 /terminal-shell.css 와 /terminal-shell.js 를 참조한다(인증 없이 200 확인은 [2])', LOGIN_ASSETS.every(a => r.text.includes(a)), LOGIN_ASSETS);
+    for (const a of LOGIN_ASSETS) {
+      const ar = await http('GET', a);
+      check('로그인 화면 자산 ' + a + ' → 200', ar.status === 200, ar.status);
+    }
 
     const direct = await http('GET', '/login.html', { headers: { Accept: HTML_ACCEPT } });
     check('/login.html 직접 접근 → 302 /login', direct.status === 302 && direct.location === '/login', { s: direct.status, loc: direct.location });
@@ -199,6 +231,16 @@ function independentToken(user, expOffsetSec, passOverride) {
       const r2 = await http('GET', p, { headers: { Accept: HTML_ACCEPT, Cookie: 'fp_session=' + cookieValue } });
       check('쿠키로 ' + p + ' → 200', r2.status === 200, r2.status);
     }
+    for (const p of PROTECTED_PAGES_FOR_COOKIE) {
+      const r3 = await http('GET', p, { headers: { Accept: HTML_ACCEPT, Cookie: 'fp_session=' + cookieValue } });
+      check('쿠키로 ' + p + ' → 200 HTML (전체 사이트 잠금 후 소유자 통과)', r3.status === 200 && /text\/html/.test(r3.headers.get('content-type') || '') && r3.text.length > 500, r3.status);
+    }
+    for (const a of LOGIN_ASSETS) {
+      const r3 = await http('GET', a, { headers: { Cookie: 'fp_session=' + cookieValue } });
+      check('쿠키로 자산 ' + a + ' → 200', r3.status === 200, r3.status);
+    }
+    const apiWatch = await http('GET', '/api/watchlist?raw=1', { headers: cookieHdr });
+    check('쿠키로 /api/watchlist → 200 JSON (잠금 전 공개 API)', apiWatch.status === 200 && apiWatch.json && Array.isArray(apiWatch.json.categories), { s: apiWatch.status, keys: apiWatch.json && Object.keys(apiWatch.json) });
     // 업스트림 호출이 없는 API로 쿠키 인증 통과를 확인한다(/api/screen 은 실제 스크래핑을 하므로 부르지 않는다).
     const api = await http('GET', '/api/backtest/filters', { headers: Object.assign({ Accept: HTML_ACCEPT }, cookieHdr) });
     check('쿠키로 /api/backtest/filters(Accept HTML이어도 API) → 200 JSON', api.status === 200 && !!api.json && !api.headers.get('www-authenticate'), api.status);

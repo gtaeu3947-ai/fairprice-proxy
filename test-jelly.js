@@ -1504,8 +1504,10 @@ function buildPeriodBars(n) {
 
   const server = require('./server.js');
   const base = 'http://127.0.0.1:' + process.env.PORT;
-  async function http(method, p, headers) {
-    const r = await realFetch(base + p, { method, headers: headers || {} });
+  async function http(method, p, headers, opts) {
+    const h = Object.assign({}, headers || {});
+    if (!(opts && opts.noAuth) && !h.Authorization) h.Authorization = 'Basic ' + Buffer.from(process.env.STATS_USER + ':' + process.env.STATS_PASS).toString('base64');
+    const r = await realFetch(base + p, { method, headers: h });
     const text = await r.text();
     let json = null; try { json = JSON.parse(text); } catch {}
     return { status: r.status, json, text, headers: r.headers };
@@ -1701,9 +1703,9 @@ function buildPeriodBars(n) {
     check('20분 메모리 캐시 — 두 번째 요청 cached:true · cacheAgeSec · 업스트림 재호출 없음',
       second.status === 200 && second.json.cached === true && typeof second.json.cacheAgeSec === 'number' && calls.chart === 23);
 
-    const refreshBlocked = await http('GET', '/api/jelly-plan?refresh=1');
-    check('?refresh=1 비소유자 — 3분 쿨다운으로 차단(refreshSkipped:"cooldown" · 업스트림 재호출 없음)',
-      refreshBlocked.status === 200 && refreshBlocked.json.cached === true && refreshBlocked.json.refreshSkipped === 'cooldown' && refreshBlocked.json.cooldownRemainSec > 0 && calls.chart === 23);
+    const refreshBlocked = await http('GET', '/api/jelly-plan?refresh=1', undefined, { noAuth: true });
+    check('?refresh=1 인증 없이 — 전체 잠금 후 401(업스트림 재호출 없음)',
+      refreshBlocked.status === 401 && calls.chart === 23, { s: refreshBlocked.status, calls: calls.chart });
 
     const basic = 'Basic ' + Buffer.from('owner:testpass').toString('base64');
     const ownerRefresh = await http('GET', '/api/jelly-plan?refresh=1', { Authorization: basic });
@@ -1850,10 +1852,9 @@ function buildPeriodBars(n) {
       calls.longChart === longCalls2 && server.JELLY_10Y_CACHE_MS === 6 * 60 * 60 * 1000 &&
       server.JELLY_10Y_REFRESH_COOLDOWN_MS === 10 * 60 * 1000 && server.JELLY_FETCH_BARS_10Y === 2700,
       { cached: longRes2.json.cached, age: longRes2.json.cacheAgeSec, calls: calls.longChart });
-    const longRefreshBlocked = await http('GET', '/api/jelly-plan?period=10y&refresh=1');
-    check('10y ?refresh=1 비소유자 — 10분 쿨다운으로 차단(refreshSkipped:"cooldown" · 업스트림 재호출 없음)',
-      longRefreshBlocked.status === 200 && longRefreshBlocked.json.cached === true && longRefreshBlocked.json.refreshSkipped === 'cooldown' &&
-      longRefreshBlocked.json.cooldownRemainSec > 0 && calls.longChart === longCalls2, longRefreshBlocked.json && { skipped: longRefreshBlocked.json.refreshSkipped, remain: longRefreshBlocked.json.cooldownRemainSec });
+    const longRefreshBlocked = await http('GET', '/api/jelly-plan?period=10y&refresh=1', undefined, { noAuth: true });
+    check('10y ?refresh=1 인증 없이 — 전체 잠금 후 401(업스트림 재호출 없음)',
+      longRefreshBlocked.status === 401 && calls.longChart === longCalls2, { s: longRefreshBlocked.status, calls: calls.longChart });
     check('10y availablePeriods(10y 응답) — 기존 3기간(캐시에서) + 10y 날짜·거래일 포함 4개',
       Array.isArray(lj.availablePeriods) && lj.availablePeriods.length === 4 &&
       lj.availablePeriods.map(p => p.key).join(',') === 'recent1y,prev1y,2y,10y' &&
