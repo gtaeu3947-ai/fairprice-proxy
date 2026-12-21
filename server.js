@@ -4614,6 +4614,98 @@ function naverPollingTimeToIso(t) {
     s.slice(8, 10) + ':' + s.slice(10, 12) + ':' + s.slice(12, 14) + '+09:00';
 }
 
+/* NXT(넥스트레이드) 프리마켓(08:00~08:50)·애프터마켓(15:40~20:00) 통합시세.
+ * 네이버 폴링 응답의 overMarketPriceInfo(개별 종목)와 integratedPriceInfo(통합 OHLCV)를
+ * 정리한다. KRX 정규장이 OPEN일 때는 KRX 체결가를 그대로 쓰고, KRX가 PREOPEN/CLOSE 등
+ * 정규장 밖일 때 NXT overMarketStatus가 OPEN이고 overPrice가 있으면 NXT 체결가를
+ * 활성 표시가(isNxtActive)로 올린다. KRX 값은 krx* 필드에 그대로 보존한다. */
+/** 거래대금 원시값(원) → 숫자. 원시값이 없으면 "1,144억" 같은 한글 단위 문자열을 원으로 환산한다. */
+function toWonAmount(raw, text) {
+  if (raw != null && String(raw).trim() !== '') {
+    const n = toNum(raw);
+    if (n != null) return n;
+  }
+  if (text == null) return null;
+  const s = String(text).replace(/\s|,/g, '');
+  const m = s.match(/^(-?[\d.]+)(조|억|만)?원?$/);
+  if (!m) return null;
+  const base = parseFloat(m[1]);
+  if (!isFinite(base)) return null;
+  const mult = m[2] === '조' ? 1e12 : (m[2] === '억' ? 1e8 : (m[2] === '만' ? 1e4 : 1));
+  return base * mult;
+}
+
+function parseNaverOverMarket(d) {
+  const om = d && d.overMarketPriceInfo && typeof d.overMarketPriceInfo === 'object' ? d.overMarketPriceInfo : null;
+  if (!om) return null;
+  const overPrice = toNum(om.overPrice);
+  let overChange = toNum(om.compareToPreviousClosePrice);
+  if (overChange == null) overChange = 0;
+  let overChangePct = toNum(om.fluctuationsRatio);
+  if (overChangePct == null && overPrice != null) {
+    const prev = overPrice - overChange;
+    overChangePct = prev > 0 ? (overChange / prev) * 100 : 0;
+  }
+  const overVolume = toNum(om.accumulatedTradingVolumeRaw != null ? om.accumulatedTradingVolumeRaw : om.accumulatedTradingVolume);
+  const overTradingValue = toWonAmount(om.accumulatedTradingValueRaw, om.accumulatedTradingValue);
+  return {
+    tradingSessionType: om.tradingSessionType ? String(om.tradingSessionType).toUpperCase() : null,
+    overMarketStatus: om.overMarketStatus ? String(om.overMarketStatus).toUpperCase() : null,
+    overPrice,
+    overChange,
+    overChangePct: overChangePct == null ? 0 : overChangePct,
+    overVolume: overVolume == null ? null : overVolume,
+    overTradingValue: overTradingValue == null ? null : overTradingValue,
+    overOpen: toNum(om.openPrice),
+    overHigh: toNum(om.highPrice),
+    overLow: toNum(om.lowPrice),
+    overTradedAt: om.localTradedAt || null,
+  };
+}
+
+function parseNaverIntegratedPrice(d) {
+  const it = d && d.integratedPriceInfo && typeof d.integratedPriceInfo === 'object' ? d.integratedPriceInfo : null;
+  if (!it) return null;
+  return {
+    open: toNum(it.openPrice),
+    high: toNum(it.highPrice),
+    low: toNum(it.lowPrice),
+    volume: toNum(it.accumulatedTradingVolumeRaw != null ? it.accumulatedTradingVolumeRaw : it.accumulatedTradingVolume),
+    tradingValue: toWonAmount(it.accumulatedTradingValueRaw, it.accumulatedTradingValue),
+  };
+}
+
+/** NXT 활성 세션(tradingSessionType)을 정한다. 없으면 KRX 상태로 프리/애프터를 추정한다. */
+function resolveNxtSession(over, krxStatus) {
+  const t = over && over.tradingSessionType;
+  if (t === 'PRE_MARKET' || t === 'AFTER_MARKET') return t;
+  if (t === 'REGULAR') return 'REGULAR';
+  return krxStatus === 'PREOPEN' ? 'PRE_MARKET' : 'AFTER_MARKET';
+}
+
+/** 표시 세션 라벨 — 프리마켓 · 정규장 · 애프터마켓 · 장전 · 시간외 · 장마감. */
+function sessionLabelFor(session) {
+  if (session === 'PRE_MARKET') return '프리마켓';
+  if (session === 'AFTER_MARKET') return '애프터마켓';
+  if (session === 'REGULAR' || session === 'OPEN') return '정규장';
+  if (session === 'PREOPEN') return '장전';
+  if (session === 'AFTER') return '시간외';
+  if (session === 'CLOSE' || session === 'CLOSED') return '장마감';
+  return null;
+}
+
+/** 활성 NXT 표시가를 items에서 모아 최상위 요약(nxtActive · nxtSession)을 만든다. */
+function summarizeNxtSession(items) {
+  let active = false;
+  let session = null;
+  for (const k of Object.keys(items || {})) {
+    const it = items[k];
+    if (!it || !it.isNxtActive || !it.session) continue;
+    if (!active || it.session === 'PRE_MARKET') { active = true; session = it.session; }
+  }
+  return { nxtActive: active, nxtSession: active ? session : null };
+}
+
 function parseNaverRealtimeItems(json, kind) {
   const datas = json && Array.isArray(json.datas) ? json.datas : [];
   const items = {};
@@ -4623,17 +4715,38 @@ function parseNaverRealtimeItems(json, kind) {
     const code = String(d.symbolCode || d.itemCode || '').trim().toUpperCase();
     if (!code) continue;
     const isIndex = kind === 'index' || REALTIME_INDEX_CODES.has(code);
-    const price = toNum(d.closePriceRaw != null ? d.closePriceRaw : d.closePrice);
-    if (price == null) continue;
-    let change = toNum(d.compareToPreviousClosePriceRaw != null ? d.compareToPreviousClosePriceRaw : d.compareToPreviousClosePrice);
-    if (change == null) change = 0;
-    let changePct = toNum(d.fluctuationsRatioRaw != null ? d.fluctuationsRatioRaw : d.fluctuationsRatio);
-    if (changePct == null) {
-      const prev = price - change;
-      changePct = prev > 0 ? (change / prev) * 100 : 0;
+    const krxPrice = toNum(d.closePriceRaw != null ? d.closePriceRaw : d.closePrice);
+    if (krxPrice == null) continue;
+    let krxChange = toNum(d.compareToPreviousClosePriceRaw != null ? d.compareToPreviousClosePriceRaw : d.compareToPreviousClosePrice);
+    if (krxChange == null) krxChange = 0;
+    let krxChangePct = toNum(d.fluctuationsRatioRaw != null ? d.fluctuationsRatioRaw : d.fluctuationsRatio);
+    if (krxChangePct == null) {
+      const prev = krxPrice - krxChange;
+      krxChangePct = prev > 0 ? (krxChange / prev) * 100 : 0;
     }
-    const vol = toNum(d.accumulatedTradingVolumeRaw != null ? d.accumulatedTradingVolumeRaw : d.accumulatedTradingVolume);
+    const krxVolume = toNum(d.accumulatedTradingVolumeRaw != null ? d.accumulatedTradingVolumeRaw : d.accumulatedTradingVolume);
+    const krxStatus = d.marketStatus ? String(d.marketStatus).toUpperCase() : null;
+    const krxTradedAt = d.localTradedAt || null;
+    const over = isIndex ? null : parseNaverOverMarket(d);
+    const integrated = isIndex ? null : parseNaverIntegratedPrice(d);
+    const overReady = !!(over && over.overMarketStatus === 'OPEN' && over.overPrice != null && over.overPrice > 0);
+    // KRX 정규장이 OPEN이면 KRX 체결가가 활성가. 정규장 밖(PREOPEN·CLOSE 등)에서 NXT가 열려 있으면 NXT 체결가를 활성가로.
+    const isNxtActive = !!(!isIndex && overReady && krxStatus !== 'OPEN');
+    let session = null;
+    if (krxStatus === 'OPEN') session = 'REGULAR';
+    else if (isNxtActive) session = resolveNxtSession(over, krxStatus);
+    else if (krxStatus) session = krxStatus;
+    const marketLabel = sessionLabelFor(session);
+
+    const price = isNxtActive ? over.overPrice : krxPrice;
+    const change = isNxtActive ? over.overChange : krxChange;
+    const changePct = isNxtActive ? over.overChangePct : krxChangePct;
+    const vol = isNxtActive ? over.overVolume : krxVolume;
     const direction = change > 0 ? 'up' : (change < 0 ? 'down' : 'flat');
+    const open = isNxtActive ? over.overOpen : toNum(d.openPrice);
+    const high = isNxtActive ? over.overHigh : toNum(d.highPrice);
+    const low = isNxtActive ? over.overLow : toNum(d.lowPrice);
+    const tradedAt = isNxtActive ? (over.overTradedAt || krxTradedAt) : krxTradedAt;
     items[code] = {
       code,
       name: String(d.stockName || d.name || code).trim(),
@@ -4642,11 +4755,42 @@ function parseNaverRealtimeItems(json, kind) {
       changePct,
       volume: vol == null ? null : vol,
       direction,
+      open: open == null ? null : open,
+      high: high == null ? null : high,
+      low: low == null ? null : low,
       assetType: isIndex ? 'index' : realtimeAssetType(code),
-      marketStatus: d.marketStatus ? String(d.marketStatus).toUpperCase() : null,
-      tradedAt: d.localTradedAt || null,
+      marketStatus: krxStatus,
+      tradedAt,
+      // 활성 표시 세션
+      session,
+      sessionLabel: marketLabel,
+      marketLabel,
+      // NXT 통합시세 상태
+      isNxtActive,
+      isOverMarket: overReady,
+      overMarketStatus: over ? over.overMarketStatus : null,
+      tradingSessionType: over ? over.tradingSessionType : null,
+      overPrice: over ? over.overPrice : null,
+      overChange: over ? over.overChange : null,
+      overChangePct: over ? over.overChangePct : null,
+      overVolume: over ? over.overVolume : null,
+      overTradingValue: over ? over.overTradingValue : null,
+      overOpen: over ? over.overOpen : null,
+      overHigh: over ? over.overHigh : null,
+      overLow: over ? over.overLow : null,
+      overTradedAt: over ? over.overTradedAt : null,
+      integrated,
+      integratedPrice: isNxtActive ? over.overPrice : krxPrice,
+      // KRX 정규장 원본 보존
+      krxPrice,
+      krxChange,
+      krxChangePct,
+      krxVolume: krxVolume == null ? null : krxVolume,
+      krxMarketStatus: krxStatus,
+      krxTradedAt,
     };
-    if (d.localTradedAt && (!latestTradedAt || String(d.localTradedAt) > latestTradedAt)) latestTradedAt = String(d.localTradedAt);
+    const ts = tradedAt || krxTradedAt;
+    if (ts && (!latestTradedAt || String(ts) > latestTradedAt)) latestTradedAt = String(ts);
   }
   return { items, time: naverPollingTimeToIso(json && json.time), latestTradedAt };
 }
@@ -4712,9 +4856,12 @@ async function getRealtimeQuotes(codes) {
 
   const asOf = times.sort().pop() || latestTradedAt || new Date().toISOString();
   const missing = codes.filter(c => !items[c] && !errors.some(e => e.codes.includes(c)));
+  const nxt = summarizeNxtSession(items);
   const payload = {
     asOf,
     marketStatus: pickMarketStatus(items),
+    nxtActive: nxt.nxtActive,
+    nxtSession: nxt.nxtSession,
     pollMs: REALTIME_POLL_MS,
     items,
     missing,
@@ -4745,6 +4892,8 @@ app.get('/api/realtime', async (req, res) => {
     const payload = {
       asOf: out.asOf,
       marketStatus: out.marketStatus,
+      nxtActive: !!out.nxtActive,
+      nxtSession: out.nxtSession || null,
       pollMs: out.pollMs,
       items: out.items,
     };
@@ -6230,7 +6379,7 @@ app.get('/api/dual-momentum/csv', async (req, res) => {
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-21d 전체 사이트 로그인 잠금(모든 화면·API 소유자 인증 · /login 30일 쿠키 · /api/health만 공개) + 2026-12-21c 실시간 시세(/api/realtime · 네이버 폴링 3초) + 증권플러스 스타일 관심그룹 화면(/watchlist.html) + 터미널 ☆ 즐겨찾기·실시간 현재가 → 2026-12-21a 듀얼모멘텀 보조 방어 신호(금리기준 ^IRX×0.5 · 추적손절 −15%) + 2026-12-20h → 2026-12-21b 듀얼모멘텀 3전략 탭·KRX금현물(411060) 토글·나스닥100 비교군 + 젤리 10년 v2 8전략 경량화·v1 기각 표시 (기간 유지) + 종합 실전 성과 추적(포워드 테스트) + 전역 상단 탭 순서·숨기기(⚙ 탭)';
+const BUILD = '2026-12-22a NXT 프리·애프터마켓 통합시세 연동(08:00~08:50 프리마켓 · 15:40~20:00 애프터마켓 · 터미널·관심종목 자동 전환) + 2026-12-21d 전체 사이트 로그인 잠금(모든 화면·API 소유자 인증 · /login 30일 쿠키 · /api/health만 공개) + 2026-12-21c 실시간 시세(/api/realtime · 네이버 폴링 3초) + 증권플러스 스타일 관심그룹 화면(/watchlist.html) + 터미널 ☆ 즐겨찾기·실시간 현재가 → 2026-12-21a 듀얼모멘텀 보조 방어 신호(금리기준 ^IRX×0.5 · 추적손절 −15%) + 2026-12-20h → 2026-12-21b 듀얼모멘텀 3전략 탭·KRX금현물(411060) 토글·나스닥100 비교군 + 젤리 10년 v2 8전략 경량화·v1 기각 표시 (기간 유지) + 종합 실전 성과 추적(포워드 테스트) + 전역 상단 탭 순서·숨기기(⚙ 탭)';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -6278,6 +6427,7 @@ app.get('/api/health', (_, res) => res.json({
     dualMomentumDefense: true,      // 보조 방어 신호(rfFilter 금리기준 ^IRX×0.5 · trailStop15 추적손절 −15%)
     jelly10yLite: true,             // 젤리 10년 응답 경량화(곡선 격주 251점 · 매매 일지 최근 30건 · 목표 300KB 이하)
     realtime: true,                 // /api/realtime 실시간 배치 시세(네이버 폴링 · 1.5초 마이크로 캐시 · 최대 50코드)
+    nxtOverMarket: true,            // NXT 프리마켓(08:00~08:50)·애프터마켓(15:40~20:00) 통합시세(overMarketPriceInfo) 활성 표시
     watchlistGroups: true,          // /watchlist.html 증권플러스 스타일 관심그룹(로컬 저장 fp_fav_groups_v1)
     liveQuotePolling: true,         // 관심종목·터미널 3초 실시간 폴링 · 가격 변동 플래시
   },
@@ -6701,5 +6851,6 @@ module.exports = {
   // 실시간 시세 — 테스트에서 파서·정규화·캐시를 직접 검증할 수 있게 노출
   REALTIME_POLL_MS, REALTIME_CACHE_MS, REALTIME_MAX_CODES, REALTIME_INDEX_CODES,
   normalizeRealtimeCodes, realtimeAssetType, naverPollingTimeToIso, parseNaverRealtimeItems,
-  pickMarketStatus, getRealtimeQuotes, __clearRealtimeCache() { realtimeCache.clear(); },
+  pickMarketStatus, parseNaverOverMarket, parseNaverIntegratedPrice, resolveNxtSession, sessionLabelFor, summarizeNxtSession,
+  getRealtimeQuotes, __clearRealtimeCache() { realtimeCache.clear(); },
 };

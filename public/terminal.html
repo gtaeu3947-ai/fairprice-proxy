@@ -687,19 +687,37 @@
     var l = S.live;
     return (l && l.quote && l.quote.code === code) ? l.quote : null;
   }
+  function liveNxtLabel(q){
+    if (!q || !q.isNxtActive) return null;
+    return q.sessionLabel || q.marketLabel || (q.session === 'AFTER_MARKET' ? '애프터마켓' : '프리마켓');
+  }
   function liveStateClass(){
     var l = S.live;
     if (!l.enabled) return 'paused';
+    var q = (l.quote && l.quote.code === S.selected) ? l.quote : null;
+    if (q && q.isNxtActive) return 'on nxt';
     return l.marketStatus === 'OPEN' ? 'on' : 'closed';
   }
   function liveStateText(){
     var l = S.live;
     if (!l.enabled) return '일시정지';
+    var q = (l.quote && l.quote.code === S.selected) ? l.quote : null;
+    var nxtLabel = liveNxtLabel(q);
+    if (nxtLabel) return nxtLabel;
     if (l.marketStatus === 'OPEN') return '실시간 3초';
+    if (q && q.sessionLabel) return q.sessionLabel;
     if (l.marketStatus === 'PREOPEN') return '장전';
     if (l.marketStatus === 'AFTER') return '시간외';
     if (l.marketStatus) return '장마감';
     return l.quote ? '실시간 3초' : '시세 대기';
+  }
+  function livePillTitle(){
+    var l = S.live;
+    if (!l.enabled) return '일시정지됨 — 눌러서 재개';
+    var q = (l.quote && l.quote.code === S.selected) ? l.quote : null;
+    var nxtLabel = liveNxtLabel(q);
+    if (nxtLabel) return 'NXT ' + nxtLabel + ' 실시간 3초 폴링 중 — 눌러서 일시정지';
+    return '실시간 3초 폴링 중 — 눌러서 일시정지';
   }
   function updateLiveHeader(){
     renderHeader();
@@ -940,7 +958,8 @@
         var cls = c === null ? '' : (c > 0 ? 'g' : (c < 0 ? 'r' : ''));
         var mkt = '';
         if (ix.marketStatus){
-          var ml = (ix.marketStatus === 'OPEN' || ix.marketStatus === 'TRADING') ? '장중' : (ix.marketStatus === 'CLOSE' ? '장마감' : String(ix.marketStatus));
+          var ms = String(ix.marketStatus).toUpperCase();
+          var ml = (ms === 'OPEN' || ms === 'TRADING') ? '장중' : (ms === 'CLOSE' ? '장마감' : (ms === 'PREOPEN' ? '장전' : (ms === 'AFTER' ? '시간외' : String(ix.marketStatus))));
           mkt = '<em class="mkt">' + esc(ml) + '</em>';
         }
         return '<span class="tick"><b>' + esc(ix.name || ix.code) + '</b>' +
@@ -1085,10 +1104,13 @@
     var up = fairFor('up', kbase, upR.kAdj, upR.w);
     var lq = liveQuoteFor(code);
     var livePrice = lq ? num(lq.price) : null;
+    var nxtOn = !!(lq && lq.isNxtActive);
+    var nxtLabel = liveNxtLabel(lq);
     var price = livePrice !== null ? livePrice : currentPrice();
     var prev = prevChartClose();
     var chg = livePrice !== null ? num(lq.changePct) : ((price !== null && price > 0 && prev !== null && prev > 0) ? (price / prev - 1) * 100 : null);
-    var gap = (up && !up.invalid) ? up.gap : (row ? num(row.gapPct) : null);
+    // 적정가 기준 괴리율은 실시간 표시가(정규장이면 KRX, 프리/애프터마켓이면 NXT)로 다시 계산한다.
+    var gap = (up && !up.invalid) ? ((price !== null && price > 0) ? (price / up.fair - 1) * 100 : up.gap) : (row ? num(row.gapPct) : null);
     var usingSnapshot = !etf && !(up && !up.invalid) && row && num(row.fairPrice) !== null;
     if (usingSnapshot && price !== null && num(row.fairPrice) > 0) gap = (price / row.fairPrice - 1) * 100;
     var status = null;
@@ -1101,7 +1123,7 @@
       status = statusOf(gap);
     }
     }
-    var srcNote = livePrice !== null ? '네이버 실시간 · 3초' : priceSourceLabel();
+    var srcNote = livePrice !== null ? (nxtOn ? ('NXT ' + (nxtLabel || '프리마켓') + ' · 3초') : '네이버 실시간 · 3초') : priceSourceLabel();
     var favSt = favStateFor(code);
     var favTitle = favSt.inFav ? ('관심그룹 “' + favSt.groupName + '”에서 제거') : ('관심그룹 “' + favSt.groupName + '”에 추가');
 
@@ -1139,6 +1161,7 @@
           '<h1>' + esc(name) + '</h1>' +
           '<button type="button" class="favtoggle' + (favSt.inFav ? ' on' : '') + '" id="btnFavStar" data-fav-code="' + esc(code) + '" aria-pressed="' + (favSt.inFav ? 'true' : 'false') + '" aria-label="' + esc(favTitle) + '" title="' + esc(favTitle) + '">' + (favSt.inFav ? '★' : '☆') + '</button>' +
           (etf ? '<span class="sbadge sb-nodata">' + etfKind + '</span>' : statusBadge(status)) +
+          (nxtOn ? '<span class="nxtbadge" title="NXT 프리·애프터마켓 통합시세 — KRX 정규장 밖에는 NXT 체결가를 표시합니다.">● ' + esc(nxtLabel || '프리마켓') + '</span>' : '') +
           (srcNote ? '<span class="srcnote">현재가 출처 · ' + esc(srcNote) + '</span>' : '<span class="srcnote">현재가 출처 · 데이터 없음</span>') +
         '</div>' +
         '<div class="symchips">' + chips + '</div>' +
@@ -1146,7 +1169,7 @@
       '<div class="metrics">' +
         '<div class="metric"><small>현재가</small><div class="mv">' + val(price === null ? null : fmt(price), 'rt-price' + (S.live.flash && Date.now() < S.live.flash.until ? (' rt-flash-' + S.live.flash.dir) : '')) +
           (chg === null ? '' : '<span class="chg num ' + (chg > 0 ? 'g' : chg < 0 ? 'r' : '') + '" title="전일 종가 대비">' + fmtSigned(chg, 2, '%') + '</span>') +
-          '<button type="button" class="livepill-term ' + (S.live.quote && S.live.quote.code === code ? liveStateClass() : (S.live.enabled ? '' : 'paused')) + '" id="btnLivePause" type="button" aria-pressed="' + (S.live.enabled ? 'true' : 'false') + '" title="' + (S.live.enabled ? '실시간 3초 폴링 중 — 눌러서 일시정지' : '일시정지됨 — 눌러서 재개') + '"><span class="dot" aria-hidden="true"></span>' + esc(liveStateText()) + '</button>' +
+          '<button type="button" class="livepill-term ' + (S.live.quote && S.live.quote.code === code ? liveStateClass() : (S.live.enabled ? '' : 'paused')) + '" id="btnLivePause" type="button" aria-pressed="' + (S.live.enabled ? 'true' : 'false') + '" title="' + esc(livePillTitle()) + '"><span class="dot" aria-hidden="true"></span>' + esc(liveStateText()) + '</button>' +
         '</div></div>' +
         '<div class="metric"><small>적정주가 · 상승장 B안</small><div class="mv">' + (etf ? '<b class="num mut">—</b><em>' + etfKind + ' 해당 없음</em>' : val(fairTxt, 'cyan') + fairSub) + '</div></div>' +
         '<div class="metric"><small>괴리율 (현재가 ÷ 적정가 − 1)</small><div class="mv">' + val(gap === null ? null : fmtSigned(gap, 1, '%'), gapCls(gap)) + '</div></div>' +
@@ -1597,9 +1620,11 @@
     var prev = prevChartClose();
     var chg = lp !== null ? num(lq.changePct) : ((price !== null && price > 0 && prev !== null && prev > 0) ? (price / prev - 1) * 100 : null);
     var flCls = (S.live.flash && Date.now() < S.live.flash.until) ? (' rt-flash-' + S.live.flash.dir) : '';
+    var focusNxtLabel = liveNxtLabel(lq);
     el.innerHTML = '<span class="fname">' + esc(name) + '</span><span class="fcode">' + esc(code) + '</span>' +
       '<span class="fprice num' + flCls + '">' + (price === null ? '—' : fmt(price)) + '</span>' +
-      (chg === null ? '' : '<span class="fchg num ' + (chg > 0 ? 'g' : chg < 0 ? 'r' : '') + '">' + fmtSigned(chg, 2, '%') + '</span>');
+      (chg === null ? '' : '<span class="fchg num ' + (chg > 0 ? 'g' : chg < 0 ? 'r' : '') + '">' + fmtSigned(chg, 2, '%') + '</span>') +
+      (focusNxtLabel ? '<span class="fnxt">● ' + esc(focusNxtLabel) + '</span>' : '');
   }
 
   function openChartFocus(){

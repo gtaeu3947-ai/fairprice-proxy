@@ -1354,6 +1354,13 @@ html[data-theme="dark"] .favtoggle.on{color:#FF9F0A;border-color:rgba(255,159,10
 .livepill-term.paused{color:var(--ink3)}
 .livepill-term.closed .dot{background:var(--ink3);animation:none}
 .livepill-term.closed{color:var(--ink3)}
+/* NXT 프리마켓(08:00~08:50) · 애프터마켓(15:40~20:00) 활성 표시 */
+.livepill-term.nxt{color:var(--warn-fg)}
+.livepill-term.nxt .dot{background:var(--orange);animation:rtPulseNxt 1.6s ease-out infinite}
+@keyframes rtPulseNxt{0%{box-shadow:0 0 0 0 rgba(255,149,0,.55)}70%{box-shadow:0 0 0 5px rgba(255,149,0,0)}100%{box-shadow:0 0 0 0 rgba(255,149,0,0)}}
+@media (prefers-reduced-motion:reduce){.livepill-term.nxt .dot{animation:none}}
+.symid .nxtbadge{display:inline-flex;align-items:center;gap:3px;font-size:9.5px;font-weight:800;letter-spacing:.01em;line-height:1;padding:3px 6px;border-radius:999px;background:var(--warn-bg);color:var(--warn-fg);white-space:nowrap}
+.focus-title .fnxt{font-size:10.5px;font-weight:800;color:var(--warn-fg);background:var(--warn-bg);border-radius:999px;padding:2px 6px;line-height:1.2;white-space:nowrap}
 .metric b.rt-price{border:1.5px solid transparent;border-radius:4px;padding:0 3px;margin-left:-3px}
 .metric .rt-chip{font-size:9.5px;font-weight:800;letter-spacing:.02em;padding:2px 5px;border-radius:4px;background:var(--up-bg);color:var(--up-fg);flex:none}
 .metric .rt-chip.down{background:var(--down-bg);color:var(--down-fg)}

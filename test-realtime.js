@@ -57,21 +57,33 @@ const INDEX_SPEC = {
 
 let upstreamCalls = [];
 let upstreamMode = 'ok';   // ok | indexFail | stockFail | allFail
+let upstreamOverrides = {}; // code → datum 필드 덮어쓰기(프리/애프터마켓 등 상황 테스트용)
+let indexStatusOverride = null; // 테스트용 지수 marketStatus 덮어쓰기(프리마켓 PREOPEN 등)
 
 function fmtComma(n) { return Number(n).toLocaleString('en-US'); }
 function makeStockDatum(code) {
   const s = STOCK_SPEC[code];
   if (!s) return null;
-  return {
+  const o = upstreamOverrides[code] || {};
+  const price = o.price != null ? o.price : s.price;
+  const change = o.change != null ? o.change : s.change;
+  const pct = o.pct != null ? o.pct : s.pct;
+  const vol = o.vol != null ? o.vol : s.vol;
+  const status = o.status != null ? o.status : s.status;
+  const d = {
     itemCode: code, stockName: s.name, symbolCode: code,
-    closePrice: fmtComma(s.price), closePriceRaw: String(s.price),
-    compareToPreviousClosePrice: (s.change > 0 ? fmtComma(s.change) : fmtComma(s.change)),
-    compareToPreviousClosePriceRaw: String(s.change),
-    fluctuationsRatio: String(s.pct), fluctuationsRatioRaw: String(s.pct),
-    compareToPreviousPrice: { code: s.change > 0 ? '2' : (s.change < 0 ? '5' : '3'), name: s.change > 0 ? 'RISING' : (s.change < 0 ? 'FALLING' : 'UNCHANGED') },
-    accumulatedTradingVolume: fmtComma(s.vol), accumulatedTradingVolumeRaw: String(s.vol),
-    marketStatus: s.status, localTradedAt: '2026-12-21T13:27:45.406+09:00',
+    closePrice: fmtComma(price), closePriceRaw: String(price),
+    compareToPreviousClosePrice: fmtComma(change),
+    compareToPreviousClosePriceRaw: String(change),
+    fluctuationsRatio: String(pct), fluctuationsRatioRaw: String(pct),
+    compareToPreviousPrice: { code: change > 0 ? '2' : (change < 0 ? '5' : '3'), name: change > 0 ? 'RISING' : (change < 0 ? 'FALLING' : 'UNCHANGED') },
+    accumulatedTradingVolume: fmtComma(vol), accumulatedTradingVolumeRaw: String(vol),
+    marketStatus: status, localTradedAt: o.localTradedAt || '2026-12-21T13:27:45.406+09:00',
+    openPrice: o.openPrice, highPrice: o.highPrice, lowPrice: o.lowPrice,
   };
+  if (Object.prototype.hasOwnProperty.call(o, 'overMarketPriceInfo')) d.overMarketPriceInfo = o.overMarketPriceInfo;
+  if (Object.prototype.hasOwnProperty.call(o, 'integratedPriceInfo')) d.integratedPriceInfo = o.integratedPriceInfo;
+  return d;
 }
 function makeIndexDatum(code) {
   const s = INDEX_SPEC[code];
@@ -82,7 +94,7 @@ function makeIndexDatum(code) {
     compareToPreviousClosePrice: fmtComma(s.change), compareToPreviousClosePriceRaw: String(s.change),
     fluctuationsRatio: String(s.pct), fluctuationsRatioRaw: String(s.pct),
     accumulatedTradingVolume: Math.round(s.vol / 1000).toLocaleString('en-US') + '천주', accumulatedTradingVolumeRaw: String(s.vol),
-    marketStatus: 'OPEN', localTradedAt: '2026-12-21T13:27:44+09:00',
+    marketStatus: indexStatusOverride || 'OPEN', localTradedAt: '2026-12-21T13:27:44+09:00',
   };
 }
 
@@ -250,9 +262,10 @@ async function http(method, p, headers) {
     }
 
     const h0 = await http('GET', '/api/health');
-    check('/api/health — features.realtime · watchlistGroups · liveQuotePolling true · BUILD에 실시간/관심그룹',
-      h0.status === 200 && h0.json && h0.json.features.realtime === true && h0.json.features.watchlistGroups === true &&
-      h0.json.features.liveQuotePolling === true && /실시간 시세/.test(h0.json.build || '') && /관심그룹/.test(h0.json.build || ''), h0.json && h0.json.features);
+    check('/api/health — features.realtime · nxtOverMarket · watchlistGroups · liveQuotePolling true · BUILD에 NXT/실시간/관심그룹',
+      h0.status === 200 && h0.json && h0.json.features.realtime === true && h0.json.features.nxtOverMarket === true &&
+      h0.json.features.watchlistGroups === true &&
+      h0.json.features.liveQuotePolling === true && /NXT/.test(h0.json.build || '') && /실시간 시세/.test(h0.json.build || '') && /관심그룹/.test(h0.json.build || ''), h0.json && h0.json.features);
 
     const miss = await http('GET', '/api/realtime');
     check('codes 없음 → 400 · 안내 메시지', miss.status === 400 && miss.json && /codes/.test(miss.json.error || ''), miss.json);
@@ -298,7 +311,209 @@ async function http(method, p, headers) {
       r5.status === 200 && r5.json && r5.json.items['005930'] && r5.json.missing && r5.json.missing.indexOf('999999') >= 0, r5.json && r5.json.missing);
   }
 
-  console.log('\n[5] 화면 정적 검사 — watchlist.html · terminal.html · terminal-shell.css');
+  console.log('\n[5] NXT 프리·애프터마켓 통합시세 — overMarketPriceInfo 파싱·활성가 전환·3초 폴링');
+
+  {
+    // 네이버 실시간 폴링 응답 모양(2026-12-22 08:13 KST 실측 기반)
+    function preDatum(code, name, krxPrice, over, extra) {
+      return Object.assign({
+        itemCode: code, stockName: name, symbolCode: code,
+        closePrice: fmtComma(krxPrice), closePriceRaw: String(krxPrice),
+        compareToPreviousClosePrice: '0', compareToPreviousClosePriceRaw: '0',
+        fluctuationsRatio: '0.00', fluctuationsRatioRaw: '0.00',
+        compareToPreviousPrice: { code: '3', text: '보합', name: 'UNCHANGED' },
+        openPrice: '-', highPrice: '-', lowPrice: '-',
+        accumulatedTradingVolume: '-', accumulatedTradingVolumeRaw: '',
+        marketStatus: 'PREOPEN', localTradedAt: '2026-12-22T08:13:19.242+09:00',
+        overMarketPriceInfo: over,
+      }, extra || {});
+    }
+    const samOver = {
+      tradingSessionType: 'PRE_MARKET', overMarketStatus: 'OPEN',
+      overPrice: '184,800', openPrice: '183,000', highPrice: '184,900', lowPrice: '182,500',
+      compareToPreviousPrice: { code: '5', text: '하락', name: 'FALLING' },
+      compareToPreviousClosePrice: '-800', fluctuationsRatio: '-0.43',
+      accumulatedTradingVolume: '620,913', accumulatedTradingValue: '1,144억',
+      accumulatedTradingVolumeRaw: '620913', accumulatedTradingValueRaw: '114400000000',
+      localTradedAt: '2026-12-22T08:13:19.242906+09:00',
+    };
+    const jhOver = {
+      tradingSessionType: 'PRE_MARKET', overMarketStatus: 'OPEN',
+      overPrice: '25,950', openPrice: '23,800', highPrice: '26,100', lowPrice: '23,600',
+      compareToPreviousPrice: { code: '2', text: '상승', name: 'RISING' },
+      compareToPreviousClosePrice: '2,400', fluctuationsRatio: '10.19',
+      accumulatedTradingVolume: '1,055,774', accumulatedTradingValue: '2,730억',
+      localTradedAt: '2026-12-22T08:13:10.000+09:00',
+    };
+    const preJson = {
+      datas: [
+        preDatum('005930', '삼성전자', 185600, samOver, {
+          integratedPriceInfo: { openPrice: '183,000', highPrice: '184,900', lowPrice: '182,500', accumulatedTradingVolume: '620,913', accumulatedTradingVolumeRaw: '620913', accumulatedTradingValue: '1,144억', accumulatedTradingValueRaw: '114400000000' },
+        }),
+        preDatum('010130', '자화전자', 23550, jhOver),
+        preDatum('133690', 'TIGER 미국나스닥100', 165150, null, { integratedPriceInfo: null }),
+      ],
+      time: '20261222081319',
+    };
+    const pre = server.parseNaverRealtimeItems(preJson, 'stock');
+    const sam = pre.items['005930'];
+    check('PRE_MARKET + OPEN (삼성전자) — NXT 체결가 184,800·−800·−0.43%·거래량 620,913을 활성 표시가로',
+      sam && sam.isNxtActive === true && sam.isOverMarket === true && sam.session === 'PRE_MARKET' &&
+      sam.sessionLabel === '프리마켓' && sam.marketLabel === '프리마켓' &&
+      sam.price === 184800 && sam.change === -800 && near(sam.changePct, -0.43) && sam.volume === 620913 && sam.direction === 'down' &&
+      sam.open === 183000 && sam.high === 184900 && sam.low === 182500 &&
+      sam.overPrice === 184800 && sam.overChange === -800 && near(sam.overChangePct, -0.43) && sam.overVolume === 620913 &&
+      sam.overTradingValue === 114400000000 && sam.overMarketStatus === 'OPEN' && sam.tradingSessionType === 'PRE_MARKET', sam);
+    check('PRE_MARKET (삼성전자) — KRX 정규장 값 보존: krxPrice 185,600 · krxChange 0 · krxMarketStatus PREOPEN · marketStatus PREOPEN(유지)',
+      sam && sam.krxPrice === 185600 && sam.krxChange === 0 && sam.krxChangePct === 0 && sam.krxMarketStatus === 'PREOPEN' &&
+      sam.marketStatus === 'PREOPEN' && sam.tradedAt === '2026-12-22T08:13:19.242906+09:00' && sam.krxTradedAt === '2026-12-22T08:13:19.242+09:00', sam);
+    check('PRE_MARKET (삼성전자) — integratedPriceInfo 통합 OHLCV·통합가·거래대금',
+      sam && sam.integrated && sam.integrated.open === 183000 && sam.integrated.high === 184900 && sam.integrated.low === 182500 &&
+      sam.integrated.volume === 620913 && sam.integrated.tradingValue === 114400000000 && sam.integratedPrice === 184800, sam && sam.integrated);
+    const jh = pre.items['010130'];
+    check('PRE_MARKET + OPEN (자화전자 상승) — 25,950·+2,400·+10.19%·direction up·프리마켓',
+      jh && jh.isNxtActive === true && jh.price === 25950 && jh.change === 2400 && near(jh.changePct, 10.19) &&
+      jh.direction === 'up' && jh.sessionLabel === '프리마켓' && jh.overTradingValue === 273000000000, jh);
+    const etf = pre.items['133690'];
+    check('overMarketPriceInfo null (ETF 133690) — isNxtActive false · isOverMarket false · KRX 165,150 표시 · 장전(프리마켓 아님)',
+      etf && etf.isNxtActive === false && etf.isOverMarket === false && etf.overPrice === null && etf.overMarketStatus === null &&
+      etf.price === 165150 && etf.session === 'PREOPEN' && etf.sessionLabel === '장전' && etf.integrated === null, etf);
+
+    // AFTER_MARKET(15:40~20:00): KRX는 CLOSE, NXT가 OPEN
+    const afterOver = {
+      tradingSessionType: 'AFTER_MARKET', overMarketStatus: 'OPEN',
+      overPrice: '184,300', openPrice: '185,600', highPrice: '185,900', lowPrice: '184,100',
+      compareToPreviousPrice: { code: '5', text: '하락', name: 'FALLING' },
+      compareToPreviousClosePrice: '-1,300', fluctuationsRatio: '-0.70',
+      accumulatedTradingVolumeRaw: '310,500', accumulatedTradingValueRaw: '572400000000',
+      localTradedAt: '2026-12-22T15:41:05.000+09:00',
+    };
+    const afterDatum = {
+      itemCode: '005930', stockName: '삼성전자', symbolCode: '005930',
+      closePrice: '185,600', closePriceRaw: '185600',
+      compareToPreviousClosePrice: '4,000', compareToPreviousClosePriceRaw: '4000',
+      fluctuationsRatio: '2.20', fluctuationsRatioRaw: '2.20',
+      accumulatedTradingVolumeRaw: '10601659', marketStatus: 'CLOSE',
+      localTradedAt: '2026-12-22T15:30:00.000+09:00', overMarketPriceInfo: afterOver,
+    };
+    const afterItem = server.parseNaverRealtimeItems({ datas: [afterDatum], time: '20261222154105' }, 'stock').items['005930'];
+    check('AFTER_MARKET + OPEN(CLOSE) — NXT 184,300·−1,300·−0.70% 활성 · session AFTER_MARKET · 애프터마켓 · KRX(+4,000·2.20%) 보존',
+      afterItem && afterItem.isNxtActive === true && afterItem.session === 'AFTER_MARKET' && afterItem.sessionLabel === '애프터마켓' &&
+      afterItem.price === 184300 && afterItem.change === -1300 && near(afterItem.changePct, -0.70) && afterItem.direction === 'down' &&
+      afterItem.volume === 310500 && afterItem.krxPrice === 185600 && afterItem.krxChange === 4000 && near(afterItem.krxChangePct, 2.20) &&
+      afterItem.krxMarketStatus === 'CLOSE' && afterItem.marketStatus === 'CLOSE' &&
+      afterItem.overMarketStatus === 'OPEN' && afterItem.tradingSessionType === 'AFTER_MARKET' &&
+      afterItem.overTradingValue === 572400000000, afterItem);
+
+    // REGULAR (KRX OPEN) — overMarketPriceInfo가 있어도 KRX 체결가 유지
+    const regDatum = {
+      itemCode: '005930', stockName: '삼성전자', symbolCode: '005930',
+      closePrice: '182,100', closePriceRaw: '182100',
+      compareToPreviousClosePrice: '4,000', compareToPreviousClosePriceRaw: '4000',
+      fluctuationsRatio: '2.25', fluctuationsRatioRaw: '2.25',
+      accumulatedTradingVolumeRaw: '10601659', marketStatus: 'OPEN',
+      localTradedAt: '2026-12-22T10:00:00.000+09:00',
+      overMarketPriceInfo: { tradingSessionType: 'REGULAR', overMarketStatus: 'OPEN', overPrice: '182,200', compareToPreviousClosePrice: '4,100', fluctuationsRatio: '2.30', accumulatedTradingVolumeRaw: '10700000' },
+    };
+    const regItem = server.parseNaverRealtimeItems({ datas: [regDatum], time: '20261222100000' }, 'stock').items['005930'];
+    check('REGULAR(OPEN) — KRX 182,100·+4,000·+2.25%를 활성 표시가로 유지 · isNxtActive false · session REGULAR · 정규장',
+      regItem && regItem.isNxtActive === false && regItem.isOverMarket === true && regItem.session === 'REGULAR' &&
+      regItem.sessionLabel === '정규장' && regItem.price === 182100 && regItem.change === 4000 && near(regItem.changePct, 2.25) &&
+      regItem.volume === 10601659 && regItem.krxPrice === 182100 && regItem.marketStatus === 'OPEN', regItem);
+    const regNoOver = server.parseNaverRealtimeItems({ datas: [Object.assign({}, regDatum, { overMarketPriceInfo: null })], time: '20261222100000' }, 'stock').items['005930'];
+    check('REGULAR(OPEN) + overMarketPriceInfo null — 정규장 그대로',
+      regNoOver && regNoOver.isNxtActive === false && regNoOver.isOverMarket === false && regNoOver.sessionLabel === '정규장' && regNoOver.price === 182100, regNoOver);
+
+    // overMarketStatus가 OPEN이 아니면 NXT로 전환하지 않는다
+    const closedOver = JSON.parse(JSON.stringify(preJson));
+    closedOver.datas[0].overMarketPriceInfo.overMarketStatus = 'CLOSED';
+    const closedItem = server.parseNaverRealtimeItems(closedOver, 'stock').items['005930'];
+    check('overMarketStatus !== OPEN(CLOSED) — NXT 전환 안 함 · KRX 185,600 표시 · 장전 · overPrice는 보존',
+      closedItem && closedItem.isNxtActive === false && closedItem.isOverMarket === false &&
+      closedItem.price === 185600 && closedItem.change === 0 && closedItem.session === 'PREOPEN' && closedItem.sessionLabel === '장전' &&
+      closedItem.overMarketStatus === 'CLOSED' && closedItem.overPrice === 184800, closedItem);
+
+    // overPrice가 '-'이면 유효하지 않아 NXT 전환 안 함
+    const noPriceOver = JSON.parse(JSON.stringify(preJson));
+    noPriceOver.datas[0].overMarketPriceInfo.overPrice = '-';
+    const noPriceItem = server.parseNaverRealtimeItems(noPriceOver, 'stock').items['005930'];
+    check('overPrice 무효(-) — isNxtActive false · KRX 표시 유지',
+      noPriceItem && noPriceItem.isNxtActive === false && noPriceItem.price === 185600 && noPriceItem.overPrice === null, noPriceItem);
+
+    // 지수는 NXT 대상이 아니다
+    const idx = server.parseNaverRealtimeItems({ datas: [{ itemCode: 'KOSPI', stockName: '코스피', symbolCode: 'KOSPI', closePrice: '5,290.34', closePriceRaw: '5290.34', compareToPreviousClosePrice: '0', compareToPreviousClosePriceRaw: '0', fluctuationsRatio: '0.00', fluctuationsRatioRaw: '0.00', marketStatus: 'PREOPEN', localTradedAt: '2026-12-22T08:13:00+09:00' }] }, 'index').items.KOSPI;
+    check('지수 KOSPI — PREOPEN 장전 · isNxtActive false · KRX 지수 변동 없음(가짜 변동 없음)',
+      idx && idx.isNxtActive === false && idx.isOverMarket === false && idx.session === 'PREOPEN' && idx.sessionLabel === '장전' &&
+      idx.price === 5290.34 && idx.change === 0 && idx.marketStatus === 'PREOPEN', idx);
+
+    // 최상위 요약 + 3초 폴링 유지 (프리마켓 08:00~08:50 · 애프터마켓 15:40~20:00)
+    server.__clearRealtimeCache();
+    upstreamCalls = [];
+    upstreamMode = 'ok';
+    indexStatusOverride = 'PREOPEN';
+    upstreamOverrides = {
+      '005930': {
+        status: 'PREOPEN', price: 185600, change: 0, pct: 0, vol: 0,
+        openPrice: '-', highPrice: '-', lowPrice: '-',
+        overMarketPriceInfo: samOver,
+      },
+      '000660': {
+        status: 'PREOPEN', price: 1247000, change: 0, pct: 0, vol: 0,
+        openPrice: '-', highPrice: '-', lowPrice: '-',
+        overMarketPriceInfo: {
+          tradingSessionType: 'PRE_MARKET', overMarketStatus: 'OPEN',
+          overPrice: '1,232,000', openPrice: '1,238,000', highPrice: '1,238,000', lowPrice: '1,226,000',
+          compareToPreviousClosePrice: '-15,000', fluctuationsRatio: '-1.20',
+          accumulatedTradingVolumeRaw: '56000', accumulatedTradingValueRaw: '69000000000',
+          localTradedAt: '2026-12-22T08:13:12.000+09:00',
+        },
+      },
+      '133690': {
+        status: 'PREOPEN', price: 165150, change: 0, pct: 0, vol: 0,
+        overMarketPriceInfo: null,
+      },
+    };
+    const pq = await server.getRealtimeQuotes(['005930', '000660', '133690', 'KOSPI']);
+    check('프리마켓 배치(08:00~08:50) — pollMs 3000 유지 · 시장 전체 nxtActive true · nxtSession PRE_MARKET · 지수는 PREOPEN 그대로',
+      pq.pollMs === 3000 && pq.nxtActive === true && pq.nxtSession === 'PRE_MARKET' &&
+      pq.marketStatus === 'PREOPEN' && pq.items.KOSPI.sessionLabel === '장전' &&
+      pq.items['005930'].isNxtActive === true && pq.items['000660'].isNxtActive === true && pq.items['133690'].isNxtActive === false,
+      { pollMs: pq.pollMs, nxtActive: pq.nxtActive, nxtSession: pq.nxtSession, ms: pq.marketStatus });
+    const pq2 = await server.getRealtimeQuotes(['005930', '000660', '133690', 'KOSPI']);
+    check('프리마켓 1.5초 마이크로 캐시 히트도 pollMs 3000 · nxtActive 유지 (장마감 스로틀 없음)',
+      pq2.cached === true && pq2.pollMs === 3000 && pq2.nxtActive === true && pq2.items['005930'].price === 184800, { cached: pq2.cached, pollMs: pq2.pollMs });
+
+    server.__clearRealtimeCache();
+    const rNxt = await http('GET', '/api/realtime?codes=005930,000660,133690,KOSPI');
+    check('HTTP /api/realtime 프리마켓 — 200 · nxtActive true · nxtSession PRE_MARKET · pollMs 3000 · 삼성전자 184,800·프리마켓 · ETF 장전',
+      rNxt.status === 200 && rNxt.json && rNxt.json.pollMs === 3000 && rNxt.json.marketStatus === 'PREOPEN' &&
+      rNxt.json.nxtActive === true && rNxt.json.nxtSession === 'PRE_MARKET' &&
+      rNxt.json.items['005930'].price === 184800 && rNxt.json.items['005930'].sessionLabel === '프리마켓' &&
+      rNxt.json.items['000660'].price === 1232000 && rNxt.json.items['133690'].price === 165150 && rNxt.json.items['133690'].sessionLabel === '장전',
+      rNxt.json && { pollMs: rNxt.json.pollMs, nxtActive: rNxt.json.nxtActive, nxtSession: rNxt.json.nxtSession, ms: rNxt.json.marketStatus });
+
+    server.__clearRealtimeCache();
+    upstreamOverrides = {
+      '005930': {
+        status: 'CLOSE', price: 185600, change: 4000, pct: 2.20, vol: 10601659,
+        localTradedAt: '2026-12-22T15:30:00.000+09:00',
+        overMarketPriceInfo: afterOver,
+      },
+    };
+    const rAfter = await http('GET', '/api/realtime?codes=005930');
+    check('HTTP /api/realtime 애프터마켓(15:40~20:00) — CLOSE에서도 nxtActive true · AFTER_MARKET · 애프터마켓 · pollMs 3000',
+      rAfter.status === 200 && rAfter.json && rAfter.json.marketStatus === 'CLOSE' && rAfter.json.nxtActive === true &&
+      rAfter.json.nxtSession === 'AFTER_MARKET' && rAfter.json.pollMs === 3000 &&
+      rAfter.json.items['005930'].price === 184300 && rAfter.json.items['005930'].sessionLabel === '애프터마켓' &&
+      rAfter.json.items['005930'].krxPrice === 185600, rAfter.json && { ms: rAfter.json.marketStatus, nxt: rAfter.json.nxtActive, s: rAfter.json.nxtSession });
+
+    server.__clearRealtimeCache();
+    upstreamOverrides = {};
+    indexStatusOverride = null;
+    upstreamMode = 'ok';
+  }
+
+  console.log('\n[6] 화면 정적 검사 — watchlist.html · terminal.html · terminal-shell.css');
 
   {
     const wl = fs.readFileSync(path.join(__dirname, 'public', 'watchlist.html'), 'utf8');
@@ -339,6 +554,20 @@ async function http(method, p, headers) {
     check('terminal-shell.css — rt-flash-up/down 애니메이션 · favtoggle · livepill-term',
       css.includes('.rt-flash-up{') && css.includes('.rt-flash-down{') && css.includes('@keyframes fpFlashUp') &&
       css.includes('@keyframes fpFlashDown') && css.includes('.favtoggle{') && css.includes('.livepill-term{'));
+
+    // NXT 프리·애프터마켓 통합시세 UI
+    check('terminal.html — NXT 활성 표시: isNxtActive·sessionLabel·프리마켓·애프터마켓 배지·nxtbadge·liveNxtLabel',
+      term.includes('isNxtActive') && term.includes('sessionLabel') && term.includes('liveNxtLabel') &&
+      term.includes('애프터마켓') && term.includes('프리마켓') && term.includes('nxtbadge') &&
+      term.includes('NXT ' + "' + (nxtLabel") && term.includes('livePillTitle') &&
+      term.includes('(price / up.fair - 1) * 100'));
+    check('watchlist.html — NXT 활성 표시: nxtActive·nxtSession·프리/애프터 배지(b-nxt)·애프터마켓 배지·실시간 필 nxt',
+      wl.includes('nxtActive') && wl.includes('nxtSession') && wl.includes('b-nxt') &&
+      wl.includes("'애프터'") && wl.includes("'프리'") && wl.includes('애프터마켓') && wl.includes('프리마켓') &&
+      wl.includes('renderLivePill') && wl.includes('wl-livepill.nxt'));
+    check('terminal-shell.css — NXT 프리/애프터 배지·앰버 펄스(livepill-term.nxt · nxtbadge · fnxt · rtPulseNxt)',
+      css.includes('.livepill-term.nxt{') && css.includes('.livepill-term.nxt .dot{') &&
+      css.includes('@keyframes rtPulseNxt') && css.includes('.symid .nxtbadge{') && css.includes('.focus-title .fnxt{'));
   }
 
   console.log('\n────────────────────────────────────────');

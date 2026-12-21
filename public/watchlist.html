@@ -53,6 +53,10 @@ html[data-theme="dark"]{
 .wl-livepill .dot{width:7px;height:7px;border-radius:50%;background:var(--wl-flat);flex:none}
 .wl-livepill.on:not(.closed) .dot{background:var(--wl-green);animation:wlPulse 1.6s ease-out infinite}
 .wl-livepill.on.closed .dot{background:var(--wl-flat);animation:none}
+.wl-livepill.nxt{border-color:var(--warn-bd);color:var(--warn-fg)}
+.wl-livepill.nxt .dot{background:var(--orange);animation:wlPulseNxt 1.6s ease-out infinite}
+@keyframes wlPulseNxt{0%{box-shadow:0 0 0 0 rgba(255,149,0,.55)}70%{box-shadow:0 0 0 6px rgba(255,149,0,0)}100%{box-shadow:0 0 0 0 rgba(255,149,0,0)}}
+@media (prefers-reduced-motion:reduce){.wl-livepill.nxt .dot{animation:none}}
 .wl-livepill.paused{border-color:var(--line3);color:var(--ink3)}
 .wl-livepill .sub{font-size:9.5px;font-weight:600;color:var(--ink3)}
 @keyframes wlPulse{0%{box-shadow:0 0 0 0 rgba(52,199,89,.55)}70%{box-shadow:0 0 0 6px rgba(52,199,89,0)}100%{box-shadow:0 0 0 0 rgba(52,199,89,0)}}
@@ -79,6 +83,7 @@ html[data-theme="dark"]{
 .qbadge{flex:none;font-size:8.5px;font-weight:800;line-height:1;padding:2.5px 4px;border-radius:4px;letter-spacing:.01em}
 .qbadge.b-etf{background:var(--fair-bg);color:var(--fair-fg)}
 .qbadge.b-man{background:var(--warn-bg);color:var(--warn-fg)}
+.qbadge.b-nxt{background:var(--warn-bg);color:var(--warn-fg);border:1px solid var(--warn-bd)}
 .qpricecol{display:flex;flex-direction:column;align-items:flex-end;gap:1px;min-width:66px}
 .qprice{font-size:15.5px;font-weight:700;letter-spacing:-.02em;line-height:1.25;color:var(--ink);padding:1px 4px;border-radius:4px;border:1.5px solid transparent;white-space:nowrap}
 .qprice.up{color:var(--wl-up)} .qprice.down{color:var(--wl-down)} .qprice.flat{color:var(--ink)}
@@ -207,6 +212,7 @@ body.wl-modal-open{overflow:hidden}
 
     <div class="wl-footnote">
       실시간 시세는 네이버 증권 폴링 API를 서버(<code>api/realtime</code>)에서 3초마다 조회한 값이며 거래소 체결가와 최대 수 초 차이가 날 수 있습니다.
+      NXT 프리마켓(08:00~08:50)·애프터마켓(15:40~20:00)에는 KRX 정규장 밖에서 NXT 통합시세로 자동 전환되어 <b>프리</b>/<b>애프터</b> 배지가 붙습니다(ETF·비대상 종목은 KRX 표시 유지).
       관심그룹은 이 기기의 브라우저(localStorage <code>fp_fav_groups_v1</code>)에만 저장되고 서버로 전송되지 않습니다.
       종목 행을 누르면 터미널에서 차트·적정주가를 바로 엽니다. 투자 권유가 아닙니다.
     </div>
@@ -403,7 +409,7 @@ body.wl-modal-open{overflow:hidden}
     // 실시간 관심그룹
     groups: [], activeId: null, sort: 'custom', live: true, edit: false,
     quotes: {}, lastPrice: {}, flash: {}, pollMs: POLL_DEFAULT_MS,
-    meta: { asOf: null, marketStatus: null },
+    meta: { asOf: null, marketStatus: null, nxtActive: false, nxtSession: null },
     polledCodesKey: '', err: null, suppressClickUntil: 0,
     addResults: [], addOpen: false, grpOpen: false, confirmDelId: null, grpSeq: 0,
     // 기존 카테고리(서버) 관심종목 · 장중 신호
@@ -554,13 +560,18 @@ body.wl-modal-open{overflow:hidden}
     $('btnWlAdd').title = custom ? (activeName() + '에 종목 추가') : '첫 관심그룹에 종목 추가';
   }
 
+  function nxtActiveLabel(){
+    return S.meta.nxtSession === 'AFTER_MARKET' ? '애프터마켓' : '프리마켓';
+  }
   function renderLivePill(){
     var btn = $('btnLiveToggle');
     var ms = S.meta.marketStatus;
     var open = ms === 'OPEN';
+    var nxtOn = !!(S.live && !open && S.meta.nxtActive);
     btn.classList.toggle('on', S.live && open);
+    btn.classList.toggle('nxt', nxtOn);
     btn.classList.toggle('paused', !S.live);
-    btn.classList.toggle('closed', S.live && !open);
+    btn.classList.toggle('closed', S.live && !open && !nxtOn);
     btn.setAttribute('aria-pressed', S.live ? 'true' : 'false');
     if (!S.live){
       $('liveLabel').textContent = '일시정지';
@@ -570,6 +581,10 @@ body.wl-modal-open{overflow:hidden}
       $('liveLabel').textContent = '실시간';
       $('liveSub').textContent = 'LIVE 3초';
       btn.title = '장중 실시간 시세 (3초) — 눌러서 일시정지';
+    } else if (nxtOn){
+      $('liveLabel').textContent = nxtActiveLabel();
+      $('liveSub').textContent = 'LIVE 3초';
+      btn.title = 'NXT ' + nxtActiveLabel() + ' 실시간 시세 (3초) — 눌러서 일시정지';
     } else {
       var lbl = ms === 'PREOPEN' ? '장전' : (ms === 'AFTER' ? '시간외' : (ms ? '장마감' : '대기'));
       $('liveLabel').textContent = lbl;
@@ -643,6 +658,11 @@ body.wl-modal-open{overflow:hidden}
     if (at === 'etf') badge = '<span class="qbadge b-etf">ETF</span>';
     else if (at === 'etn') badge = '<span class="qbadge b-etf">ETN</span>';
     else if (it.managed) badge = '<span class="qbadge b-man">관</span>';
+    var nxtBadge = '';
+    if (q && q.isNxtActive){
+      var nxtShort = q.session === 'AFTER_MARKET' ? '애프터' : '프리';
+      nxtBadge = '<span class="qbadge b-nxt" title="NXT ' + esc(q.sessionLabel || (q.session === 'AFTER_MARKET' ? '애프터마켓' : '프리마켓')) + ' 통합시세">' + nxtShort + '</span>';
+    }
 
     var now = Date.now();
     var fl = S.flash[code];
@@ -666,7 +686,7 @@ body.wl-modal-open{overflow:hidden}
     }
     return '<div class="' + rowCls + '"' + attrs + '>' +
       '<span class="qbar ' + dir + '" aria-hidden="true"><i></i></span>' +
-      '<div class="qnamebox"><span class="qname">' + esc(name) + '</span>' + badge + '</div>' +
+      '<div class="qnamebox"><span class="qname">' + esc(name) + '</span>' + nxtBadge + badge + '</div>' +
       '<div class="qpricecol"><span class="qprice num ' + dir + flashCls + '">' + priceTxt + '</span><span class="qvol num">' + (volTxt || '&nbsp;') + '</span></div>' +
       '<div class="qchgcol ' + dir + '"><span class="qchg num">' + changeTxt + '</span><span class="qpct num">' + pctTxt + '</span></div>' +
       editHtml +
@@ -703,6 +723,7 @@ body.wl-modal-open{overflow:hidden}
   function applyQuotes(json){
     var items = (json && json.items) || {};
     var now = Date.now();
+    var anyNxt = false, nxtSession = null;
     Object.keys(items).forEach(function(code){
       var q = items[code];
       if (!q || num(q.price) === null) return;
@@ -716,10 +737,16 @@ body.wl-modal-open{overflow:hidden}
       }
       if (S.flash[code] && now >= S.flash[code].until) delete S.flash[code];
       S.quotes[code] = q;
+      if (q.isNxtActive){
+        anyNxt = true;
+        if (!nxtSession || q.session === 'PRE_MARKET') nxtSession = q.session || 'PRE_MARKET';
+      }
     });
     if (json && json.pollMs) S.pollMs = Number(json.pollMs) || POLL_DEFAULT_MS;
     S.meta.asOf = (json && json.asOf) || S.meta.asOf;
     S.meta.marketStatus = (json && json.marketStatus) || null;
+    S.meta.nxtActive = anyNxt || !!(json && json.nxtActive);
+    S.meta.nxtSession = (json && json.nxtSession) || nxtSession;
   }
   function pollRealtime(){
     if (!S.live) return;
