@@ -4510,6 +4510,235 @@ app.get('/api/market-strip', async (req, res) => {
   res.json(payload);
 });
 
+/* ───────────────────────── 실시간 시세 (네이버 폴링 · 공개) ─────────────────────────
+ *
+ * 증권플러스 관심종목처럼 3초 간격으로 바뀌는 현재가를 보여주기 위한 배치 시세 API.
+ * Render는 토스증권 Open API 허용 IP(13.237.41.53)가 아니라서 토스를 직접 못 부르므로,
+ * 공개 네이버 폴링 API를 서버에서 대신 호출한다. 주식·ETF·ETN(6자리 영숫자)과
+ * KOSPI·KOSDAQ 지수를 한 번에 받아 오고, 동시 접속자가 매 3초 몰려도 네이버를 두드리지
+ * 않도록 짧은 인메모리 마이크로 캐시(1.5초)를 둔다.
+ *
+ *   GET /api/realtime?codes=005930,000660,KOSPI,KOSDAQ
+ *   → { asOf, marketStatus, pollMs: 3000, items: { "005930": { code, name, price, change, changePct, volume, direction, assetType }, ... } }
+ */
+const REALTIME_POLL_MS = 3000;
+const REALTIME_CACHE_MS = 1500;
+const REALTIME_MAX_CODES = 50;
+const REALTIME_INDEX_CODES = new Set(['KOSPI', 'KOSDAQ']);
+const REALTIME_KNOWN_ETFS = new Set([
+  ...SEARCH_SEED_ETFS.map(x => String(x[0]).toUpperCase()),
+  '0162Z0', '069500', '102110', '133690', '411060',
+]);
+const realtimeCache = new Map();
+const REALTIME_HEADERS = {
+  'User-Agent': UA,
+  'Accept': 'application/json, text/plain, */*',
+  'Accept-Language': 'ko-KR,ko;q=0.9',
+  Referer: 'https://finance.naver.com/',
+};
+
+function realtimeCacheGet(key) {
+  const hit = realtimeCache.get(key);
+  if (hit && Date.now() - hit.t < REALTIME_CACHE_MS) return hit.v;
+  realtimeCache.delete(key);
+  return null;
+}
+function realtimeCacheSet(key, v) {
+  realtimeCache.set(key, { t: Date.now(), v });
+  if (realtimeCache.size > 200) realtimeCache.delete(realtimeCache.keys().next().value);
+}
+
+/** codes 파라미터(문자열·배열) → 검증된 코드 목록. 1~6자리 숫자는 0을 채우고, 영문 포함 6자리는 대문자로. */
+function normalizeRealtimeCodes(raw) {
+  const parts = Array.isArray(raw) ? raw : String(raw == null ? '' : raw).split(',');
+  const out = [];
+  const invalid = [];
+  const seen = new Set();
+  for (const part of parts) {
+    const s = String(part == null ? '' : part).trim().toUpperCase();
+    if (!s) continue;
+    let code = null;
+    if (REALTIME_INDEX_CODES.has(s)) code = s;
+    else if (/^\d{1,6}$/.test(s)) code = s.padStart(6, '0');
+    else if (/^[0-9A-Z]{6}$/.test(s) && /\d/.test(s)) code = s;
+    if (!code) { if (invalid.length < 50) invalid.push(s); continue; }
+    if (seen.has(code)) continue;
+    seen.add(code);
+    if (out.length < REALTIME_MAX_CODES) out.push(code);
+    else if (!invalid.includes('__truncated__')) invalid.push('__truncated__');
+  }
+  const truncated = invalid.includes('__truncated__');
+  return { codes: out, invalid: invalid.filter(x => x !== '__truncated__'), truncated };
+}
+
+/** ETF/ETN 구분은 검색 카탈로그가 있으면 그걸 쓰고, 없으면 주요 ETF 목록·영숫자 코드 규칙으로 추정한다. */
+function realtimeAssetType(code) {
+  const c = String(code || '').toUpperCase();
+  if (REALTIME_INDEX_CODES.has(c)) return 'index';
+  try {
+    if (searchCatalogue && searchCatalogue.byCode && searchCatalogue.byCode.has(c)) {
+      const item = searchCatalogue.byCode.get(c);
+      if (item && item.assetType) return item.assetType;
+    }
+  } catch { /* 카탈로그 미빌드 무시 */ }
+  if (REALTIME_KNOWN_ETFS.has(c)) return 'etf';
+  if (/[A-Z]/.test(c)) return 'etf';   // 신형 영숫자 ETF 코드(0162Z0 등)
+  return 'stock';
+}
+
+/** 네이버 폴링 응답(time "20261221132713" KST)을 ISO 8601로 바꾼다. */
+function naverPollingTimeToIso(t) {
+  const s = String(t == null ? '' : t).trim();
+  if (!/^\d{14}$/.test(s)) return null;
+  return s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8) + 'T' +
+    s.slice(8, 10) + ':' + s.slice(10, 12) + ':' + s.slice(12, 14) + '+09:00';
+}
+
+function parseNaverRealtimeItems(json, kind) {
+  const datas = json && Array.isArray(json.datas) ? json.datas : [];
+  const items = {};
+  let latestTradedAt = null;
+  for (const d of datas) {
+    if (!d || typeof d !== 'object') continue;
+    const code = String(d.symbolCode || d.itemCode || '').trim().toUpperCase();
+    if (!code) continue;
+    const isIndex = kind === 'index' || REALTIME_INDEX_CODES.has(code);
+    const price = toNum(d.closePriceRaw != null ? d.closePriceRaw : d.closePrice);
+    if (price == null) continue;
+    let change = toNum(d.compareToPreviousClosePriceRaw != null ? d.compareToPreviousClosePriceRaw : d.compareToPreviousClosePrice);
+    if (change == null) change = 0;
+    let changePct = toNum(d.fluctuationsRatioRaw != null ? d.fluctuationsRatioRaw : d.fluctuationsRatio);
+    if (changePct == null) {
+      const prev = price - change;
+      changePct = prev > 0 ? (change / prev) * 100 : 0;
+    }
+    const vol = toNum(d.accumulatedTradingVolumeRaw != null ? d.accumulatedTradingVolumeRaw : d.accumulatedTradingVolume);
+    const direction = change > 0 ? 'up' : (change < 0 ? 'down' : 'flat');
+    items[code] = {
+      code,
+      name: String(d.stockName || d.name || code).trim(),
+      price,
+      change,
+      changePct,
+      volume: vol == null ? null : vol,
+      direction,
+      assetType: isIndex ? 'index' : realtimeAssetType(code),
+      marketStatus: d.marketStatus ? String(d.marketStatus).toUpperCase() : null,
+      tradedAt: d.localTradedAt || null,
+    };
+    if (d.localTradedAt && (!latestTradedAt || String(d.localTradedAt) > latestTradedAt)) latestTradedAt = String(d.localTradedAt);
+  }
+  return { items, time: naverPollingTimeToIso(json && json.time), latestTradedAt };
+}
+
+async function fetchNaverRealtimeGroup(kind, codes) {
+  const url = 'https://polling.finance.naver.com/api/realtime/domestic/' + kind + '/' + codes.map(encodeURIComponent).join(',');
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch { /* 무시 */ } }, 6000) : null;
+  try {
+    const r = await fetch(url, { headers: REALTIME_HEADERS, signal: ctrl ? ctrl.signal : undefined });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const text = await r.text();
+    let j;
+    try { j = JSON.parse(text); } catch { throw new Error('JSON 아님: ' + text.slice(0, 80)); }
+    return j;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function pickMarketStatus(items) {
+  const vals = Object.keys(items).map(k => items[k] && items[k].marketStatus).filter(Boolean);
+  if (!vals.length) return null;
+  if (vals.includes('OPEN')) return 'OPEN';
+  if (vals.includes('PREOPEN')) return 'PREOPEN';
+  if (vals.includes('AFTER')) return 'AFTER';
+  return vals[0];
+}
+
+async function getRealtimeQuotes(codes) {
+  const key = codes.slice().sort().join(',');
+  const hit = realtimeCacheGet(key);
+  if (hit) return { ...hit, cached: true };
+
+  const stockCodes = codes.filter(c => !REALTIME_INDEX_CODES.has(c));
+  const indexCodes = codes.filter(c => REALTIME_INDEX_CODES.has(c));
+  const jobs = [];
+  if (stockCodes.length) jobs.push({ kind: 'stock', codes: stockCodes, p: fetchNaverRealtimeGroup('stock', stockCodes) });
+  if (indexCodes.length) jobs.push({ kind: 'index', codes: indexCodes, p: fetchNaverRealtimeGroup('index', indexCodes) });
+
+  const settled = await Promise.allSettled(jobs.map(j => j.p));
+  const items = {};
+  const errors = [];
+  const times = [];
+  let latestTradedAt = null;
+  settled.forEach((r, i) => {
+    const job = jobs[i];
+    if (r.status === 'rejected') {
+      errors.push({ kind: job.kind, codes: job.codes, error: (r.reason && r.reason.message) || String(r.reason) });
+      return;
+    }
+    const parsed = parseNaverRealtimeItems(r.value, job.kind);
+    Object.assign(items, parsed.items);
+    if (parsed.time) times.push(parsed.time);
+    if (parsed.latestTradedAt && (!latestTradedAt || parsed.latestTradedAt > latestTradedAt)) latestTradedAt = parsed.latestTradedAt;
+  });
+
+  if (!Object.keys(items).length && errors.length) {
+    const err = new Error('실시간 시세를 가져오지 못했습니다: ' + errors.map(e => e.kind + ' ' + e.error).join(' / '));
+    err.errors = errors;
+    throw err;
+  }
+
+  const asOf = times.sort().pop() || latestTradedAt || new Date().toISOString();
+  const missing = codes.filter(c => !items[c] && !errors.some(e => e.codes.includes(c)));
+  const payload = {
+    asOf,
+    marketStatus: pickMarketStatus(items),
+    pollMs: REALTIME_POLL_MS,
+    items,
+    missing,
+    errors,
+    cached: false,
+  };
+  // 하나라도 실제 시세가 있으면 1.5초 마이크로 캐시. 전체 실패는 캐시하지 않는다.
+  if (Object.keys(items).length) realtimeCacheSet(key, payload);
+  return payload;
+}
+
+app.get('/api/realtime', async (req, res) => {
+  res.set('Cache-Control', 'no-store, must-revalidate');
+  const raw = req.query.codes;
+  if (raw == null || String(Array.isArray(raw) ? raw.join(',') : raw).trim() === '') {
+    return res.status(400).json({ error: 'codes 파라미터가 필요합니다. 예: /api/realtime?codes=005930,000660,KOSPI,KOSDAQ' });
+  }
+  const norm = normalizeRealtimeCodes(raw);
+  if (!norm.codes.length) {
+    return res.json({
+      asOf: new Date().toISOString(), marketStatus: null, pollMs: REALTIME_POLL_MS,
+      items: {}, missing: [], invalid: norm.invalid, truncated: false,
+      error: '유효한 종목코드·지수 코드가 없습니다.',
+    });
+  }
+  try {
+    const out = await getRealtimeQuotes(norm.codes);
+    const payload = {
+      asOf: out.asOf,
+      marketStatus: out.marketStatus,
+      pollMs: out.pollMs,
+      items: out.items,
+    };
+    if (out.missing && out.missing.length) payload.missing = out.missing;
+    if (norm.invalid.length) payload.invalid = norm.invalid;
+    if (out.errors && out.errors.length) payload.errors = out.errors;
+    if (out.cached) payload.cached = true;
+    if (norm.truncated) payload.truncated = true;
+    res.json(payload);
+  } catch (e) {
+    res.status(502).json({ error: e.message, errors: e.errors || undefined });
+  }
+});
+
 app.get('/api/terminal/flow/:code', async (req, res) => {
   const raw = String(req.params.code || '').trim();
   const code = normalizeStockCode(raw);
@@ -5981,7 +6210,7 @@ app.get('/api/dual-momentum/csv', async (req, res) => {
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-21a 듀얼모멘텀 보조 방어 신호(금리기준 ^IRX×0.5 · 추적손절 −15%) + 2026-12-20h → 2026-12-21b 듀얼모멘텀 3전략 탭·KRX금현물(411060) 토글·나스닥100 비교군 + 젤리 10년 v2 8전략 경량화·v1 기각 표시 (기간 유지) + 종합 실전 성과 추적(포워드 테스트) + 전역 상단 탭 순서·숨기기(⚙ 탭)';
+const BUILD = '2026-12-21c 실시간 시세(/api/realtime · 네이버 폴링 3초) + 증권플러스 스타일 관심그룹 화면(/watchlist.html) + 터미널 ☆ 즐겨찾기·실시간 현재가 → 2026-12-21a 듀얼모멘텀 보조 방어 신호(금리기준 ^IRX×0.5 · 추적손절 −15%) + 2026-12-20h → 2026-12-21b 듀얼모멘텀 3전략 탭·KRX금현물(411060) 토글·나스닥100 비교군 + 젤리 10년 v2 8전략 경량화·v1 기각 표시 (기간 유지) + 종합 실전 성과 추적(포워드 테스트) + 전역 상단 탭 순서·숨기기(⚙ 탭)';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -6028,6 +6257,9 @@ app.get('/api/health', (_, res) => res.json({
     dualMomentumNasdaqBenchmark: true, // 나스닥100(133690) 주 비교군 · KODEX 200(069500) 참고 비교군
     dualMomentumDefense: true,      // 보조 방어 신호(rfFilter 금리기준 ^IRX×0.5 · trailStop15 추적손절 −15%)
     jelly10yLite: true,             // 젤리 10년 응답 경량화(곡선 격주 251점 · 매매 일지 최근 30건 · 목표 300KB 이하)
+    realtime: true,                 // /api/realtime 실시간 배치 시세(네이버 폴링 · 1.5초 마이크로 캐시 · 최대 50코드)
+    watchlistGroups: true,          // /watchlist.html 증권플러스 스타일 관심그룹(로컬 저장 fp_fav_groups_v1)
+    liveQuotePolling: true,         // 관심종목·터미널 3초 실시간 폴링 · 가격 변동 플래시
   },
   universeSourceInUse: LAST_UNIVERSE_SOURCE,
   cache: cache.size,
@@ -6418,6 +6650,7 @@ module.exports = {
     dualMomentumInFlight = null;
     dmRfCache = null;
     dmRfInFlight = null;
+    realtimeCache.clear();
     if (alsoLastGood) LAST_GOOD_UNIVERSE.clear();
   },
   // 테스트에서 15분 캐시·3분 쿨다운 경과를 흉내 낼 때 사용
@@ -6445,4 +6678,8 @@ module.exports = {
     if (dmRfCache) dmRfCache.at -= d;
   },
   __resetWatchlistMemory() { watchlistMem = null; intradayStateMem = null; },
+  // 실시간 시세 — 테스트에서 파서·정규화·캐시를 직접 검증할 수 있게 노출
+  REALTIME_POLL_MS, REALTIME_CACHE_MS, REALTIME_MAX_CODES, REALTIME_INDEX_CODES,
+  normalizeRealtimeCodes, realtimeAssetType, naverPollingTimeToIso, parseNaverRealtimeItems,
+  pickMarketStatus, getRealtimeQuotes, __clearRealtimeCache() { realtimeCache.clear(); },
 };

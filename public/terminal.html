@@ -551,7 +551,9 @@
     flow:null, flowErr:null, flowLoading:false, flowDays:10,
     lab:{ regime:'up', kbasePct:4.64, kAdj:Number(FVREG.up.kAdj), w:Number(FVREG.up.w) },
     labInit:false,
-    lastRefresh:null
+    lastRefresh:null,
+    // 실시간 현재가 3초 폴링 (api/realtime). 탭이 숨겨지면 건너뛰고, ⏸ 버튼으로 멈출 수 있다.
+    live:{ enabled:true, timer:null, seq:0, quote:null, lastPrice:null, flash:null, flashTimer:null, asOf:null, marketStatus:null, pollMs:3000, err:null }
   };
   var fundSeq = 0, chartSeq = 0, flowSeq = 0, searchSeq = 0, searchTimer = null;
   var chartMem = new Map();
@@ -617,6 +619,152 @@
         return j;
       });
     });
+  }
+
+  /* ─────────── 관심그룹(fp_fav_groups_v1) 즐겨찾기 연동 ───────────
+     관심종목 화면(/watchlist.html)과 같은 localStorage 키를 공유한다.
+     터미널 헤더의 ☆/★ 버튼은 현재 보고 있는 종목·ETF를 현재 관심그룹에 넣고 뺀다. */
+  var FAV_GROUPS_KEY = 'fp_fav_groups_v1';
+  function favDefaultGroups(){
+    return [{
+      id:'g1', name:'관심그룹 1',
+      items:[
+        { code:'KOSPI',  name:'코스피',             assetType:'index' },
+        { code:'KOSDAQ', name:'코스닥',             assetType:'index' },
+        { code:'005930', name:'삼성전자',           assetType:'stock' },
+        { code:'000660', name:'SK하이닉스',         assetType:'stock' },
+        { code:'133690', name:'TIGER 미국나스닥100', assetType:'etf' },
+        { code:'411060', name:'ACE KRX금현물',      assetType:'etf' }
+      ]
+    }];
+  }
+  function readFavGroups(){
+    try {
+      var raw = JSON.parse(window.localStorage.getItem(FAV_GROUPS_KEY) || 'null');
+      if (raw && Array.isArray(raw.groups) && raw.groups.length) return raw;
+    } catch (e) { /* 저장 불가·손상 시 기본값 */ }
+    return { version:1, activeId:'g1', groups:favDefaultGroups() };
+  }
+  function writeFavGroups(store){
+    try { window.localStorage.setItem(FAV_GROUPS_KEY, JSON.stringify(store)); } catch (e) { /* 무시 */ }
+  }
+  function favActiveGroup(store){
+    if (!store.groups || !store.groups.length){ store.groups = favDefaultGroups(); store.activeId = store.groups[0].id; }
+    var g = null;
+    for (var i = 0; i < store.groups.length; i++) if (store.groups[i].id === store.activeId){ g = store.groups[i]; break; }
+    if (!g) g = store.groups[0];
+    if (!Array.isArray(g.items)) g.items = [];
+    return g;
+  }
+  function favStateFor(code){
+    code = String(code || '').toUpperCase();
+    var store = readFavGroups();
+    var g = favActiveGroup(store);
+    var inFav = g.items.some(function(x){ return String(x && x.code || '').toUpperCase() === code; });
+    return { inFav:inFav, groupName:g.name || '관심그룹 1' };
+  }
+  function toggleFavCode(code, name, assetType){
+    code = String(code || '').toUpperCase();
+    if (!/^[0-9A-Z]{6}$/.test(code)) return null;
+    var store = readFavGroups();
+    var g = favActiveGroup(store);
+    var idx = -1;
+    for (var i = 0; i < g.items.length; i++) if (String(g.items[i] && g.items[i].code || '').toUpperCase() === code){ idx = i; break; }
+    var added;
+    if (idx >= 0){ g.items.splice(idx, 1); added = false; }
+    else {
+      var at = String(assetType || 'stock').toLowerCase();
+      if (at !== 'etf' && at !== 'etn' && at !== 'stock') at = 'stock';
+      g.items.push({ code:code, name:String(name || code), assetType:at });
+      added = true;
+    }
+    writeFavGroups(store);
+    return { added:added, groupName:g.name || '관심그룹 1' };
+  }
+
+  /* ─────────── 실시간 현재가 폴링 (3초 · api/realtime) ─────────── */
+  function liveQuoteFor(code){
+    var l = S.live;
+    return (l && l.quote && l.quote.code === code) ? l.quote : null;
+  }
+  function liveStateClass(){
+    var l = S.live;
+    if (!l.enabled) return 'paused';
+    return l.marketStatus === 'OPEN' ? 'on' : 'closed';
+  }
+  function liveStateText(){
+    var l = S.live;
+    if (!l.enabled) return '일시정지';
+    if (l.marketStatus === 'OPEN') return '실시간 3초';
+    if (l.marketStatus === 'PREOPEN') return '장전';
+    if (l.marketStatus === 'AFTER') return '시간외';
+    if (l.marketStatus) return '장마감';
+    return l.quote ? '실시간 3초' : '시세 대기';
+  }
+  function updateLiveHeader(){
+    renderHeader();
+    if (S.focusOpen) renderFocusHeader();
+    var l = S.live;
+    if (l.flash){
+      var wait = Math.max(0, l.flash.until - Date.now()) + 30;
+      clearTimeout(l.flashTimer);
+      l.flashTimer = setTimeout(function(){
+        if (S.live.flash && Date.now() >= S.live.flash.until){ S.live.flash = null; updateLiveHeader(); }
+      }, wait);
+    }
+  }
+  function scheduleLivePoll(ms){
+    var l = S.live;
+    clearTimeout(l.timer);
+    l.timer = null;
+    if (!l.enabled || !S.selected) return;
+    l.timer = setTimeout(pollLiveQuote, ms == null ? (l.pollMs || 3000) : ms);
+  }
+  function pollLiveQuote(){
+    var l = S.live;
+    if (!l.enabled) return;
+    var code = S.selected;
+    if (!code) return;
+    if (document.visibilityState === 'hidden'){ scheduleLivePoll(3000); return; }
+    var my = ++l.seq;
+    fetchJson('api/realtime?codes=' + encodeURIComponent(code)).then(function(j){
+      if (my !== l.seq || code !== S.selected) return;
+      var q = (j && j.items && j.items[code]) || null;
+      if (q && num(q.price) !== null){
+        var p = num(q.price);
+        if (l.lastPrice !== null && l.lastPrice !== undefined && l.lastPrice !== p){
+          l.flash = { dir: p > l.lastPrice ? 'up' : 'down', until: Date.now() + 1250 };
+        }
+        l.lastPrice = p;
+        l.quote = q;
+      }
+      l.asOf = (j && j.asOf) || l.asOf;
+      l.marketStatus = (j && j.marketStatus) || null;
+      if (j && j.pollMs) l.pollMs = Number(j.pollMs) || 3000;
+      l.err = null;
+      updateLiveHeader();
+      scheduleLivePoll(l.pollMs);
+    }).catch(function(e){
+      if (my !== l.seq || code !== S.selected) return;
+      l.err = errMsg(e);
+      updateLiveHeader();
+      scheduleLivePoll(3000);
+    });
+  }
+  function startLivePoll(reset){
+    var l = S.live;
+    clearTimeout(l.timer);
+    l.timer = null;
+    l.seq++;
+    if (reset){ l.quote = null; l.lastPrice = null; l.flash = null; l.asOf = null; l.marketStatus = null; l.err = null; l.pollMs = 3000; }
+    if (!l.enabled || !S.selected) return;
+    pollLiveQuote();
+  }
+  function toggleLivePause(){
+    var l = S.live;
+    l.enabled = !l.enabled;
+    if (l.enabled){ updateLiveHeader(); pollLiveQuote(); }
+    else { clearTimeout(l.timer); l.timer = null; l.seq++; updateLiveHeader(); }
   }
 
   /* ─────────── 데이터 조회 헬퍼 ─────────── */
@@ -935,9 +1083,11 @@
     var kbase = baseKbase();
     var upR = REGIME_MAP.up;
     var up = fairFor('up', kbase, upR.kAdj, upR.w);
-    var price = currentPrice();
+    var lq = liveQuoteFor(code);
+    var livePrice = lq ? num(lq.price) : null;
+    var price = livePrice !== null ? livePrice : currentPrice();
     var prev = prevChartClose();
-    var chg = (price !== null && price > 0 && prev !== null && prev > 0) ? (price / prev - 1) * 100 : null;
+    var chg = livePrice !== null ? num(lq.changePct) : ((price !== null && price > 0 && prev !== null && prev > 0) ? (price / prev - 1) * 100 : null);
     var gap = (up && !up.invalid) ? up.gap : (row ? num(row.gapPct) : null);
     var usingSnapshot = !etf && !(up && !up.invalid) && row && num(row.fairPrice) !== null;
     if (usingSnapshot && price !== null && num(row.fairPrice) > 0) gap = (price / row.fairPrice - 1) * 100;
@@ -951,7 +1101,9 @@
       status = statusOf(gap);
     }
     }
-    var srcNote = priceSourceLabel();
+    var srcNote = livePrice !== null ? '네이버 실시간 · 3초' : priceSourceLabel();
+    var favSt = favStateFor(code);
+    var favTitle = favSt.inFav ? ('관심그룹 “' + favSt.groupName + '”에서 제거') : ('관심그룹 “' + favSt.groupName + '”에 추가');
 
     var chips = '';
     if (etf) chips += '<span class="badge" title="' + etfKind + '는 기업 재무제표가 없어 S-RIM 적정가 계산에서 제외됩니다.">' + etfKind + ' · 적정가 계산 제외</span>';
@@ -985,14 +1137,16 @@
         '<div class="symid">' +
           '<span class="codechip">' + esc(code) + '</span>' +
           '<h1>' + esc(name) + '</h1>' +
+          '<button type="button" class="favtoggle' + (favSt.inFav ? ' on' : '') + '" id="btnFavStar" data-fav-code="' + esc(code) + '" aria-pressed="' + (favSt.inFav ? 'true' : 'false') + '" aria-label="' + esc(favTitle) + '" title="' + esc(favTitle) + '">' + (favSt.inFav ? '★' : '☆') + '</button>' +
           (etf ? '<span class="sbadge sb-nodata">' + etfKind + '</span>' : statusBadge(status)) +
           (srcNote ? '<span class="srcnote">현재가 출처 · ' + esc(srcNote) + '</span>' : '<span class="srcnote">현재가 출처 · 데이터 없음</span>') +
         '</div>' +
         '<div class="symchips">' + chips + '</div>' +
       '</div>' +
       '<div class="metrics">' +
-        '<div class="metric"><small>현재가</small><div class="mv">' + val(price === null ? null : fmt(price), '') +
+        '<div class="metric"><small>현재가</small><div class="mv">' + val(price === null ? null : fmt(price), 'rt-price' + (S.live.flash && Date.now() < S.live.flash.until ? (' rt-flash-' + S.live.flash.dir) : '')) +
           (chg === null ? '' : '<span class="chg num ' + (chg > 0 ? 'g' : chg < 0 ? 'r' : '') + '" title="전일 종가 대비">' + fmtSigned(chg, 2, '%') + '</span>') +
+          '<button type="button" class="livepill-term ' + (S.live.quote && S.live.quote.code === code ? liveStateClass() : (S.live.enabled ? '' : 'paused')) + '" id="btnLivePause" type="button" aria-pressed="' + (S.live.enabled ? 'true' : 'false') + '" title="' + (S.live.enabled ? '실시간 3초 폴링 중 — 눌러서 일시정지' : '일시정지됨 — 눌러서 재개') + '"><span class="dot" aria-hidden="true"></span>' + esc(liveStateText()) + '</button>' +
         '</div></div>' +
         '<div class="metric"><small>적정주가 · 상승장 B안</small><div class="mv">' + (etf ? '<b class="num mut">—</b><em>' + etfKind + ' 해당 없음</em>' : val(fairTxt, 'cyan') + fairSub) + '</div></div>' +
         '<div class="metric"><small>괴리율 (현재가 ÷ 적정가 − 1)</small><div class="mv">' + val(gap === null ? null : fmtSigned(gap, 1, '%'), gapCls(gap)) + '</div></div>' +
@@ -1437,11 +1591,14 @@
     if (!code){ el.innerHTML = '<span class="mut">종목을 선택하세요</span>'; return; }
     var fund = S.fund, row = findWatchRow(code);
     var name = (fund && fund.name) || (row && row.name) || S.selectedName || code;
-    var price = currentPrice();
+    var lq = liveQuoteFor(code);
+    var lp = lq ? num(lq.price) : null;
+    var price = lp !== null ? lp : currentPrice();
     var prev = prevChartClose();
-    var chg = (price !== null && price > 0 && prev !== null && prev > 0) ? (price / prev - 1) * 100 : null;
+    var chg = lp !== null ? num(lq.changePct) : ((price !== null && price > 0 && prev !== null && prev > 0) ? (price / prev - 1) * 100 : null);
+    var flCls = (S.live.flash && Date.now() < S.live.flash.until) ? (' rt-flash-' + S.live.flash.dir) : '';
     el.innerHTML = '<span class="fname">' + esc(name) + '</span><span class="fcode">' + esc(code) + '</span>' +
-      '<span class="fprice num">' + (price === null ? '—' : fmt(price)) + '</span>' +
+      '<span class="fprice num' + flCls + '">' + (price === null ? '—' : fmt(price)) + '</span>' +
       (chg === null ? '' : '<span class="fchg num ' + (chg > 0 ? 'g' : chg < 0 ? 'r' : '') + '">' + fmtSigned(chg, 2, '%') + '</span>');
   }
 
@@ -3775,6 +3932,8 @@
     code = String(code || '').trim().toUpperCase();
     if (!/^[0-9A-Z]{6}$/.test(code)) return false;
     S.selected = code;
+    // 새 종목을 열면 실시간 시세 상태를 초기화하고 바로 3초 폴링을 시작한다.
+    S.live.quote = null; S.live.lastPrice = null; S.live.flash = null; S.live.asOf = null; S.live.marketStatus = null; S.live.err = null; S.live.pollMs = 3000;
     S.selectedName = name || '';
     S.fund = null; S.fundErr = null; S.fundLoading = true;
     S.chart = null; S.chartErr = null; S.chartLoading = true; S.hoverIdx = null; S.focusHoverIdx = null; S.pinnedIdx = null; S.focusPinnedIdx = null;
@@ -3787,6 +3946,7 @@
     loadFund(code);
     loadChart(false);
     loadFlow();
+    startLivePoll(true);
     return true;
   }
 
@@ -3998,6 +4158,29 @@
       if (!S.selected) return;
       chartMem.clear();
       loadChart(true);
+    });
+
+    // 터미널 헤더 ☆/★ — 현재 종목을 관심그룹에 추가/제거 (이벤트 위임: 헤더는 3초마다 다시 그려진다)
+    document.addEventListener('click', function(e){
+      var fb = e.target && e.target.closest ? e.target.closest('#btnFavStar') : null;
+      if (fb){
+        e.preventDefault();
+        var code = fb.getAttribute('data-fav-code');
+        if (!code || code !== S.selected) return;
+        var fund = S.fund, row = findWatchRow(code);
+        var nm = (fund && fund.name) || (row && row.name) || S.selectedName || code;
+        var at = isEtfFund() ? (etfKindLabel() === 'ETN' ? 'etn' : 'etf') : ((S.live.quote && S.live.quote.assetType === 'etf') ? 'etf' : 'stock');
+        toggleFavCode(code, nm, at);
+        updateLiveHeader();
+        return;
+      }
+      var pb = e.target && e.target.closest ? e.target.closest('#btnLivePause') : null;
+      if (pb){ e.preventDefault(); toggleLivePause(); }
+    });
+
+    // 탭이 다시 보이면 실시간 폴링을 즉시 재개
+    document.addEventListener('visibilitychange', function(){
+      if (document.visibilityState === 'visible' && S.live.enabled && S.selected) pollLiveQuote();
     });
 
     // 차트 제스처: 패닝(드래그) · 확대/축소(핀치·휠) · 호버 크로스헤어 · 짧은 탭 → 집중 차트 뷰

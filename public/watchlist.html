@@ -3,13 +3,151 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>관심종목 · 장중 적정주가 추적</title>
-<meta name="description" content="카테고리별 관심종목과 전 종목 장중 시세를 적정주가(B안)와 대조해 저평가 진입·적정주가 도달 종목을 보여줍니다.">
+<title>관심종목 · 실시간 시세 관심그룹</title>
+<meta name="description" content="증권플러스 스타일 관심그룹별 실시간 시세(3초 폴링) — 주식·ETF·ETN·코스피·코스닥 지수를 한 화면에서 보고, 종목을 누르면 터미널에서 열립니다. 카테고리별 관심종목과 장중 적정주가 추적 화면도 함께 제공합니다.">
 <meta name="theme-color" content="#F5F5F7">
 <script>try{var fpt=localStorage.getItem("fp_theme");document.documentElement.setAttribute("data-theme",(fpt==="dark")?"dark":"light");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='15'%20fill='%23007AFF'/%3E%3Ctext%20x='32'%20y='42'%20font-size='25'%20font-family='-apple-system,Helvetica,Arial,sans-serif'%20font-weight='700'%20fill='%23FFFFFF'%20text-anchor='middle'%3EFP%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="terminal-shell.css">
+<style>
+/* ══════════ 관심그룹 실시간 시세 (증권플러스 스타일 · Apple HIG 라이트/다크) ══════════ */
+:root{
+  --wl-up:#FF3B30; --wl-down:#007AFF; --wl-flat:#8E8E93;
+  --wl-chip:#F2F2F7; --wl-chip-ink:#3A3A3C; --wl-chip-on:#1D1D1F; --wl-chip-on-ink:#FFFFFF;
+  --wl-green:#34C759;
+  --wl-sheet-bg:#FFFFFF; --wl-backdrop:rgba(0,0,0,0.40);
+  --wl-up-soft:rgba(255,59,48,0.10); --wl-down-soft:rgba(0,122,255,0.10);
+}
+html[data-theme="dark"]{
+  --wl-up:#FF453A; --wl-down:#0A84FF; --wl-flat:#98989D;
+  --wl-chip:#2C2C2E; --wl-chip-ink:#D1D1D6; --wl-chip-on:#F5F5F7; --wl-chip-on-ink:#1C1C1E;
+  --wl-green:#30D158;
+  --wl-sheet-bg:#1C1C1E; --wl-backdrop:rgba(0,0,0,0.60);
+  --wl-up-soft:rgba(255,69,58,0.16); --wl-down-soft:rgba(10,132,255,0.16);
+}
+.wlwrap{max-width:780px;margin:0 auto;padding:0 0 28px;min-width:0}
+.wlcard{background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line);min-width:0;overflow:hidden}
+@media (min-width:820px){
+  .wlwrap{padding:16px 16px 32px}
+  .wlcard{border:1px solid var(--line);border-radius:20px;box-shadow:var(--panel-shadow)}
+}
+.wlhead{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;padding:14px 14px 4px 16px}
+.wlhead .eyebrow{display:block;font-size:10.5px;font-weight:700;letter-spacing:.03em;color:var(--ink3)}
+.wlhead h1{margin:2px 0 0;font-size:24px;font-weight:800;letter-spacing:-.03em;line-height:1.2;color:var(--ink-strong)}
+.wl-headbtns{display:flex;align-items:center;gap:6px;flex:none}
+.wl-iconbtn{width:36px;height:36px;border-radius:50%;border:1px solid var(--line2);background:var(--panel);color:var(--ink);font-size:18px;font-weight:700;line-height:1;display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.wl-iconbtn:active{background:var(--hover)}
+.wl-chiprow{display:flex;align-items:center;gap:6px;padding:4px 12px 6px 16px;min-width:0}
+.wl-chips{display:flex;align-items:center;gap:8px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;padding:2px 4px 4px 0;-webkit-overflow-scrolling:touch}
+.wl-chips::-webkit-scrollbar{display:none}
+.wl-chip{flex:none;border:1px solid transparent;border-radius:999px;padding:7px 14px;min-height:34px;font-size:13px;font-weight:600;line-height:1.2;background:var(--wl-chip);color:var(--wl-chip-ink);white-space:nowrap;cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent}
+.wl-chip.on{background:var(--wl-chip-on);color:var(--wl-chip-on-ink)}
+.wl-chip.srv{background:transparent;border:1px dashed var(--line3);color:var(--ink2)}
+.wl-chip.srv.on{background:var(--wl-chip-on);border-color:var(--wl-chip-on);color:var(--wl-chip-on-ink)}
+.wl-chip:active{opacity:.75}
+.wl-chipmanage{flex:none;width:34px;height:34px;border-radius:50%;border:0;background:transparent;color:var(--ink);font-size:20px;line-height:1;display:grid;place-items:center;cursor:pointer}
+.wl-chipmanage:active{background:var(--hover)}
+.wltoolbar{display:flex;align-items:center;gap:5px;padding:6px 10px 4px 14px;flex-wrap:wrap}
+.wl-livepill{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line2);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 8px;font-size:11px;font-weight:700;line-height:1.2;cursor:pointer;white-space:nowrap;font-family:inherit;-webkit-tap-highlight-color:transparent}
+.wl-livepill .dot{width:7px;height:7px;border-radius:50%;background:var(--wl-flat);flex:none}
+.wl-livepill.on:not(.closed) .dot{background:var(--wl-green);animation:wlPulse 1.6s ease-out infinite}
+.wl-livepill.on.closed .dot{background:var(--wl-flat);animation:none}
+.wl-livepill.paused{border-color:var(--line3);color:var(--ink3)}
+.wl-livepill .sub{font-size:9.5px;font-weight:600;color:var(--ink3)}
+@keyframes wlPulse{0%{box-shadow:0 0 0 0 rgba(52,199,89,.55)}70%{box-shadow:0 0 0 6px rgba(52,199,89,0)}100%{box-shadow:0 0 0 0 rgba(52,199,89,0)}}
+@media (prefers-reduced-motion:reduce){.wl-livepill.on:not(.closed) .dot{animation:none}}
+.wl-sort{border:1px solid var(--line2);background:var(--panel);color:var(--ink2);border-radius:999px;padding:4px 4px;font-size:11px;font-weight:600;max-width:92px;min-width:0;font-family:inherit;cursor:pointer}
+.wl-addbtn{border:1px solid var(--line2);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 8px;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent}
+.wl-addbtn:disabled,.wl-editbtn:disabled{opacity:.4;cursor:not-allowed}
+.wl-editbtn{border:1px solid var(--line2);background:var(--panel);color:var(--ink);border-radius:999px;padding:4px 8px;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer;font-family:inherit}
+.wl-editbtn.on{background:var(--act-bg);color:var(--act-fg);border-color:var(--act-bd)}
+.wl-status{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 16px 6px;font-size:10.5px;line-height:1.4;color:var(--ink3);min-height:16px}
+.wl-status .wl-err{color:var(--wl-down);font-weight:600;text-align:right}
+.wllist{display:flex;flex-direction:column;min-width:0}
+.qrow{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;align-items:center;column-gap:8px;row-gap:2px;padding:9px 14px 9px 12px;border-top:1px solid var(--line);cursor:pointer;min-width:0;background:transparent;-webkit-tap-highlight-color:transparent}
+.qrow.no-click{cursor:default}
+.qrow:active{background:var(--hover)}
+.qrow.editing{cursor:default}
+.qrow.editing:active{background:transparent}
+.qbar{width:10px;height:28px;border-radius:3px;background:var(--wl-chip);display:flex;align-items:center;justify-content:center;flex:none}
+.qbar i{display:block;width:8px;height:2.5px;border-radius:1.5px;background:var(--wl-flat)}
+.qbar.up i{background:var(--wl-up)}
+.qbar.down i{background:var(--wl-down)}
+.qnamebox{display:flex;align-items:center;gap:4px;min-width:0}
+.qname{font-size:14.5px;font-weight:600;letter-spacing:-.015em;color:var(--ink-strong);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.qbadge{flex:none;font-size:8.5px;font-weight:800;line-height:1;padding:2.5px 4px;border-radius:4px;letter-spacing:.01em}
+.qbadge.b-etf{background:var(--fair-bg);color:var(--fair-fg)}
+.qbadge.b-man{background:var(--warn-bg);color:var(--warn-fg)}
+.qpricecol{display:flex;flex-direction:column;align-items:flex-end;gap:1px;min-width:66px}
+.qprice{font-size:15.5px;font-weight:700;letter-spacing:-.02em;line-height:1.25;color:var(--ink);padding:1px 4px;border-radius:4px;border:1.5px solid transparent;white-space:nowrap}
+.qprice.up{color:var(--wl-up)} .qprice.down{color:var(--wl-down)} .qprice.flat{color:var(--ink)}
+.qvol{font-size:10.5px;color:var(--ink3);white-space:nowrap;line-height:1.25}
+.qchgcol{display:flex;flex-direction:column;align-items:flex-end;gap:1px;min-width:60px}
+.qchg{font-size:13px;font-weight:700;line-height:1.3;white-space:nowrap}
+.qpct{font-size:11.5px;font-weight:700;line-height:1.3;white-space:nowrap}
+.qchgcol.up{color:var(--wl-up)} .qchgcol.down{color:var(--wl-down)} .qchgcol.flat{color:var(--ink3)}
+.qedit{grid-column:2 / -1;grid-row:2;display:flex;justify-content:flex-end;gap:6px;padding-top:3px}
+.qedit button{border:1px solid var(--line2);background:var(--panel);color:var(--ink);border-radius:8px;padding:4px 11px;font-size:11.5px;font-weight:700;min-height:28px;cursor:pointer;font-family:inherit}
+.qedit button:disabled{opacity:.3;cursor:not-allowed}
+.qedit button.del{color:var(--wl-down);border-color:rgba(0,122,255,.35)}
+.wl-empty{padding:38px 18px;text-align:center;color:var(--ink3);font-size:12.5px;line-height:1.65;border-top:1px solid var(--line)}
+.wl-empty b{display:block;font-size:14px;color:var(--ink2);margin-bottom:4px}
+.wl-footnote{padding:12px 16px 10px;font-size:10.5px;line-height:1.6;color:var(--ink3);border-top:1px solid var(--line);word-break:keep-all}
+
+/* ── 모달(바텀시트) ── */
+body.wl-modal-open{overflow:hidden}
+.wlmodal{position:fixed;inset:0;z-index:220;display:flex;align-items:flex-end;justify-content:center;background:var(--wl-backdrop);padding:0}
+.wlmodal[hidden]{display:none}
+@media (min-width:600px){.wlmodal{align-items:center;padding:20px}}
+.wlsheet{width:100%;max-width:520px;max-height:88vh;display:flex;flex-direction:column;background:var(--wl-sheet-bg);color:var(--ink);border-radius:20px 20px 0 0;box-shadow:0 -8px 40px rgba(0,0,0,.24);padding:12px 16px calc(16px + env(safe-area-inset-bottom,0px));min-width:0}
+@media (min-width:600px){.wlsheet{border-radius:20px;padding-bottom:16px}}
+.wlsheet-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 0 10px}
+.wlsheet-head h2{margin:0;font-size:17px;font-weight:800;letter-spacing:-.02em}
+.wl-x{width:32px;height:32px;border-radius:50%;border:0;background:var(--wl-chip);color:var(--ink);font-size:13px;font-weight:700;cursor:pointer;display:grid;place-items:center;flex:none}
+.wl-target{font-size:11.5px;font-weight:600;color:var(--ink2);padding:0 0 8px}
+.wlquick{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.wlquick button{border:1px solid var(--line2);background:var(--surface3);color:var(--ink);border-radius:999px;padding:6px 10px;font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit}
+.wlquick button.added{border-color:var(--up-bd);background:var(--up-bg);color:var(--up-fg)}
+.wl-search{width:100%;height:40px;border:1px solid var(--line2);border-radius:12px;padding:0 12px;background:var(--field);color:var(--ink);font-size:14px;font-family:inherit;outline:none;margin-bottom:6px;min-width:0}
+.wl-search:focus{border-color:var(--cyan);box-shadow:0 0 0 3px var(--ring)}
+.wlres{display:flex;flex-direction:column;overflow-y:auto;min-height:120px;max-height:46vh;overscroll-behavior:contain}
+.wlres-row{display:flex;align-items:center;gap:8px;padding:9px 2px;border-bottom:1px solid var(--line)}
+.wlres-info{min-width:0;flex:1}
+.wlres-row .nm{font-size:13.5px;font-weight:600;color:var(--ink-strong);word-break:keep-all}
+.wlres-row .code{font-size:11px;color:var(--ink3);margin-left:3px}
+.wlres-row .sub{margin-top:2px}
+.wlres-row .type{font-size:9.5px;font-weight:700;color:var(--ink3);background:var(--wl-chip);border-radius:4px;padding:2px 5px}
+.wlres-row button{flex:none;border:1px solid var(--line2);background:var(--panel);color:var(--act-bg);border-radius:999px;padding:6px 11px;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit}
+.wlres-row button.added{border-color:var(--up-bd);color:var(--up-fg);background:var(--up-bg)}
+.wlres-empty{padding:22px 6px;color:var(--ink3);font-size:12px;line-height:1.6;text-align:center}
+.wl-added{flex:none;font-size:11.5px;font-weight:700;color:var(--up-fg)}
+.wl-note{margin:10px 0 0;font-size:10.5px;line-height:1.6;color:var(--ink3);word-break:keep-all}
+.grrow{display:flex;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid var(--line)}
+.grrow input{flex:1;min-width:0;height:34px;border:1px solid var(--line2);border-radius:9px;padding:0 9px;background:var(--field);color:var(--ink);font-size:13px;font-weight:600;font-family:inherit;outline:none}
+.grrow input:focus{border-color:var(--cyan);box-shadow:0 0 0 3px var(--ring)}
+.grrow .cnt{font-size:10.5px;color:var(--ink3);min-width:20px;text-align:right;flex:none}
+.grrow button{flex:none;border:1px solid var(--line2);background:var(--panel);color:var(--ink);border-radius:8px;padding:6px 8px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;font-family:inherit}
+.grrow button.del{color:var(--wl-down)}
+.grrow button.del.confirm{background:var(--wl-down);color:#FFFFFF;border-color:var(--wl-down)}
+.grpadd{display:flex;gap:6px;padding:10px 0 2px}
+.grpadd input{flex:1;min-width:0;height:36px;border:1px solid var(--line2);border-radius:10px;padding:0 10px;background:var(--field);color:var(--ink);font-size:13px;font-family:inherit;outline:none}
+.grpadd input:focus{border-color:var(--cyan);box-shadow:0 0 0 3px var(--ring)}
+.grpadd button{flex:none;border:1px solid var(--line2);background:var(--panel);color:var(--act-bg);border-radius:10px;padding:6px 11px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit}
+.grpmsg{min-height:16px;margin:8px 0 0;font-size:11px;font-weight:600;color:var(--ink2)}
+
+/* ── 기존 카테고리·적정주가 추적 접이식 섹션 ── */
+.wl-legacy{margin-top:14px;background:var(--panel);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+@media (min-width:820px){.wl-legacy{border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:var(--panel-shadow)}}
+.wl-legacy>summary{list-style:none;cursor:pointer;padding:13px 16px;font-size:13px;font-weight:700;color:var(--ink);display:flex;align-items:center;justify-content:space-between;gap:8px;user-select:none;-webkit-tap-highlight-color:transparent}
+.wl-legacy>summary::-webkit-details-marker{display:none}
+.wl-legacy>summary::after{content:'▾';color:var(--ink3);font-size:12px;flex:none}
+.wl-legacy[open]>summary::after{content:'▴'}
+.wl-legacy>summary small{font-weight:500;font-size:10.5px;color:var(--ink3)}
+@media (max-width:560px){.wl-legacy>summary{padding:12px 14px;font-size:12.5px}.wl-legacy>summary small{display:none}}
+.wl-legacy .pagehead{border-top:1px solid var(--line);padding:14px 16px 10px}
+.wl-legacy .layout-wl{padding:10px 10px 14px}
+</style>
 </head>
 <body data-shell-active="watchlist">
 <div id="shellRoot"></div>
@@ -26,115 +164,168 @@
   </nav>
 </noscript>
 
-<div class="page">
-  <header class="pagehead">
-    <span class="eyebrow">WATCHLIST · INTRADAY FAIR VALUE</span>
-    <h1>관심종목 · 장중 적정주가 추적 <small>토스 장중 스냅샷 × S-RIM(B안)</small></h1>
-    <p class="sub">토스증권 Open API로 받은 장중 현재가를 공개 적정주가(<span id="regimeLabel">상승장 · B안</span>)와 대조합니다. 카테고리별 관심종목과 전 종목 장중 신호를 함께 볼 수 있고, <b>종목 행을 누르면 터미널에서 바로 열립니다.</b></p>
-    <div class="kpis" style="margin-top:8px">
-      <div class="kpi"><span class="k">적정주가 기준</span><span class="v" id="metaRegime">상승장 · B안</span></div>
-      <div class="kpi"><span class="k">기준 요구수익률</span><span class="v" id="metaKbase">4.64%</span></div>
-      <div class="kpi"><span class="k">마지막 스캔</span><span class="v" id="metaScan">—</span></div>
-      <div class="kpi"><span class="k">전 종목</span><span class="v" id="metaUniverse">—</span></div>
+<div class="wlwrap">
+  <!-- ══════════ 실시간 관심그룹 (주 화면 · 증권플러스 스타일) ══════════ -->
+  <section class="wlcard" aria-label="실시간 관심그룹">
+    <div class="wlhead">
+      <div>
+        <span class="eyebrow">관심 · 실시간 시세 <span id="wlAsOf" hidden></span></span>
+        <h1>관심종목</h1>
+      </div>
+      <div class="wl-headbtns">
+        <button id="btnGroupManage" class="wl-iconbtn" type="button" aria-label="관심그룹 관리" title="관심그룹 관리 (추가·이름변경·삭제)">≡</button>
+      </div>
     </div>
-    <div class="warnbox">
-      <b>이 페이지는 투자 권유가 아닙니다.</b>
-      적정주가는 공개 재무데이터에 초과이익모델(S-RIM)을 적용한 계산값일 뿐 매수를 추천하는 것이 아니며, 미래 수익을 보장하지 않습니다.
-      이 화면에는 개인 보유주식·계좌 정보가 들어 있지 않고, 누구나 볼 수 있는 공개 시세와 관심종목만 표시됩니다. 투자 판단과 그 결과는 이용자 본인의 몫입니다.
+
+    <div class="wl-chiprow">
+      <div class="wl-chips" id="groupChips" role="tablist" aria-label="관심그룹"></div>
     </div>
-    <div id="errbox"></div>
-  </header>
 
-  <div class="layout-wl">
-    <main class="col">
-      <section class="panel">
-        <div class="ph">
-          <h2>WATCH GRID / 카테고리별 관심종목</h2>
-          <span class="tag" id="wlUpdated">불러오는 중…</span>
-        </div>
-        <div class="tabs" id="catTabs"></div>
-        <div class="pb nopad tablewrap">
-          <table class="dtbl">
-            <thead>
-              <tr>
-                <th>종목</th>
-                <th>현재가</th>
-                <th>적정주가 (B안)</th>
-                <th>괴리율</th>
-                <th>상태</th>
-              </tr>
-            </thead>
-            <tbody id="wlBody">
-              <tr><td colspan="5" class="empty">불러오는 중…</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="pb" style="padding-top:6px">
-          <p class="notice">괴리율 = (현재가 ÷ 적정주가 − 1) × 100. 음수(초록)는 현재가가 적정주가보다 낮은 저평가 상태입니다. 국면 설정에 따라 적정주가는 달라집니다. 행을 누르면 터미널에서 열립니다.</p>
-        </div>
-      </section>
+    <div class="wltoolbar" role="group" aria-label="시세 도구">
+      <button id="btnLiveToggle" class="wl-livepill on" type="button" aria-pressed="true" title="실시간 시세 일시정지/재개">
+        <span class="dot" aria-hidden="true"></span><span id="liveLabel">실시간</span><span class="sub" id="liveSub">LIVE 3초</span>
+      </button>
+      <label for="sortSelect" class="hide" style="display:none">정렬</label>
+      <select id="sortSelect" class="wl-sort" aria-label="정렬">
+        <option value="custom">직접설정순</option>
+        <option value="pctDesc">등락률 높은순</option>
+        <option value="pctAsc">등락률 낮은순</option>
+        <option value="volDesc">거래량순</option>
+      </select>
+      <button id="btnWlAdd" class="wl-addbtn" type="button">＋ 종목추가</button>
+      <button id="btnEditMode" class="wl-editbtn" type="button" aria-pressed="false" title="관심그룹 종목 순서 변경·삭제">편집</button>
+    </div>
 
-      <section class="panel">
-        <div class="ph">
-          <h2>INTRADAY SIGNALS / 전 종목 장중 신호</h2>
-          <span class="tag">평일 장중 5~10분 갱신 · 화면 60초 갱신</span>
-        </div>
-        <div class="tabs" id="sigTabs">
-          <button class="tab on" type="button" data-sig="newlyEntered">신규 저평가 진입</button>
-          <button class="tab" type="button" data-sig="undervalued">저평가 종목 (현재)</button>
-          <button class="tab" type="button" data-sig="reachedFair">적정주가 도달</button>
-        </div>
-        <div class="pb nopad tablewrap">
-          <table class="dtbl">
-            <thead>
-              <tr>
-                <th>종목</th>
-                <th>현재가</th>
-                <th>적정주가</th>
-                <th>괴리율</th>
-                <th>이전 괴리율</th>
-              </tr>
-            </thead>
-            <tbody id="sigBody">
-              <tr><td colspan="5" class="empty">불러오는 중…</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="pb" style="padding-top:6px">
-          <p class="notice" id="sigNote">
-            신규 진입은 이번 스캔에서 처음으로 저평가권(현재가 &lt; 적정주가)에 들어온 종목, 적정주가 도달은 이전 스캔에선 적정주가 아래였다가 이번에 적정주가 이상에 오른 종목입니다. 초과이익(ROE &gt; 요구수익률)이 있는 종목만 대상으로 합니다.
-          </p>
-        </div>
-      </section>
-    </main>
+    <div class="wl-status">
+      <span id="wlPollStatus">시세 불러오는 중…</span>
+      <span id="wlPollErr" class="wl-err" hidden></span>
+    </div>
 
-    <aside class="col sidecol">
-      <section class="panel">
-        <div class="ph"><h2>NOTES / DATA POLICY</h2><span class="tag">PUBLIC READ-ONLY</span></div>
-        <div class="pb">
-          <div class="kv2">
-            <div class="kv"><small>관심종목 API</small><b>GET api/watchlist</b><i>공개 읽기 · 개인 보유주식 없음</i></div>
-            <div class="kv"><small>장중 신호 API</small><b>GET api/intraday/signals</b><i>토스 장중 스냅샷 요약</i></div>
+    <div class="wllist" id="quoteList" role="list" aria-live="polite">
+      <div class="wl-empty">불러오는 중…</div>
+    </div>
+
+    <div class="wl-footnote">
+      실시간 시세는 네이버 증권 폴링 API를 서버(<code>api/realtime</code>)에서 3초마다 조회한 값이며 거래소 체결가와 최대 수 초 차이가 날 수 있습니다.
+      관심그룹은 이 기기의 브라우저(localStorage <code>fp_fav_groups_v1</code>)에만 저장되고 서버로 전송되지 않습니다.
+      종목 행을 누르면 터미널에서 차트·적정주가를 바로 엽니다. 투자 권유가 아닙니다.
+    </div>
+  </section>
+
+  <!-- ══════════ 기존 카테고리 관심종목 · 장중 적정주가 추적 (접이식) ══════════ -->
+  <details class="wl-legacy" id="wlLegacy">
+    <summary><span>카테고리 관심종목 · 장중 적정주가 추적</span><small>토스 장중 스냅샷 × S-RIM(B안)</small></summary>
+
+    <header class="pagehead">
+      <span class="eyebrow">WATCHLIST · INTRADAY FAIR VALUE</span>
+      <h1>관심종목 · 장중 적정주가 추적 <small>토스 장중 스냅샷 × S-RIM(B안)</small></h1>
+      <p class="sub">토스증권 Open API로 받은 장중 현재가를 공개 적정주가(<span id="regimeLabel">상승장 · B안</span>)와 대조합니다. 카테고리별 관심종목과 전 종목 장중 신호를 함께 볼 수 있고, <b>종목 행을 누르면 터미널에서 바로 열립니다.</b></p>
+      <div class="kpis" style="margin-top:8px">
+        <div class="kpi"><span class="k">적정주가 기준</span><span class="v" id="metaRegime">상승장 · B안</span></div>
+        <div class="kpi"><span class="k">기준 요구수익률</span><span class="v" id="metaKbase">4.64%</span></div>
+        <div class="kpi"><span class="k">마지막 스캔</span><span class="v" id="metaScan">—</span></div>
+        <div class="kpi"><span class="k">전 종목</span><span class="v" id="metaUniverse">—</span></div>
+      </div>
+      <div class="warnbox">
+        <b>이 페이지는 투자 권유가 아닙니다.</b>
+        적정주가는 공개 재무데이터에 초과이익모델(S-RIM)을 적용한 계산값일 뿐 매수를 추천하는 것이 아니며, 미래 수익을 보장하지 않습니다.
+        이 화면에는 개인 보유주식·계좌 정보가 들어 있지 않고, 누구나 볼 수 있는 공개 시세와 관심종목만 표시됩니다. 투자 판단과 그 결과는 이용자 본인의 몫입니다.
+      </div>
+      <div id="errbox"></div>
+    </header>
+
+    <div class="layout-wl">
+      <main class="col">
+        <section class="panel">
+          <div class="ph">
+            <h2>WATCH GRID / 카테고리별 관심종목</h2>
+            <span class="tag" id="wlUpdated">불러오는 중…</span>
           </div>
-          <p class="note">모든 숫자는 공개 API에서 받은 실값만 표시합니다. 값이 없거나 오류면 <b>—</b> 또는 <b>데이터 없음</b>으로 남기고 가짜 숫자로 채우지 않습니다.</p>
-          <p class="note">괴리율이 음수(초록)면 현재가가 적정주가보다 낮은 저평가, 양수(빨강)면 적정주가보다 높은 고평가입니다.</p>
-          <p class="note">상단 <b>↻ REFRESH</b>는 지수 스트립과 이 화면의 관심종목·장중 신호를 함께 다시 불러옵니다.</p>
-        </div>
-      </section>
-      <section class="panel">
-        <div class="ph"><h2>HOW TO READ</h2><span class="tag">LEGEND</span></div>
-        <div class="pb">
-          <div class="legendchips">
-            <span class="badge b-undervalued">저평가</span>
-            <span class="badge b-fair">적정가 근접</span>
-            <span class="badge b-reached">적정가 도달</span>
-            <span class="badge b-nodata">데이터 없음</span>
+          <div class="tabs" id="catTabs"></div>
+          <div class="pb nopad tablewrap">
+            <table class="dtbl">
+              <thead>
+                <tr>
+                  <th>종목</th>
+                  <th>현재가</th>
+                  <th>적정주가 (B안)</th>
+                  <th>괴리율</th>
+                  <th>상태</th>
+                </tr>
+              </thead>
+              <tbody id="wlBody">
+                <tr><td colspan="5" class="empty">불러오는 중…</td></tr>
+              </tbody>
+            </table>
           </div>
-          <p class="note">적정주가는 상승장 B안(w=0.9, kAdj −0.5%p) 기본값 기준입니다. 국면·요구수익률이 바뀌면 적정주가와 상태도 함께 바뀝니다.</p>
-        </div>
-      </section>
-    </aside>
-  </div>
+          <div class="pb" style="padding-top:6px">
+            <p class="notice">괴리율 = (현재가 ÷ 적정주가 − 1) × 100. 음수(초록)는 현재가가 적정주가보다 낮은 저평가 상태입니다. 국면 설정에 따라 적정주가는 달라집니다. 행을 누르면 터미널에서 열립니다.</p>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="ph">
+            <h2>INTRADAY SIGNALS / 전 종목 장중 신호</h2>
+            <span class="tag">평일 장중 5~10분 갱신 · 화면 60초 갱신</span>
+          </div>
+          <div class="tabs" id="sigTabs">
+            <button class="tab on" type="button" data-sig="newlyEntered">신규 저평가 진입</button>
+            <button class="tab" type="button" data-sig="undervalued">저평가 종목 (현재)</button>
+            <button class="tab" type="button" data-sig="reachedFair">적정주가 도달</button>
+          </div>
+          <div class="pb nopad tablewrap">
+            <table class="dtbl">
+              <thead>
+                <tr>
+                  <th>종목</th>
+                  <th>현재가</th>
+                  <th>적정주가</th>
+                  <th>괴리율</th>
+                  <th>이전 괴리율</th>
+                </tr>
+              </thead>
+              <tbody id="sigBody">
+                <tr><td colspan="5" class="empty">불러오는 중…</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="pb" style="padding-top:6px">
+            <p class="notice" id="sigNote">
+              신규 진입은 이번 스캔에서 처음으로 저평가권(현재가 &lt; 적정주가)에 들어온 종목, 적정주가 도달은 이전 스캔에선 적정주가 아래였다가 이번에 적정주가 이상에 오른 종목입니다. 초과이익(ROE &gt; 요구수익률)이 있는 종목만 대상으로 합니다.
+            </p>
+          </div>
+        </section>
+      </main>
+
+      <aside class="col sidecol">
+        <section class="panel">
+          <div class="ph"><h2>NOTES / DATA POLICY</h2><span class="tag">PUBLIC READ-ONLY</span></div>
+          <div class="pb">
+            <div class="kv2">
+              <div class="kv"><small>실시간 시세 API</small><b>GET api/realtime</b><i>네이버 폴링 · 3초 제안 · 1.5초 마이크로 캐시</i></div>
+              <div class="kv"><small>관심종목 API</small><b>GET api/watchlist</b><i>공개 읽기 · 개인 보유주식 없음</i></div>
+              <div class="kv"><small>장중 신호 API</small><b>GET api/intraday/signals</b><i>토스 장중 스냅샷 요약</i></div>
+            </div>
+            <p class="note">모든 숫자는 공개 API에서 받은 실값만 표시합니다. 값이 없거나 오류면 <b>—</b> 또는 <b>데이터 없음</b>으로 남기고 가짜 숫자로 채우지 않습니다.</p>
+            <p class="note">괴리율이 음수(초록)면 현재가가 적정주가보다 낮은 저평가, 양수(빨강)면 적정주가보다 높은 고평가입니다.</p>
+            <p class="note">상단 <b>↻ REFRESH</b>는 지수 스트립과 이 화면의 관심종목·장중 신호를 함께 다시 불러옵니다.</p>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="ph"><h2>HOW TO READ</h2><span class="tag">LEGEND</span></div>
+          <div class="pb">
+            <div class="legendchips">
+              <span class="badge b-undervalued">저평가</span>
+              <span class="badge b-fair">적정가 근접</span>
+              <span class="badge b-reached">적정가 도달</span>
+              <span class="badge b-nodata">데이터 없음</span>
+            </div>
+            <p class="note">적정주가는 상승장 B안(w=0.9, kAdj −0.5%p) 기본값 기준입니다. 국면·요구수익률이 바뀌면 적정주가와 상태도 함께 바뀝니다.</p>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </details>
 </div>
 
 <footer class="foot">
@@ -142,17 +333,889 @@
   모든 수치는 공개 API의 실값만 표시하고, 값이 없으면 <b class="mut">—</b> 또는 <b class="mut">데이터 없음</b>으로 남깁니다.
 </footer>
 
+<!-- ══════════ + 종목추가 모달 ══════════ -->
+<div id="addModal" class="wlmodal" hidden role="dialog" aria-modal="true" aria-labelledby="addTitle">
+  <div class="wlsheet">
+    <div class="wlsheet-head">
+      <h2 id="addTitle">종목 추가</h2>
+      <button id="addClose" class="wl-x" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div class="wl-target" id="addTarget">추가 위치: 관심그룹 1</div>
+    <div class="wlquick">
+      <button type="button" data-quick="KOSPI">＋ 코스피 지수</button>
+      <button type="button" data-quick="KOSDAQ">＋ 코스닥 지수</button>
+    </div>
+    <input id="addSearchInput" class="wl-search" type="search" placeholder="종목명 · ETF · ETN · 6자리 코드 검색 (예: 삼성전자, 005930)" aria-label="종목 검색" autocomplete="off" spellcheck="false">
+    <div id="addResults" class="wlres">
+      <div class="wlres-empty">종목명·ETF·6자리 코드를 입력하거나 위 지수 버튼을 누르세요.</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ 관심그룹 관리 모달 ══════════ -->
+<div id="groupModal" class="wlmodal" hidden role="dialog" aria-modal="true" aria-labelledby="grpTitle">
+  <div class="wlsheet">
+    <div class="wlsheet-head">
+      <h2 id="grpTitle">관심그룹 관리</h2>
+      <button id="grpClose" class="wl-x" type="button" aria-label="닫기">✕</button>
+    </div>
+    <div id="grpList"></div>
+    <div class="grpadd">
+      <input id="grpNewName" type="text" maxlength="24" placeholder="새 그룹 이름 (비우면 관심그룹 N)" aria-label="새 그룹 이름">
+      <button id="grpAddBtn" type="button">＋ 그룹 추가</button>
+    </div>
+    <div class="grpmsg" id="grpMsg" role="status"></div>
+    <p class="wl-note">관심그룹은 이 기기의 브라우저에만 저장됩니다(localStorage <code>fp_fav_groups_v1</code>). 서버 공개 카테고리(반도체·조선·방산·전력·원전·금융·고배당)는 칩에 함께 표시되며 읽기 전용입니다. 순서 변경·삭제는 메인 화면의 <b>편집</b> 버튼이나 종목을 길게 눌러서 할 수 있습니다.</p>
+  </div>
+</div>
+
 <script src="terminal-shell.js"></script>
 <script>
 (function(){
-  var REGIME_LABEL = { up: '상승장 · B안', flat: '횡보장', down: '하락장' };
-  var state = { watch: null, signals: null, cat: null, sig: 'newlyEntered' };
+  'use strict';
 
-  var $ = function(id){ return document.getElementById(id); };
+  var STORE_KEY = 'fp_fav_groups_v1';
+  var POLL_DEFAULT_MS = 3000;
+  var FLASH_MS = 1250;
+  var INDEX_NAMES = { KOSPI: '코스피', KOSDAQ: '코스닥' };
+  var REGIME_LABEL = { up: '상승장 · B안', flat: '횡보장', down: '하락장' };
+
+  function $(id){ return document.getElementById(id); }
   function esc(s){
     return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
       return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
     });
+  }
+  function num(v){
+    if (v === null || v === undefined || v === '') return null;
+    var n = typeof v === 'number' ? v : parseFloat(String(v).replace(/,/g, ''));
+    return isFinite(n) ? n : null;
+  }
+  function validCode(code){ return code === 'KOSPI' || code === 'KOSDAQ' || (/^[0-9A-Z]{6}$/.test(code) && /\d/.test(code)); }
+  function guessType(code){
+    if (code === 'KOSPI' || code === 'KOSDAQ') return 'index';
+    if (/[A-Z]/.test(code)) return 'etf';
+    return 'stock';
+  }
+
+  /* ─────────── 상태 ─────────── */
+  var S = {
+    // 실시간 관심그룹
+    groups: [], activeId: null, sort: 'custom', live: true, edit: false,
+    quotes: {}, lastPrice: {}, flash: {}, pollMs: POLL_DEFAULT_MS,
+    meta: { asOf: null, marketStatus: null },
+    polledCodesKey: '', err: null, suppressClickUntil: 0,
+    addResults: [], addOpen: false, grpOpen: false, confirmDelId: null, grpSeq: 0,
+    // 기존 카테고리(서버) 관심종목 · 장중 신호
+    watch: null, signals: null, cat: null, sig: 'newlyEntered'
+  };
+  var pollTimer = null, pollSeq = 0, addSeq = 0, addTimer = null;
+
+  /* ─────────── 로컬 저장소 (fp_fav_groups_v1) ─────────── */
+  function defaultGroups(){
+    return [{
+      id: 'g1', name: '관심그룹 1',
+      items: [
+        { code: 'KOSPI',   name: '코스피',             assetType: 'index' },
+        { code: 'KOSDAQ',  name: '코스닥',             assetType: 'index' },
+        { code: '005930',  name: '삼성전자',           assetType: 'stock' },
+        { code: '000660',  name: 'SK하이닉스',         assetType: 'stock' },
+        { code: '133690',  name: 'TIGER 미국나스닥100', assetType: 'etf' },
+        { code: '411060',  name: 'ACE KRX금현물',      assetType: 'etf' }
+      ]
+    }];
+  }
+  function readStore(){
+    var raw = null;
+    try { raw = JSON.parse(window.localStorage.getItem(STORE_KEY) || 'null'); } catch (e) { raw = null; }
+    var groups = [];
+    if (raw && Array.isArray(raw.groups)){
+      raw.groups.forEach(function(g, gi){
+        if (!g || typeof g !== 'object') return;
+        var id = String(g.id || ('g' + (gi + 1))).slice(0, 48);
+        var name = String(g.name || '').trim().slice(0, 24) || ('관심그룹 ' + (gi + 1));
+        var items = [], seen = {};
+        (Array.isArray(g.items) ? g.items : []).forEach(function(it){
+          var code = String(it && it.code || '').trim().toUpperCase();
+          if (!validCode(code) || seen[code]) return;
+          seen[code] = 1;
+          var at = String(it && it.assetType || '').toLowerCase();
+          if (at !== 'index' && at !== 'etf' && at !== 'etn' && at !== 'stock') at = guessType(code);
+          items.push({ code: code, name: String(it && it.name || '').trim(), assetType: at });
+        });
+        groups.push({ id: id, name: name, items: items });
+      });
+    }
+    if (!groups.length){
+      groups = defaultGroups();
+      raw = { activeId: groups[0].id };
+    }
+    S.groups = groups;
+    S.activeId = (raw && typeof raw.activeId === 'string') ? raw.activeId : null;
+    if (!S.activeId) S.activeId = groups[0].id;
+    ensureActive();
+    saveStore();
+  }
+  function saveStore(){
+    try {
+      window.localStorage.setItem(STORE_KEY, JSON.stringify({ version: 1, activeId: S.activeId, groups: S.groups }));
+    } catch (e) { /* 저장 불가 환경 무시 */ }
+  }
+  function ensureActive(){
+    if (!S.groups.length){ S.groups = defaultGroups(); }
+    if (!S.activeId) S.activeId = S.groups[0].id;
+    if (S.activeId.indexOf('srv:') === 0){
+      var cid = S.activeId.slice(4);
+      var cats = (S.watch && S.watch.categories) || [];
+      if (!cats.some(function(c){ return c.id === cid; })) S.activeId = S.groups[0].id;
+    } else if (!S.groups.some(function(g){ return g.id === S.activeId; })){
+      S.activeId = S.groups[0].id;
+    }
+  }
+  function activeCustom(){
+    if (!S.activeId || S.activeId.indexOf('srv:') === 0) return null;
+    for (var i = 0; i < S.groups.length; i++) if (S.groups[i].id === S.activeId) return S.groups[i];
+    return null;
+  }
+  function activeCategory(){
+    if (!S.activeId || S.activeId.indexOf('srv:') !== 0) return null;
+    var cid = S.activeId.slice(4);
+    var cats = (S.watch && S.watch.categories) || [];
+    for (var i = 0; i < cats.length; i++) if (cats[i].id === cid) return cats[i];
+    return null;
+  }
+  function activeKind(){ return activeCustom() ? 'custom' : (activeCategory() ? 'category' : null); }
+  function activeItems(){
+    var g = activeCustom();
+    if (g) return g.items;
+    var c = activeCategory();
+    if (c) return (c.stocks || []).map(function(s){ return { code: s.code, name: s.name || s.code, assetType: guessType(s.code) }; });
+    return [];
+  }
+  function activeName(){ var g = activeCustom(); if (g) return g.name; var c = activeCategory(); return c ? c.name : ''; }
+  function targetGroup(){ return activeCustom() || S.groups[0]; }
+
+  /* ─────────── 포맷 ─────────── */
+  function fmtTime(iso){
+    if (!iso) return '—';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  }
+  function fmtPrice(v, isIndex){
+    var n = num(v); if (n === null) return '—';
+    return n.toLocaleString('ko-KR', { minimumFractionDigits: isIndex ? 2 : 0, maximumFractionDigits: isIndex ? 2 : 0 });
+  }
+  function fmtChange(v, isIndex){
+    var n = num(v); if (n === null) return '—';
+    var a = Math.abs(n);
+    return a.toLocaleString('ko-KR', { minimumFractionDigits: isIndex ? 2 : 0, maximumFractionDigits: isIndex ? 2 : 0 });
+  }
+  function fmtPct(v){
+    var n = num(v); if (n === null) return '—';
+    return Math.abs(n).toFixed(2) + '%';
+  }
+  function fmtVolume(v, isIndex){
+    var n = num(v); if (n === null) return '—';
+    if (isIndex) return Math.round(n / 1000).toLocaleString('ko-KR') + '천주';
+    return Math.round(n).toLocaleString('ko-KR');
+  }
+  function sortLabel(k){
+    return ({ custom: '직접설정순', pctDesc: '등락률 높은순', pctAsc: '등락률 낮은순', volDesc: '거래량순' })[k] || k;
+  }
+
+  /* ─────────── 관심그룹 칩 ─────────── */
+  function renderChips(){
+    ensureActive();
+    var html = '';
+    S.groups.forEach(function(g){
+      var on = S.activeId === g.id;
+      html += '<button type="button" class="wl-chip' + (on ? ' on' : '') + '" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-chip="' + esc(g.id) + '">' + esc(g.name) + '</button>';
+    });
+    var cats = (S.watch && S.watch.categories) || [];
+    cats.forEach(function(c){
+      var id = 'srv:' + c.id;
+      var on = S.activeId === id;
+      html += '<button type="button" class="wl-chip srv' + (on ? ' on' : '') + '" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-chip="' + esc(id) + '" title="서버 공개 카테고리 (읽기 전용)">' + esc(c.name) + '</button>';
+    });
+    $('groupChips').innerHTML = html;
+  }
+
+  function renderToolbar(){
+    var custom = !!activeCustom();
+    var sel = $('sortSelect');
+    if (sel.value !== S.sort) sel.value = S.sort;
+    var eb = $('btnEditMode');
+    eb.classList.toggle('on', S.edit);
+    eb.setAttribute('aria-pressed', S.edit ? 'true' : 'false');
+    eb.disabled = !custom;
+    eb.title = custom ? (S.edit ? '편집 끝내기' : '관심그룹 종목 순서 변경·삭제') : '서버 카테고리는 읽기 전용입니다';
+    $('btnWlAdd').disabled = !S.groups.length;
+    $('btnWlAdd').title = custom ? (activeName() + '에 종목 추가') : '첫 관심그룹에 종목 추가';
+  }
+
+  function renderLivePill(){
+    var btn = $('btnLiveToggle');
+    var ms = S.meta.marketStatus;
+    var open = ms === 'OPEN';
+    btn.classList.toggle('on', S.live && open);
+    btn.classList.toggle('paused', !S.live);
+    btn.classList.toggle('closed', S.live && !open);
+    btn.setAttribute('aria-pressed', S.live ? 'true' : 'false');
+    if (!S.live){
+      $('liveLabel').textContent = '일시정지';
+      $('liveSub').textContent = '눌러서 재개';
+      btn.title = '실시간 시세 일시정지됨 — 눌러서 재개';
+    } else if (open){
+      $('liveLabel').textContent = '실시간';
+      $('liveSub').textContent = 'LIVE 3초';
+      btn.title = '장중 실시간 시세 (3초) — 눌러서 일시정지';
+    } else {
+      var lbl = ms === 'PREOPEN' ? '장전' : (ms === 'AFTER' ? '시간외' : (ms ? '장마감' : '대기'));
+      $('liveLabel').textContent = lbl;
+      $('liveSub').textContent = 'LIVE 3초';
+      btn.title = '장 마감/대기 — 3초 폴링 중 (눌러서 일시정지)';
+    }
+  }
+
+  function renderStatus(){
+    var parts = [];
+    if (S.meta.asOf) parts.push('시세 기준 ' + fmtTime(S.meta.asOf));
+    parts.push(S.live ? '3초 자동 갱신' : '일시정지됨');
+    if (S.sort !== 'custom') parts.push(sortLabel(S.sort));
+    $('wlPollStatus').textContent = parts.join(' · ');
+    var pe = $('wlPollErr');
+    if (S.err){
+      pe.hidden = false;
+      pe.textContent = '시세 오류 — ' + S.err;
+    } else {
+      pe.hidden = true;
+      pe.textContent = '';
+    }
+    var asOfEl = $('wlAsOf');
+    if (asOfEl){
+      if (S.meta.asOf){ asOfEl.hidden = false; asOfEl.textContent = '· ' + fmtTime(S.meta.asOf); }
+      else { asOfEl.hidden = true; asOfEl.textContent = ''; }
+    }
+  }
+
+  /* ─────────── 정렬·행 렌더 ─────────── */
+  function sortedItems(items){
+    var arr = items.map(function(it, i){ return { it: it, i: i }; });
+    if (S.sort === 'custom') return arr;
+    function val(it, key){
+      var q = S.quotes[it.code];
+      if (!q) return null;
+      var n = num(q[key]);
+      return n === null ? null : n;
+    }
+    if (S.sort === 'pctDesc' || S.sort === 'pctAsc'){
+      var desc = S.sort === 'pctDesc';
+      arr.sort(function(a, b){
+        var av = val(a.it, 'changePct'), bv = val(b.it, 'changePct');
+        if (av === null && bv === null) return a.i - b.i;
+        if (av === null) return 1;
+        if (bv === null) return -1;
+        if (av === bv) return a.i - b.i;
+        return desc ? (bv - av) : (av - bv);
+      });
+    } else if (S.sort === 'volDesc'){
+      arr.sort(function(a, b){
+        var av = val(a.it, 'volume'), bv = val(b.it, 'volume');
+        if (av === null && bv === null) return a.i - b.i;
+        if (av === null) return 1;
+        if (bv === null) return -1;
+        if (av === bv) return a.i - b.i;
+        return bv - av;
+      });
+    }
+    return arr;
+  }
+
+  function rowHtml(it, idx, total, editable){
+    var code = it.code;
+    var q = S.quotes[code] || null;
+    var isIndex = it.assetType === 'index' || code === 'KOSPI' || code === 'KOSDAQ';
+    var dir = q ? (q.direction || 'flat') : 'flat';
+    var name = (q && q.name) || it.name || code;
+    var at = (q && q.assetType) || it.assetType || 'stock';
+    var badge = '';
+    if (at === 'etf') badge = '<span class="qbadge b-etf">ETF</span>';
+    else if (at === 'etn') badge = '<span class="qbadge b-etf">ETN</span>';
+    else if (it.managed) badge = '<span class="qbadge b-man">관</span>';
+
+    var now = Date.now();
+    var fl = S.flash[code];
+    var flashCls = (fl && now < fl.until) ? (' rt-flash-' + fl.dir) : '';
+    var priceTxt = q ? fmtPrice(q.price, isIndex) : '—';
+    var volTxt = q && q.volume != null ? fmtVolume(q.volume, isIndex) : '';
+    var changeTxt = q ? fmtChange(q.change, isIndex) : '—';
+    var arrow = dir === 'up' ? '▲' : (dir === 'down' ? '▼' : '–');
+    var pctTxt = q ? (arrow + ' ' + fmtPct(q.changePct)) : '—';
+
+    var editableNow = editable && !isIndex ? true : editable;
+    var rowCls = 'qrow' + (isIndex ? ' no-click' : '') + (editableNow ? ' editing' : '');
+    var attrs = ' role="listitem"' + (isIndex ? '' : ' data-code="' + esc(code) + '" data-idx="' + idx + '" tabindex="0"') + (isIndex ? ' data-idx="' + idx + '"' : '');
+    var editHtml = '';
+    if (editableNow){
+      editHtml = '<div class="qedit">' +
+        '<button type="button" data-act="up" data-idx="' + idx + '"' + (idx <= 0 ? ' disabled' : '') + ' aria-label="위로 이동">↑ 위로</button>' +
+        '<button type="button" data-act="down" data-idx="' + idx + '"' + (idx >= total - 1 ? ' disabled' : '') + ' aria-label="아래로 이동">↓ 아래</button>' +
+        '<button type="button" class="del" data-act="remove" data-idx="' + idx + '" aria-label="종목 삭제">× 삭제</button>' +
+        '</div>';
+    }
+    return '<div class="' + rowCls + '"' + attrs + '>' +
+      '<span class="qbar ' + dir + '" aria-hidden="true"><i></i></span>' +
+      '<div class="qnamebox"><span class="qname">' + esc(name) + '</span>' + badge + '</div>' +
+      '<div class="qpricecol"><span class="qprice num ' + dir + flashCls + '">' + priceTxt + '</span><span class="qvol num">' + (volTxt || '&nbsp;') + '</span></div>' +
+      '<div class="qchgcol ' + dir + '"><span class="qchg num">' + changeTxt + '</span><span class="qpct num">' + pctTxt + '</span></div>' +
+      editHtml +
+      '</div>';
+  }
+
+  function renderQuotes(){
+    var el = $('quoteList');
+    var items = activeItems();
+    var custom = !!activeCustom();
+    if (!items.length){
+      if (custom){
+        el.innerHTML = '<div class="wl-empty"><b>' + esc(activeName() || '관심그룹') + '이 비어 있습니다</b>+ 종목추가로 주식·ETF·코스피/코스닥 지수를 추가해 보세요.</div>';
+      } else {
+        el.innerHTML = '<div class="wl-empty">종목을 불러오는 중…</div>';
+      }
+      return;
+    }
+    var ordered = sortedItems(items);
+    var editable = S.edit && custom;
+    el.innerHTML = ordered.map(function(x, i){
+      // 편집 모드는 직접설정순으로만 동작하므로 원래 인덱스를 넘긴다.
+      var idx = custom ? items.indexOf(x.it) : i;
+      return rowHtml(x.it, idx, items.length, editable);
+    }).join('');
+  }
+
+  /* ─────────── 실시간 폴링 ─────────── */
+  function schedulePoll(ms){
+    clearTimeout(pollTimer);
+    if (!S.live) return;
+    pollTimer = setTimeout(pollRealtime, ms == null ? (S.pollMs || POLL_DEFAULT_MS) : ms);
+  }
+  function applyQuotes(json){
+    var items = (json && json.items) || {};
+    var now = Date.now();
+    Object.keys(items).forEach(function(code){
+      var q = items[code];
+      if (!q || num(q.price) === null) return;
+      var prev = S.lastPrice[code];
+      var p = num(q.price);
+      if (prev !== undefined && prev !== null && prev !== p){
+        S.flash[code] = { dir: p > prev ? 'up' : 'down', until: now + FLASH_MS };
+        S.lastPrice[code] = p;
+      } else {
+        S.lastPrice[code] = p;
+      }
+      if (S.flash[code] && now >= S.flash[code].until) delete S.flash[code];
+      S.quotes[code] = q;
+    });
+    if (json && json.pollMs) S.pollMs = Number(json.pollMs) || POLL_DEFAULT_MS;
+    S.meta.asOf = (json && json.asOf) || S.meta.asOf;
+    S.meta.marketStatus = (json && json.marketStatus) || null;
+  }
+  function pollRealtime(){
+    if (!S.live) return;
+    if (document.visibilityState === 'hidden'){ schedulePoll(POLL_DEFAULT_MS); return; }
+    var items = activeItems();
+    var codes = items.map(function(it){ return it.code; });
+    var key = codes.join(',');
+    S.polledCodesKey = key;
+    var seq = ++pollSeq;
+    if (!codes.length){
+      S.err = null;
+      renderStatus();
+      schedulePoll(POLL_DEFAULT_MS);
+      return;
+    }
+    fetch('api/realtime?codes=' + encodeURIComponent(key), { cache: 'no-store' })
+      .then(function(r){
+        return r.json().then(function(j){
+          if (!r.ok) throw new Error((j && j.error) || ('HTTP ' + r.status));
+          return j;
+        });
+      })
+      .then(function(j){
+        if (seq !== pollSeq) return;
+        applyQuotes(j);
+        S.err = null;
+        renderLivePill();
+        renderQuotes();
+        renderStatus();
+        schedulePoll(S.pollMs || POLL_DEFAULT_MS);
+      })
+      .catch(function(e){
+        if (seq !== pollSeq) return;
+        S.err = (e && e.message) || String(e);
+        renderStatus();
+        schedulePoll(S.pollMs || POLL_DEFAULT_MS);
+      });
+  }
+  function setLive(on){
+    S.live = !!on;
+    if (S.live){
+      renderLivePill();
+      renderStatus();
+      pollRealtime();
+    } else {
+      clearTimeout(pollTimer);
+      pollSeq++;
+      renderLivePill();
+      renderStatus();
+    }
+  }
+  function refreshAfterGroupChange(){
+    S.edit = false;
+    ensureActive();
+    saveStore();
+    renderChips();
+    renderToolbar();
+    renderQuotes();
+    renderStatus();
+    if (S.live) pollRealtime();
+  }
+
+  /* ─────────── 편집(순서 변경·삭제) ─────────── */
+  function moveItem(idx, delta){
+    var g = activeCustom(); if (!g) return;
+    var j = idx + delta;
+    if (j < 0 || j >= g.items.length) return;
+    var tmp = g.items[idx]; g.items[idx] = g.items[j]; g.items[j] = tmp;
+    saveStore();
+    renderQuotes();
+  }
+  function removeItem(idx){
+    var g = activeCustom(); if (!g) return;
+    g.items.splice(idx, 1);
+    saveStore();
+    renderQuotes();
+    renderStatus();
+  }
+  function enterEditMode(){
+    if (!activeCustom()) return;
+    if (S.sort !== 'custom'){ S.sort = 'custom'; }
+    S.edit = true;
+    renderToolbar();
+    renderQuotes();
+  }
+
+  /* ─────────── 종목 추가 모달 ─────────── */
+  function openAddModal(){
+    ensureActive();
+    var tg = targetGroup();
+    var extra = activeCustom() ? '' : ' (서버 카테고리는 읽기 전용이라 첫 관심그룹에 추가됩니다)';
+    $('addTarget').textContent = '추가 위치: ' + tg.name + extra;
+    $('addSearchInput').value = '';
+    $('addResults').innerHTML = '<div class="wlres-empty">종목명·ETF·6자리 코드를 입력하거나 위 지수 버튼을 누르세요.</div>';
+    renderAddQuick();
+    S.addResults = [];
+    S.addOpen = true;
+    $('addModal').hidden = false;
+    document.body.classList.add('wl-modal-open');
+    setTimeout(function(){ try { $('addSearchInput').focus(); } catch (e) {} }, 30);
+  }
+  function closeAddModal(){
+    S.addOpen = false;
+    $('addModal').hidden = true;
+    if (!S.grpOpen) document.body.classList.remove('wl-modal-open');
+    clearTimeout(addTimer);
+  }
+  function addItem(group, item){
+    if (!group) return false;
+    var code = String(item.code || '').trim().toUpperCase();
+    if (!validCode(code)) return false;
+    if (group.items.some(function(x){ return x.code === code; })) return false;
+    var at = String(item.assetType || '').toLowerCase();
+    if (at !== 'index' && at !== 'etf' && at !== 'etn' && at !== 'stock') at = guessType(code);
+    group.items.push({ code: code, name: String(item.name || code), assetType: at });
+    return true;
+  }
+  function afterAdd(){
+    var wasCategory = activeKind() === 'category';
+    var tg = targetGroup();
+    if (wasCategory) S.activeId = tg.id;
+    saveStore();
+    renderChips();
+    renderToolbar();
+    renderQuotes();
+    renderStatus();
+    renderAddQuick();
+    if (S.addOpen) renderAddResults();
+    if (S.live) pollRealtime();
+  }
+  function renderAddQuick(){
+    var tg = targetGroup();
+    var has = {};
+    if (tg) tg.items.forEach(function(it){ has[it.code] = 1; });
+    Array.prototype.forEach.call(document.querySelectorAll('#addModal [data-quick]'), function(b){
+      var c = b.getAttribute('data-quick');
+      var on = !!has[c];
+      b.classList.toggle('added', on);
+      b.textContent = (on ? '✓ ' : '＋ ') + (c === 'KOSPI' ? '코스피 지수' : '코스닥 지수') + (on ? ' · 추가됨' : '');
+    });
+  }
+  function runAddSearch(q){
+    var seq = ++addSeq;
+    if (!q){
+      S.addResults = [];
+      $('addResults').innerHTML = '<div class="wlres-empty">종목명·ETF·6자리 코드를 입력하거나 위 지수 버튼을 누르세요.</div>';
+      return;
+    }
+    $('addResults').innerHTML = '<div class="wlres-empty">검색 중…</div>';
+    fetch('api/search?q=' + encodeURIComponent(q), { cache: 'no-store' })
+      .then(function(r){ return r.json(); })
+      .then(function(list){
+        if (seq !== addSeq) return;
+        S.addResults = Array.isArray(list) ? list : [];
+        renderAddResults();
+      })
+      .catch(function(e){
+        if (seq !== addSeq) return;
+        S.addResults = [];
+        $('addResults').innerHTML = '<div class="wlres-empty">검색 실패 — ' + esc((e && e.message) || String(e)) + '</div>';
+      });
+  }
+  function renderAddResults(){
+    var list = S.addResults || [];
+    if (!list.length){
+      $('addResults').innerHTML = '<div class="wlres-empty">검색 결과가 없습니다. 종목명·ETF명 또는 6자리 코드로 검색해 보세요.</div>';
+      return;
+    }
+    var tg = targetGroup();
+    var has = {};
+    if (tg) tg.items.forEach(function(it){ has[it.code] = 1; });
+    $('addResults').innerHTML = list.map(function(x){
+      var added = !!has[x.code];
+      var at = String(x.assetType || '').toLowerCase();
+      var type = at === 'etf' ? 'ETF' : (at === 'etn' ? 'ETN' : (x.market || '주식'));
+      return '<div class="wlres-row">' +
+        '<div class="wlres-info"><div class="nm">' + esc(x.name) + ' <span class="code num">' + esc(x.code) + '</span></div>' +
+        '<div class="sub"><span class="type">' + esc(type) + '</span></div></div>' +
+        (added ? '<span class="wl-added">✓ 추가됨</span>' : '<button type="button" data-add-code="' + esc(x.code) + '">＋ 추가</button>') +
+        '</div>';
+    }).join('');
+  }
+
+  /* ─────────── 관심그룹 관리 모달 ─────────── */
+  function openGroupModal(){
+    S.confirmDelId = null;
+    S.grpOpen = true;
+    $('grpNewName').value = '';
+    $('grpMsg').textContent = '';
+    renderGroupList();
+    $('groupModal').hidden = false;
+    document.body.classList.add('wl-modal-open');
+  }
+  function closeGroupModal(){
+    S.grpOpen = false;
+    $('groupModal').hidden = true;
+    if (!S.addOpen) document.body.classList.remove('wl-modal-open');
+  }
+  function renderGroupList(){
+    var html = S.groups.map(function(g){
+      var confirm = S.confirmDelId === g.id;
+      return '<div class="grrow" data-gid="' + esc(g.id) + '">' +
+        '<input class="gr-name" type="text" maxlength="24" value="' + esc(g.name) + '" aria-label="그룹 이름 (이름변경 후 버튼)">' +
+        '<span class="cnt num">' + g.items.length + '</span>' +
+        '<button type="button" data-gact="rename">이름변경</button>' +
+        '<button type="button" class="del' + (confirm ? ' confirm' : '') + '" data-gact="delete">' + (confirm ? '삭제 확인' : '삭제') + '</button>' +
+        '</div>';
+    }).join('');
+    $('grpList').innerHTML = html || '<div class="wlres-empty">관심그룹이 없습니다.</div>';
+  }
+  function uniqueGroupName(base){
+    var names = {};
+    S.groups.forEach(function(g){ names[g.name] = 1; });
+    if (!names[base]) return base;
+    var n = 2;
+    while (names[base + ' ' + n]) n++;
+    return base + ' ' + n;
+  }
+  function nextAutoGroupName(){
+    var names = {};
+    S.groups.forEach(function(g){ names[g.name] = 1; });
+    var n = S.groups.length + 1;
+    while (names['관심그룹 ' + n]) n++;
+    return '관심그룹 ' + n;
+  }
+  function addGroupFromInput(){
+    var raw = String($('grpNewName').value || '').trim().slice(0, 24);
+    var name = raw || nextAutoGroupName();
+    if (S.groups.some(function(g){ return g.name === name; })){
+      $('grpMsg').textContent = '같은 이름의 그룹이 이미 있습니다: ' + name;
+      return;
+    }
+    var id = 'g' + Date.now().toString(36) + (++S.grpSeq);
+    S.groups.push({ id: id, name: name, items: [] });
+    S.activeId = id;
+    $('grpNewName').value = '';
+    S.confirmDelId = null;
+    saveStore();
+    renderChips();
+    renderToolbar();
+    renderQuotes();
+    renderStatus();
+    renderGroupList();
+    $('grpMsg').textContent = '“' + name + '” 그룹을 추가했습니다.';
+  }
+  function renameGroup(gid, input){
+    var g = null;
+    for (var i = 0; i < S.groups.length; i++) if (S.groups[i].id === gid) g = S.groups[i];
+    if (!g) return;
+    var name = String(input && input.value || '').trim().slice(0, 24);
+    if (!name){ $('grpMsg').textContent = '그룹 이름을 입력하세요.'; return; }
+    if (name === g.name){ $('grpMsg').textContent = '이름이 그대로입니다.'; return; }
+    if (S.groups.some(function(x){ return x.id !== gid && x.name === name; })){
+      $('grpMsg').textContent = '같은 이름의 그룹이 이미 있습니다: ' + name;
+      return;
+    }
+    var old = g.name;
+    g.name = name;
+    S.confirmDelId = null;
+    saveStore();
+    renderChips();
+    renderToolbar();
+    renderGroupList();
+    $('grpMsg').textContent = '“' + old + '” → “' + name + '”(으)로 변경했습니다.';
+  }
+  function deleteGroup(gid){
+    var idx = -1;
+    for (var i = 0; i < S.groups.length; i++) if (S.groups[i].id === gid){ idx = i; break; }
+    if (idx < 0) return;
+    var removed = S.groups.splice(idx, 1)[0];
+    if (!S.groups.length){
+      var id = 'g' + Date.now().toString(36) + (++S.grpSeq);
+      S.groups.push({ id: id, name: '관심그룹 1', items: [] });
+      S.activeId = id;
+    } else if (S.activeId === gid){
+      S.activeId = S.groups[Math.max(0, idx - 1)].id;
+    }
+    S.confirmDelId = null;
+    saveStore();
+    ensureActive();
+    renderChips();
+    renderToolbar();
+    renderQuotes();
+    renderStatus();
+    renderGroupList();
+    $('grpMsg').textContent = '“' + removed.name + '” 그룹을 삭제했습니다.';
+  }
+
+  /* ─────────── 이벤트 ─────────── */
+  function wireEvents(){
+    // 그룹 칩 선택
+    $('groupChips').addEventListener('click', function(e){
+      var b = e.target && e.target.closest ? e.target.closest('[data-chip]') : null;
+      if (!b) return;
+      var id = b.getAttribute('data-chip');
+      if (id === S.activeId) return;
+      S.activeId = id;
+      S.edit = false;
+      saveStore();
+      renderChips();
+      renderToolbar();
+      renderQuotes();
+      renderStatus();
+      if (S.live) pollRealtime();
+    });
+
+    $('btnLiveToggle').addEventListener('click', function(){ setLive(!S.live); });
+
+    $('sortSelect').addEventListener('change', function(){
+      S.sort = this.value || 'custom';
+      if (S.sort !== 'custom' && S.edit){ S.edit = false; renderToolbar(); }
+      renderQuotes();
+      renderStatus();
+    });
+
+    $('btnWlAdd').addEventListener('click', openAddModal);
+    $('btnGroupManage').addEventListener('click', openGroupModal);
+
+    $('btnEditMode').addEventListener('click', function(){
+      if (!activeCustom()) return;
+      if (S.edit){
+        S.edit = false;
+        renderToolbar();
+        renderQuotes();
+      } else {
+        enterEditMode();
+      }
+    });
+
+    // 종목 행 클릭·편집 버튼·키보드
+    var listEl = $('quoteList');
+    listEl.addEventListener('click', function(e){
+      var actBtn = e.target && e.target.closest ? e.target.closest('button[data-act]') : null;
+      if (actBtn){
+        var act = actBtn.getAttribute('data-act');
+        var idx = parseInt(actBtn.getAttribute('data-idx'), 10);
+        if (act === 'up') moveItem(idx, -1);
+        else if (act === 'down') moveItem(idx, 1);
+        else if (act === 'remove') removeItem(idx);
+        return;
+      }
+      if (S.edit) return;
+      if (Date.now() < S.suppressClickUntil) return;
+      var row = e.target && e.target.closest ? e.target.closest('.qrow[data-code]') : null;
+      if (!row) return;
+      var code = row.getAttribute('data-code');
+      if (/^[0-9A-Z]{6}$/.test(code)) window.location.href = 'terminal.html?code=' + encodeURIComponent(code);
+    });
+    listEl.addEventListener('keydown', function(e){
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (S.edit) return;
+      var row = e.target && e.target.closest ? e.target.closest('.qrow[data-code]') : null;
+      if (!row) return;
+      e.preventDefault();
+      var code = row.getAttribute('data-code');
+      if (/^[0-9A-Z]{6}$/.test(code)) window.location.href = 'terminal.html?code=' + encodeURIComponent(code);
+    });
+
+    // 길게 누르기 → 편집 모드 (관심그룹만)
+    var lpTimer = null, lpStart = null;
+    function cancelLp(){ clearTimeout(lpTimer); lpTimer = null; lpStart = null; }
+    listEl.addEventListener('pointerdown', function(e){
+      if (e.button && e.button !== 0) return;
+      if (S.edit || !activeCustom()) return;
+      if (e.target && e.target.closest && e.target.closest('button')) return;
+      var row = e.target && e.target.closest ? e.target.closest('.qrow') : null;
+      if (!row) return;
+      lpStart = { x: e.clientX, y: e.clientY };
+      clearTimeout(lpTimer);
+      lpTimer = setTimeout(function(){
+        if (!lpStart) return;
+        S.suppressClickUntil = Date.now() + 600;
+        cancelLp();
+        enterEditMode();
+      }, 550);
+    });
+    listEl.addEventListener('pointermove', function(e){
+      if (!lpStart) return;
+      if (Math.abs(e.clientX - lpStart.x) > 8 || Math.abs(e.clientY - lpStart.y) > 8) cancelLp();
+    });
+    listEl.addEventListener('pointerup', cancelLp);
+    listEl.addEventListener('pointercancel', cancelLp);
+
+    // 종목추가 모달
+    $('addClose').addEventListener('click', closeAddModal);
+    $('addModal').addEventListener('click', function(e){ if (e.target === this) closeAddModal(); });
+    $('addSearchInput').addEventListener('input', function(){
+      var q = this.value.trim();
+      clearTimeout(addTimer);
+      addTimer = setTimeout(function(){ runAddSearch(q); }, 240);
+    });
+    $('addSearchInput').addEventListener('keydown', function(e){
+      if (e.key === 'Enter'){
+        e.preventDefault();
+        clearTimeout(addTimer);
+        runAddSearch(this.value.trim());
+      }
+    });
+    $('addModal').addEventListener('click', function(e){
+      var qb = e.target && e.target.closest ? e.target.closest('[data-quick]') : null;
+      if (qb){
+        var code = qb.getAttribute('data-quick');
+        var tg = targetGroup();
+        if (addItem(tg, { code: code, name: INDEX_NAMES[code] || code, assetType: 'index' })) afterAdd();
+        return;
+      }
+      var ab = e.target && e.target.closest ? e.target.closest('[data-add-code]') : null;
+      if (ab){
+        var c = ab.getAttribute('data-add-code');
+        var found = null;
+        (S.addResults || []).forEach(function(x){ if (x && x.code === c) found = x; });
+        if (!found) return;
+        var tgrp = targetGroup();
+        if (addItem(tgrp, { code: found.code, name: found.name, assetType: found.assetType })) afterAdd();
+      }
+    });
+
+    // 관심그룹 관리 모달
+    $('grpClose').addEventListener('click', closeGroupModal);
+    $('groupModal').addEventListener('click', function(e){ if (e.target === this) closeGroupModal(); });
+    $('grpAddBtn').addEventListener('click', addGroupFromInput);
+    $('grpNewName').addEventListener('keydown', function(e){
+      if (e.key === 'Enter'){ e.preventDefault(); addGroupFromInput(); }
+    });
+    $('grpList').addEventListener('click', function(e){
+      var b = e.target && e.target.closest ? e.target.closest('button[data-gact]') : null;
+      if (!b) return;
+      var row = b.closest('.grrow');
+      var gid = row && row.getAttribute('data-gid');
+      if (!gid) return;
+      var act = b.getAttribute('data-gact');
+      if (act === 'rename'){
+        var input = row.querySelector('.gr-name');
+        renameGroup(gid, input);
+      } else if (act === 'delete'){
+        if (S.confirmDelId === gid) deleteGroup(gid);
+        else { S.confirmDelId = gid; renderGroupList(); $('grpMsg').textContent = '삭제를 한 번 더 누르면 그룹이 삭제됩니다.'; }
+      }
+    });
+
+    // ESC 닫기
+    document.addEventListener('keydown', function(e){
+      if (e.key === 'Escape' || e.key === 'Esc'){
+        if (S.grpOpen) closeGroupModal();
+        else if (S.addOpen) closeAddModal();
+      }
+    });
+
+    // 탭이 다시 보이면 즉시 갱신
+    document.addEventListener('visibilitychange', function(){
+      if (document.visibilityState === 'visible' && S.live) pollRealtime();
+    });
+
+    // 기존 카테고리 탭·장중 신호 탭·행 클릭
+    $('catTabs').addEventListener('click', function(e){
+      var t = e.target && e.target.closest ? e.target.closest('.tab') : null;
+      if (!t) return;
+      var cid = t.getAttribute('data-cat');
+      if (!cid) return;
+      S.cat = cid;
+      S.activeId = 'srv:' + cid;
+      S.edit = false;
+      saveStore();
+      renderChips();
+      renderToolbar();
+      renderLegacyTabs();
+      renderLegacyWatchlist();
+      if (S.live) pollRealtime();
+    });
+    $('sigTabs').addEventListener('click', function(e){
+      var t = e.target && e.target.closest ? e.target.closest('.tab') : null;
+      if (!t) return;
+      var sig = t.getAttribute('data-sig');
+      if (!sig) return;
+      S.sig = sig;
+      Array.prototype.forEach.call(document.querySelectorAll('#sigTabs .tab'), function(el){
+        el.classList.toggle('on', el === t);
+      });
+      renderLegacySignals();
+    });
+    // 기존 표 행 클릭 → 터미널
+    ['wlBody', 'sigBody'].forEach(function(id){
+      $(id).addEventListener('click', function(e){
+        var row = e.target && e.target.closest ? e.target.closest('tr[data-code]') : null;
+        if (!row) return;
+        var code = row.getAttribute('data-code');
+        if (/^[0-9A-Z]{6}$/.test(code)) window.location.href = 'terminal.html?code=' + encodeURIComponent(code);
+      });
+    });
+
+    window.addEventListener('terminal-shell:refresh', function(){ pullLegacy(); if (S.live) pollRealtime(); });
+  }
+
+  /* ─────────── 기존 카테고리 관심종목 · 장중 신호 렌더 ─────────── */
+  function showLegacyErr(msg){
+    $('errbox').innerHTML = msg ? ('<div class="err">' + esc(msg) + '</div>') : '';
   }
   function fmtNum(v){ return v == null || !isFinite(v) ? '—' : Math.round(Number(v)).toLocaleString('ko-KR'); }
   function fmtGap(v){
@@ -162,33 +1225,32 @@
     var sign = n > 0 ? '+' : '';
     return '<span class="' + cls + '">' + sign + n.toFixed(1) + '%</span>';
   }
-  function fmtTime(iso){
+  function fmtLegacyTime(iso){
     if (!iso) return '—';
     var d = new Date(iso);
     if (isNaN(d.getTime())) return String(iso);
     return d.toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
   }
-  function badge(status){
+  function legacyBadge(status){
     if (status === 'undervalued') return '<span class="badge b-undervalued">저평가</span>';
     if (status === 'reached') return '<span class="badge b-reached">적정가 도달</span>';
     if (status === 'fair') return '<span class="badge b-fair">적정가 근접</span>';
     return '<span class="badge b-nodata">데이터 없음</span>';
   }
   function codeAttr(code){
-    return /^\d{6}$/.test(String(code || '')) ? ' data-code="' + esc(code) + '" title="터미널에서 열기"' : '';
+    return /^[0-9A-Z]{6}$/.test(String(code || '')) ? ' data-code="' + esc(code) + '" title="터미널에서 열기"' : '';
   }
-
-  function renderMeta(w, s){
+  function renderLegacyMeta(w, s){
     var opts = (s && s.options) || {};
     var regime = opts.regime || (w && w.regime) || 'up';
     var label = REGIME_LABEL[regime] || regime;
     $('regimeLabel').textContent = label;
     $('metaRegime').textContent = label;
     $('metaKbase').textContent = (Number(opts.kbasePct || (w && w.kbasePct) || 4.64)).toFixed(2) + '%';
-    $('metaScan').textContent = fmtTime((s && s.updatedAt) || (w && w.lastScanAt));
-    $('wlUpdated').textContent = (w && w.updatedAt) ? '관심종목 수정 ' + fmtTime(w.updatedAt) : '';
+    $('metaScan').textContent = fmtLegacyTime((s && s.updatedAt) || (w && w.lastScanAt));
+    $('wlUpdated').textContent = (w && w.updatedAt) ? '관심종목 수정 ' + fmtLegacyTime(w.updatedAt) : '';
     var sm = (s && s.summary) || null;
-    if (sm) {
+    if (sm){
       var parts = [];
       if (sm.stocksTotal != null) parts.push('조회 ' + sm.stocksTotal.toLocaleString('ko-KR'));
       if (sm.quotes != null) parts.push('시세 ' + sm.quotes.toLocaleString('ko-KR'));
@@ -198,21 +1260,19 @@
       $('metaUniverse').textContent = '—';
     }
   }
-
-  function renderTabs(){
-    var cats = (state.watch && state.watch.categories) || [];
-    if (!cats.length) { $('catTabs').innerHTML = ''; return; }
-    if (!state.cat || !cats.some(function(c){ return c.id === state.cat; })) state.cat = cats[0].id;
+  function renderLegacyTabs(){
+    var cats = (S.watch && S.watch.categories) || [];
+    if (!cats.length){ $('catTabs').innerHTML = ''; return; }
+    if (!S.cat || !cats.some(function(c){ return c.id === S.cat; })) S.cat = cats[0].id;
     $('catTabs').innerHTML = cats.map(function(c){
       var n = (c.stocks || []).length;
-      return '<button class="tab' + (c.id === state.cat ? ' on' : '') + '" type="button" data-cat="' + esc(c.id) + '">' + esc(c.name) + ' <em>' + n + '</em></button>';
+      return '<button class="tab' + (c.id === S.cat ? ' on' : '') + '" type="button" data-cat="' + esc(c.id) + '">' + esc(c.name) + ' <em>' + n + '</em></button>';
     }).join('');
   }
-
-  function renderWatchlist(){
-    var cats = (state.watch && state.watch.categories) || [];
-    var cat = cats.filter(function(c){ return c.id === state.cat; })[0];
-    if (!cat || !(cat.stocks || []).length) {
+  function renderLegacyWatchlist(){
+    var cats = (S.watch && S.watch.categories) || [];
+    var cat = cats.filter(function(c){ return c.id === S.cat; })[0];
+    if (!cat || !(cat.stocks || []).length){
       $('wlBody').innerHTML = '<tr><td colspan="5" class="empty">이 카테고리에는 아직 종목이 없습니다.</td></tr>';
       return;
     }
@@ -223,25 +1283,24 @@
         '<td class="num">' + fmtNum(s.price) + '</td>' +
         '<td class="num">' + fmtNum(s.fairPrice) + '</td>' +
         '<td class="num">' + fmtGap(s.gapPct) + '</td>' +
-        '<td>' + badge(s.status) + '</td>' +
+        '<td>' + legacyBadge(s.status) + '</td>' +
         '</tr>';
     }).join('');
   }
-
-  function renderSignals(){
-    var sig = (state.signals && state.signals.signals) || {};
-    var list = sig[state.sig] || [];
+  function renderLegacySignals(){
+    var sig = (S.signals && S.signals.signals) || {};
+    var list = sig[S.sig] || [];
     var emptyMsg = {
       newlyEntered: '이번 스캔에서 새로 저평가권에 들어온 종목이 없습니다.',
       undervalued: '현재 저평가 기준을 만족하는 종목이 없습니다.',
       reachedFair: '이번 스캔에서 적정주가에 도달한 종목이 없습니다.'
-    }[state.sig];
-    if (!state.signals || !state.signals.available) {
+    }[S.sig];
+    if (!S.signals || !S.signals.available){
       $('sigBody').innerHTML = '<tr><td colspan="5" class="empty">아직 장중 스캔 기록이 없습니다. 평일 장중(09:00~15:30)에 5~10분 간격으로 자동 갱신됩니다.</td></tr>';
       return;
     }
-    if (!list.length) {
-      var baseNote = state.signals.baseline ? '<br><span style="font-size:10px">첫 스캔은 기준선만 저장하므로 신규 진입·도달 신호는 다음 스캔부터 잡힙니다.</span>' : '';
+    if (!list.length){
+      var baseNote = S.signals.baseline ? '<br><span style="font-size:10px">첫 스캔은 기준선만 저장하므로 신규 진입·도달 신호는 다음 스캔부터 잡힙니다.</span>' : '';
       $('sigBody').innerHTML = '<tr><td colspan="5" class="empty">' + emptyMsg + baseNote + '</td></tr>';
       return;
     }
@@ -256,58 +1315,49 @@
         '</tr>';
     }).join('');
   }
-
-  function renderAll(){
-    renderTabs();
-    renderWatchlist();
-    renderSignals();
-    renderMeta(state.watch, state.signals);
+  function renderLegacyAll(){
+    renderLegacyTabs();
+    renderLegacyWatchlist();
+    renderLegacySignals();
+    renderLegacyMeta(S.watch, S.signals);
   }
 
-  document.addEventListener('click', function(e){
-    var t = e.target.closest ? e.target.closest('.tab') : null;
-    if (t) {
-      if (t.getAttribute('data-cat')) { state.cat = t.getAttribute('data-cat'); renderTabs(); renderWatchlist(); }
-      if (t.getAttribute('data-sig')) {
-        state.sig = t.getAttribute('data-sig');
-        Array.prototype.forEach.call(document.querySelectorAll('#sigTabs .tab'), function(el){
-          el.classList.toggle('on', el === t);
-        });
-        renderSignals();
-      }
-      return;
-    }
-    // 종목 행 클릭 → 터미널에서 바로 열기
-    var row = e.target.closest ? e.target.closest('tr[data-code]') : null;
-    if (row) {
-      var code = row.getAttribute('data-code');
-      if (/^\d{6}$/.test(code)) window.location.href = 'terminal.html?code=' + encodeURIComponent(code);
-    }
-  });
-
-  function showErr(msg){
-    if (!msg) { $('errbox').innerHTML = ''; return; }
-    $('errbox').innerHTML = '<div class="err">' + esc(msg) + '</div>';
-  }
-
-  function pull(){
+  function pullLegacy(){
     return Promise.all([
       fetch('api/watchlist', { cache: 'no-store' }).then(function(r){ if (!r.ok) throw new Error('관심종목 API ' + r.status); return r.json(); }),
       fetch('api/intraday/signals', { cache: 'no-store' }).then(function(r){ if (!r.ok) throw new Error('장중 신호 API ' + r.status); return r.json(); })
     ]).then(function(res){
-      state.watch = res[0];
-      state.signals = res[1];
-      showErr('');
-      renderAll();
+      S.watch = res[0];
+      S.signals = res[1];
+      showLegacyErr('');
+      ensureActive();
+      renderLegacyAll();
+      renderChips();
+      renderToolbar();
+      // 서버 카테고리가 활성 칩이거나, 활성 종목 구성이 바뀌었으면 바로 시세를 다시 받는다.
+      var key = activeItems().map(function(it){ return it.code; }).join(',');
+      if (key !== S.polledCodesKey){ renderQuotes(); if (S.live) pollRealtime(); }
     }).catch(function(e){
-      showErr('데이터를 불러오지 못했습니다: ' + e.message);
+      showLegacyErr('데이터를 불러오지 못했습니다: ' + ((e && e.message) || String(e)));
     });
   }
 
-  window.addEventListener('terminal-shell:refresh', function(){ pull(); });
+  /* ─────────── 시작 ─────────── */
+  function init(){
+    readStore();
+    wireEvents();
+    renderChips();
+    renderToolbar();
+    renderLivePill();
+    renderStatus();
+    renderQuotes();
+    pollRealtime();
+    pullLegacy();
+    setInterval(pullLegacy, 60000);
+  }
 
-  pull();
-  setInterval(pull, 60000);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();
 </script>
 </body>

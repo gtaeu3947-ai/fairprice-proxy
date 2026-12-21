@@ -1317,3 +1317,44 @@ body.navsheet-open{overflow:hidden}
   .navsheet-move button{width:36px;height:36px}
   .navsheet-row{padding:7px 8px 7px 12px}
 }
+
+/* ══ 실시간 시세 가격 변동 플래시 (한국 증시 관례: 상승 빨강 · 하락 파랑) ══
+ * 관심종목(/watchlist.html)의 가격 박스와 터미널(/terminal.html) 종목 헤더 현재가에
+ * 공통으로 쓴다. 직전 폴링 틱보다 가격이 바뀌면 약 1.2초 동안 테두리가 번쩍인다. */
+:root{--rt-flash-up:#FF3B30;--rt-flash-down:#007AFF;--rt-flash-up-bg:rgba(255,59,48,.12);--rt-flash-down-bg:rgba(0,122,255,.12)}
+html[data-theme="dark"]{--rt-flash-up:#FF453A;--rt-flash-down:#0A84FF;--rt-flash-up-bg:rgba(255,69,58,.20);--rt-flash-down-bg:rgba(10,132,255,.20)}
+.rt-flash-up{animation:fpFlashUp 1.25s ease-out 1;border-color:var(--rt-flash-up) !important}
+.rt-flash-down{animation:fpFlashDown 1.25s ease-out 1;border-color:var(--rt-flash-down) !important}
+@keyframes fpFlashUp{
+  0%{border-color:var(--rt-flash-up);background:var(--rt-flash-up-bg);box-shadow:0 0 0 1px var(--rt-flash-up)}
+  70%{border-color:var(--rt-flash-up);background:var(--rt-flash-up-bg);box-shadow:0 0 0 1px var(--rt-flash-up)}
+  100%{border-color:transparent;background:transparent;box-shadow:none}
+}
+@keyframes fpFlashDown{
+  0%{border-color:var(--rt-flash-down);background:var(--rt-flash-down-bg);box-shadow:0 0 0 1px var(--rt-flash-down)}
+  70%{border-color:var(--rt-flash-down);background:var(--rt-flash-down-bg);box-shadow:0 0 0 1px var(--rt-flash-down)}
+  100%{border-color:transparent;background:transparent;box-shadow:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .rt-flash-up,.rt-flash-down{animation:none;outline:2px solid currentColor;outline-offset:1px}
+}
+/* 터미널 종목 헤더 ☆/★ 관심그룹 토글 */
+.favtoggle{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--line2);background:var(--panel);color:var(--ink3);font-size:16px;line-height:1;display:grid;place-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent;padding:0}
+.favtoggle:hover{background:var(--hover);color:var(--ink)}
+.favtoggle.on{color:#C93400;border-color:rgba(255,149,0,.45);background:rgba(255,149,0,.10)}
+html[data-theme="dark"] .favtoggle.on{color:#FF9F0A;border-color:rgba(255,159,10,.45);background:rgba(255,159,10,.14)}
+.symid .favtoggle{width:26px;height:26px;font-size:14px}
+.favmsg{font-size:10.5px;font-weight:600;color:var(--ink3);margin-left:2px;white-space:nowrap}
+.livepill-term{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;padding:0;font-family:inherit;font-size:10.5px;font-weight:700;color:var(--ink3);white-space:nowrap;cursor:pointer;line-height:1.2}
+.focus-title .fprice{border:1.5px solid transparent;border-radius:4px;padding:0 3px}
+.livepill-term .dot{width:6px;height:6px;border-radius:50%;background:var(--ink3)}
+.livepill-term.on{color:var(--up-fg)}
+.livepill-term.on .dot{background:var(--green);animation:rtPulse 1.6s ease-out infinite}
+@keyframes rtPulse{0%{box-shadow:0 0 0 0 rgba(52,199,89,.55)}70%{box-shadow:0 0 0 5px rgba(52,199,89,0)}100%{box-shadow:0 0 0 0 rgba(52,199,89,0)}}
+.livepill-term.paused{color:var(--ink3)}
+.livepill-term.closed .dot{background:var(--ink3);animation:none}
+.livepill-term.closed{color:var(--ink3)}
+.metric b.rt-price{border:1.5px solid transparent;border-radius:4px;padding:0 3px;margin-left:-3px}
+.metric .rt-chip{font-size:9.5px;font-weight:800;letter-spacing:.02em;padding:2px 5px;border-radius:4px;background:var(--up-bg);color:var(--up-fg);flex:none}
+.metric .rt-chip.down{background:var(--down-bg);color:var(--down-fg)}
+.metric .rt-chip.flat{background:var(--surface3);color:var(--ink3)}
