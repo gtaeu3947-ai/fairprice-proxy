@@ -517,7 +517,8 @@
         var cls = c === null ? '' : (c > 0 ? 'g' : (c < 0 ? 'r' : ''));
         var mkt = '';
         if (ix.marketStatus) {
-          var ml = (ix.marketStatus === 'OPEN' || ix.marketStatus === 'TRADING') ? '장중' : (ix.marketStatus === 'CLOSE' ? '장마감' : String(ix.marketStatus));
+          var ims = String(ix.marketStatus).toUpperCase();
+          var ml = (ims === 'OPEN' || ims === 'TRADING') ? '장중' : (ims === 'CLOSE' ? '장마감' : (ims === 'PREOPEN' ? '장전' : (ims === 'AFTER' ? '시간외' : String(ix.marketStatus))));
           mkt = '<em class="mkt">' + esc(ml) + '</em>';
         }
         return '<span class="tick"><b>' + esc(ix.name || ix.code) + '</b>' +
