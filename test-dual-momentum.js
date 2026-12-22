@@ -264,7 +264,8 @@ async function main() {
       pageSrc.includes('연 수익률') && pageSrc.includes('최대 낙폭') && pageSrc.includes('최근 6개월 수익률 순위') &&
       pageSrc.includes('오늘 기준으로도 동일') && pageSrc.includes('리밸런싱 방법 보기') &&
       !pageSrc.includes('업스트림 추가 호출 0') && !pageSrc.includes('오늘 실시간 판단과 동일') &&
-      !pageSrc.includes('126거래일 모멘텀 3종') && !pageSrc.includes('<p class="sub">\n      <b>① 나스닥100</b>'));
+      !pageSrc.includes('126거래일 모멘텀 3종') && !pageSrc.includes('환노출') && !pageSrc.includes('환헤지') &&
+      !pageSrc.includes('<p class="sub">\n      <b>① 나스닥100</b>'));
     check('dual-momentum.html — 세금·계좌 가정 배지(세전 결과 · 연금저축 계좌 가정) + 일반계좌 15.4% 안내 · 세전·계좌 표기',
       pageSrc.includes('세전 결과 · 연금저축 계좌 가정') &&
       pageSrc.includes('일반계좌에서는 해외·금·채권 ETF 매매차익에 15.4%(연 2,000만 원 초과 시 금융소득종합과세)가 부과될 수 있어 세후 순위가 달라질 수 있습니다.') &&

@@ -789,7 +789,8 @@
       .replace(/126거래일/g, '최근 6개월')
       .replace(/126일/g, '최근 6개월')
       .replace(/XIRR/g, '연 수익률')
-      .replace(/MDD/g, '최대 낙폭');
+      .replace(/MDD/g, '최대 낙폭')
+      .replace(/실시간 판단/g, '판단');
   }
   function shortDate(iso) {
     var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -984,7 +985,7 @@
     }
     var g = p.gold || {};
     var selBadge = $('goldSelectedBadge');
-    if (selBadge) selBadge.textContent = '선택: ' + (g.label || g.name || sel);
+    if (selBadge) selBadge.textContent = '선택: ' + (g.name || g.label || sel) + ((p.gold && p.gold.hedge) ? ' · 환율 고정' : ' · 환율 반영');
     var prox = $('goldProxyBadge');
     if (prox) {
       if (g.proxyUsed) {
@@ -1352,7 +1353,7 @@
       holdingsHtml: metricHtml('기말 보유', '3종 분할', '', (mix.finalHoldings || []).map(function (h) { return h.name.replace('TIGER 미국', '').replace('TIGER ', '') + ' ' + h.weightPct + '%'; }).join(' · '))
     });
     $('bmMetrics').innerHTML = strategyMetricsHtml(bm, { single: true });
-    $('dmGoldBadge').textContent = (p.gold ? p.gold.label : '금 ETF') + ' · 최근 6개월 수익률 기준';
+    $('dmGoldBadge').textContent = (p.gold ? (p.gold.name || '금 ETF') : '금 ETF') + ' · 최근 6개월 수익률 기준';
     var cardMap = { nasdaq100: 'scoreNasdaq', dualMomentum: 'scoreDm', globalMix: 'scoreMix' };
     ['scoreNasdaq', 'scoreDm', 'scoreMix', 'scoreBm'].forEach(function (id) {
       var el = $(id); if (!el) return;
