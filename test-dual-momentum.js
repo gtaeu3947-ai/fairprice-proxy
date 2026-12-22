@@ -213,8 +213,9 @@ async function main() {
       ids.every(id => pageSrc.includes('id="' + id + '"')) &&
       (() => { const refs = Array.from(pageSrc.matchAll(/\$\('([A-Za-z0-9_]+)'\)/g)).map(m => m[1]); return Array.from(new Set(refs)).every(id => pageSrc.includes('id="' + id + '"')); })() &&
       !/Math\.random/.test(pageSrc));
-    check('dual-momentum.html — 섹션 순서: 3전략 탭 → 히어로(오늘의 규칙 신호) → 시뮬레이터 입력 바 → 성적표 → Canvas 차트 → 연도별 표 → 교체 일지 · 투자 권유 문구 제거',
-      pageSrc.indexOf('오늘의 규칙 신호 (규칙상 매수 대상)') > 0 && !pageSrc.includes('오늘 여윳돈 생기면 이걸 사세요') &&
+    check('dual-momentum.html — 섹션 순서: 3전략 탭 → 히어로(이번 달 공식 신호) → 시뮬레이터 입력 바 → 성적표 → Canvas 차트 → 연도별 표 → 교체 일지 · 투자 권유 문구 제거',
+      pageSrc.indexOf('<h2>이번 달 공식 신호') > 0 && pageSrc.indexOf('이번 달 공식 신호 기준 목표') > 0 && !pageSrc.includes('오늘 여윳돈 생기면 이걸 사세요') &&
+      !pageSrc.includes('오늘의 규칙 신호 (규칙상 매수 대상)') &&
       pageSrc.indexOf('id="strategyTabs"') > 0 && pageSrc.indexOf('id="strategyTabs"') < pageSrc.indexOf('id="heroCard"') &&
       pageSrc.indexOf('id="heroCard"') < pageSrc.indexOf('id="simBar"') &&
       pageSrc.indexOf('id="simBar"') < pageSrc.indexOf('id="scoreCard"') &&
@@ -252,12 +253,18 @@ async function main() {
       pageSrc.includes('var TABS = [\'nasdaq100\', \'dualMomentum\', \'globalMix\']') &&
       pageSrc.includes('state.tab = TABS.indexOf(qs.tab) >= 0 ? qs.tab : \'dualMomentum\'') &&
       pageSrc.includes('function setTab(key)') && pageSrc.includes('dm-col-hl'));
-    check('dual-momentum.html — 금 ETF 토글(411060 환노출 · 권장 ↔ 132030 환헤지) · 상장 전 대체 데이터 배지 · 교체 전후 결과·오늘의 신호 비교',
+    check('dual-momentum.html — 금 ETF 비교 토글(411060 환율 반영 · 권장 ↔ 132030 환율 고정(H)) · 데이터 기준 보기 접힘(details 기본 닫힘) · 교체 전후 결과·오늘의 신호 비교',
       pageSrc.includes('id="goldBar"') && pageSrc.includes('data-gold="411060"') && pageSrc.includes('data-gold="132030"') &&
       pageSrc.includes('ACE KRX금현물 · 411060') && pageSrc.includes('KODEX 골드선물(H) · 132030') &&
-      pageSrc.includes('상장 전(2016-10 ~ 2021-12)은 대체 데이터(국제 금×환율)') &&
+      pageSrc.includes('금 ETF 비교') && pageSrc.includes('환율 반영 · 권장') && pageSrc.includes('환율 고정(H)') &&
+      pageSrc.includes('데이터 기준 보기') && pageSrc.includes('<details') && !/<details[^>]*\bopen\b/.test(pageSrc) &&
       pageSrc.includes('p.goldComparison') && pageSrc.includes('function setGold(code)') && pageSrc.includes('&gold=') &&
-      pageSrc.includes('proxyUsed') && pageSrc.includes('proxyNote'));
+      pageSrc.includes('proxyUsed') && pageSrc.includes('proxyRangeLabel') && pageSrc.includes('listingDate') && pageSrc.includes('goldNote'));
+    check('dual-momentum.html — 용어 정리: XIRR·MDD·126거래일·환노출·업스트림 같은 개발 용어가 화면 문구에서 빠지고 평문(연 수익률·최대 낙폭·최근 6개월·환율 반영)으로 표기',
+      pageSrc.includes('연 수익률') && pageSrc.includes('최대 낙폭') && pageSrc.includes('최근 6개월 수익률 순위') &&
+      pageSrc.includes('오늘 기준으로도 동일') && pageSrc.includes('리밸런싱 방법 보기') &&
+      !pageSrc.includes('업스트림 추가 호출 0') && !pageSrc.includes('오늘 실시간 판단과 동일') &&
+      !pageSrc.includes('126거래일 모멘텀 3종') && !pageSrc.includes('<p class="sub">\n      <b>① 나스닥100</b>'));
     check('dual-momentum.html — 세금·계좌 가정 배지(세전 결과 · 연금저축 계좌 가정) + 일반계좌 15.4% 안내 · 세전·계좌 표기',
       pageSrc.includes('세전 결과 · 연금저축 계좌 가정') &&
       pageSrc.includes('일반계좌에서는 해외·금·채권 ETF 매매차익에 15.4%(연 2,000만 원 초과 시 금융소득종합과세)가 부과될 수 있어 세후 순위가 달라질 수 있습니다.') &&
@@ -994,7 +1001,7 @@ async function main() {
     const page = await http('GET', '/dual-momentum.html');
     check('GET /dual-momentum.html — 공개 200 HTML · no-store · 셸·히어로·계산기·차트·표 요소 포함',
       page.status === 200 && /text\/html/.test(page.headers.get('content-type') || '') && /no-store/.test(page.headers.get('cache-control') || '') &&
-      page.text.includes('data-shell-active="dual-momentum"') && page.text.includes('오늘의 규칙 신호 (규칙상 매수 대상)') && !page.text.includes('오늘 여윳돈 생기면 이걸 사세요') && page.text.includes('data-tab="globalMix"') && page.text.includes('id="goldBar"') &&
+      page.text.includes('data-shell-active="dual-momentum"') && page.text.includes('이번 달 공식 신호') && !page.text.includes('오늘 여윳돈 생기면 이걸 사세요') && page.text.includes('data-tab="globalMix"') && page.text.includes('id="goldBar"') &&
       page.text.includes('id="equityChart"') && page.text.includes('id="yearlyBody"') && page.text.includes('id="switchBody"'));
     const shell = await http('GET', '/terminal-shell.js');
     check('GET /terminal-shell.js — 듀얼모멘텀 탭 포함(11탭)', shell.status === 200 && /key: 'dual-momentum'/.test(shell.text) && /label: '듀얼모멘텀'/.test(shell.text));

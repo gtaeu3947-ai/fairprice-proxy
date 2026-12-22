@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>적립식 3전략 비교 · 나스닥100 · 듀얼 모멘텀(최신) · 세계 지수 혼합 · 10년 실데이터</title>
-<meta name="description" content="① 나스닥100 100% 적립, ② 글로벌 듀얼 모멘텀(최신, ACE KRX금현물 411060 환노출 기본), ③ 세계 지수 혼합(S&P500 50% + 나스닥100 30% + KODEX 200 20%, 연 1회 리밸런싱)의 10년 적립식 실데이터 시뮬레이션과 오늘의 규칙 신호·여윳돈 계산기입니다. 실제 주문이 아닌 참고용 화면입니다.">
+<meta name="description" content="① 나스닥100 100% 적립, ② 글로벌 듀얼 모멘텀(최신, ACE KRX금현물 411060 환율 반영 기본), ③ 세계 지수 혼합(S&P500 50% + 나스닥100 30% + KODEX 200 20%, 연 1회 리밸런싱)의 10년 적립식 시뮬레이션과 이번 달 공식 신호·여윳돈 계산기입니다. 실제 주문이 아닌 참고용 화면입니다.">
 <meta name="theme-color" content="#F5F5F7">
 <script>try{var fpt=localStorage.getItem("fp_theme");document.documentElement.setAttribute("data-theme",(fpt==="dark")?"dark":"light");}catch(e){}</script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='15'%20fill='%23007AFF'/%3E%3Ctext%20x='32'%20y='42'%20font-size='25'%20font-family='-apple-system,Helvetica,Arial,sans-serif'%20font-weight='700'%20fill='%23FFFFFF'%20text-anchor='middle'%3EFP%3C/text%3E%3C/svg%3E">
@@ -70,12 +70,43 @@
   .dm-hero-kpi small{font:500 11px/1.4 var(--font);color:var(--ink3);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
   .dm-hero-next{margin-top:8px;padding:8px 11px;border-radius:10px;background:var(--surface3);border:1px solid var(--line);font:500 11.5px/1.55 var(--font);color:var(--ink2);overflow-wrap:anywhere;word-break:keep-all}
   .dm-hero-next b{color:var(--ink)}
+  .dm-hint-line{font:600 12px/1.55 var(--font);color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
+
+  /* ── 접힘 안내 (details · Apple HIG) ── */
+  .dm-more{margin-top:8px;min-width:0}
+  .dm-more > summary{
+    list-style:none;display:inline-flex;align-items:center;gap:6px;cursor:pointer;user-select:none;
+    min-height:30px;padding:4px 12px 4px 10px;border-radius:999px;
+    border:1px solid var(--line2);background:var(--surface3);
+    font:600 11.5px/1.35 var(--font);color:var(--ink2);
+    -webkit-tap-highlight-color:transparent;transition:background-color .15s,color .15s,border-color .15s;
+  }
+  .dm-more > summary::-webkit-details-marker{display:none}
+  .dm-more > summary::before{
+    content:"";flex:none;width:6px;height:6px;margin-right:1px;
+    border-right:1.7px solid currentColor;border-bottom:1.7px solid currentColor;
+    transform:rotate(-45deg) translateY(-1px);transition:transform .18s ease;
+  }
+  .dm-more[open] > summary::before{transform:rotate(45deg) translateX(-1px)}
+  .dm-more > summary:hover{color:var(--ink-strong);border-color:var(--line3);background:var(--surface)}
+  .dm-more > summary:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+  .dm-more-body{
+    margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--surface3);border:1px solid var(--line);
+    font:500 11.5px/1.65 var(--font);color:var(--ink2);word-break:keep-all;overflow-wrap:anywhere;
+  }
+  .dm-more-body b{color:var(--ink);font-weight:700}
+  .dm-more-body .dm-defense-note,.dm-more-body .dm-defense-ref{padding-top:0;border-top:0}
+  .dm-more-body .dm-defense-ref{margin-top:6px}
+  .dm-more-body .dm-defense-warn{margin-top:8px}
+  .dm-head-more{margin-top:8px}
 
   /* ── 실시간 126거래일 모멘텀 바 ── */
   .dm-live{margin-top:12px;padding:12px 13px;border-radius:14px;background:var(--surface3);border:1px solid var(--line);min-width:0}
   .dm-live-head{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;margin-bottom:8px;min-width:0}
   .dm-live-head h3{margin:0;font:700 13px/1.35 var(--font);color:var(--ink-strong);overflow-wrap:anywhere}
   .dm-live-head h3 span{font-variant-numeric:tabular-nums}
+  .dm-live-head h3 small{font:500 11px/1.3 var(--font);color:var(--ink3);letter-spacing:0;margin-left:2px}
+  .dm-live-date{font:500 11px/1.3 var(--font);color:var(--ink3);font-variant-numeric:tabular-nums}
   .dm-live-badge{display:inline-flex;align-items:center;min-height:22px;padding:2px 9px;border-radius:999px;background:var(--accent-ink);color:#FFFFFF;font:700 11px/1.3 var(--font);white-space:nowrap;overflow-wrap:anywhere;max-width:100%}
   .dm-bars{display:flex;flex-direction:column;gap:9px;min-width:0}
   .dm-bar-row{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr) 118px;grid-template-areas:"name track val" "tags tags tags";gap:5px 12px;align-items:center;min-width:0}
@@ -105,7 +136,7 @@
     font:600 12px/1.6 var(--font);color:var(--ink2);word-break:keep-all;overflow-wrap:anywhere;
   }
   .dm-compare-line.diff{border-color:var(--warn-bd);background:var(--warn-bg);color:var(--warn-fg)}
-  .dm-compare-line::before{content:"월말 공식 vs 오늘 실시간  ·  ";font-weight:700;color:var(--ink3)}
+  .dm-compare-line::before{content:"이번 달 공식 신호 vs 오늘 기준  ·  ";font-weight:700;color:var(--ink3)}
   .dm-compare-line.diff::before{color:var(--warn-fg)}
 
   /* ── 보조 방어 신호 (금리기준 ^IRX×0.5 · 추적손절 −15%) ── */
@@ -264,6 +295,8 @@
   /* ── 세금·계좌 가정 ── */
   .dm-assumption{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;margin-bottom:10px;padding:9px 11px;border-radius:11px;border:1px solid var(--warnbox-b);background:var(--warnbox-bg);color:var(--warnbox-fg);font:600 11.5px/1.55 var(--font);word-break:keep-all;overflow-wrap:anywhere}
   .dm-assumption .dm-badge{flex:none}
+  .dm-assumption-more{flex:1 1 100%;margin-top:0}
+  .dm-assumption-more > summary{background:var(--surface)}
 
   /* ── 4카드 성적표 ── */
   .dm-score-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -315,6 +348,7 @@
   .dm-switch td.name b{display:block;white-space:normal}
   .dm-foot{margin:14px 2px 18px;font:500 11px/1.6 var(--font);color:var(--ink3);word-break:keep-all;overflow-wrap:anywhere}
   .dm-foot b{color:var(--ink2)}
+  .dm-foot .dm-more-body{font-size:11px;line-height:1.7}
 
   @media (max-width:1100px){
     .dm-score-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -391,16 +425,19 @@
 
 <div class="page dm-wrap" id="dmWrap">
   <header class="pagehead">
-    <span class="eyebrow">DCA 10Y · 3 STRATEGIES · RULE SIGNAL · REAL DAILY BARS</span>
+    <span class="eyebrow">10년 적립식 · 3전략 비교 · 이번 달 공식 신호</span>
     <h1>적립식 3전략 비교 <small>① 나스닥100 100% 적립 · ② 글로벌 듀얼 모멘텀(최신) · ③ 세계 지수 혼합 50/30/20 · 1,000만 + 월 50만</small></h1>
-    <p class="sub">
-      <b>① 나스닥100</b>: TIGER 미국나스닥100(133690) 100% 월 적립 — 시장 타이밍 없이 단순·수익 최우선.
-      <b>② 듀얼 모멘텀 (최신)</b>: KODEX 200(069500) · TIGER 미국나스닥100(133690) · 금 ETF(<b>ACE KRX금현물 411060 환노출 기본</b>, 토글 KODEX 골드선물(H) 132030 환헤지)의 최근 <b>126거래일 모멘텀</b>을 매월 마지막 거래일 종가에 비교해, 최고 모멘텀이 <b>&gt; 0%</b>면 그 자산에 총자산의 <b>95%</b> 투자(5% 현금), <b>≤ 0%</b>면 <b>KODEX 단기채권(153130)</b>으로 95% 대피합니다.
-      <b>③ 세계 지수 혼합</b>: TIGER 미국S&P500(360750) 50% + TIGER 미국나스닥100(133690) 30% + KODEX 200(069500) 20%, 매월 적립금 분할 매수 + 매년 첫 거래일 시가 연 1회 리밸런싱 — 기술주·미국 1국 쏠림 완화형.
-      보유와 목표가 같으면 새 적립금만 추가 매수하고, 목표가 바뀔 때만 다음 거래일 시가에 전량 교체합니다(매수·매도 0.015%, 증권거래세 0%, <b>세전 결과 · 연금저축 계좌 가정</b>).
-      실제 주문 API는 호출하지 않으며 모든 숫자는 공개 일봉 실데이터 계산값입니다.
-    </p>
-    <div class="dm-disclaimer" role="note">⚠ 실제 주문이 아닌 공개 일봉 실데이터 기반 참고용 시뮬레이션·규칙 신호이며 투자 권유가 아닙니다. 미래 수익을 보장하지 않습니다.</div>
+    <p class="sub"><b>① 나스닥100</b> · <b>② 글로벌 듀얼 모멘텀</b> · <b>③ 세계 지수 혼합 50/30/20</b> — 2016년 10월부터 10년 적립식 시뮬레이션입니다. 실제 주문은 하지 않습니다.</p>
+    <details class="dm-more dm-head-more">
+      <summary>전략 설명 보기</summary>
+      <div class="dm-more-body">
+        <b>① 나스닥100</b>: TIGER 미국나스닥100(133690) 100% 월 적립 — 시장 타이밍 없이 단순하게 적립합니다.<br>
+        <b>② 듀얼 모멘텀 (최신)</b>: KODEX 200(069500) · TIGER 미국나스닥100(133690) · 금 ETF(<b>ACE KRX금현물 411060 환율 반영 기본</b>, 토글 KODEX 골드선물(H) 132030 환율 고정)의 <b>최근 6개월(약 126거래일) 수익률</b>을 매월 마지막 거래일 종가에 비교해, 1위 수익률이 <b>&gt; 0%</b>면 그 자산에 총자산의 <b>95%</b> 투자(5% 현금), <b>≤ 0%</b>면 <b>KODEX 단기채권(153130)</b>으로 95% 대피합니다.<br>
+        <b>③ 세계 지수 혼합</b>: TIGER 미국S&P500(360750) 50% + TIGER 미국나스닥100(133690) 30% + KODEX 200(069500) 20%, 매월 적립금 분할 매수 + 매년 첫 거래일 시가 연 1회 리밸런싱 — 기술주·미국 1국 쏠림 완화형.<br>
+        보유 자산과 목표가 같으면 새 적립금만 추가 매수하고, 목표가 바뀔 때만 다음 거래일 시가에 전량 교체합니다. 매수·매도 수수료 0.015%, 증권거래세 0%, <b>세전 결과 · 연금저축 계좌 가정</b>입니다. 모든 숫자는 공개 일별 시세 계산값입니다.
+      </div>
+    </details>
+    <div class="dm-disclaimer" role="note">⚠ 실제 주문이 아닌 공개 일별 시세 기반 참고용 시뮬레이션·규칙 신호이며 투자 권유가 아닙니다. 미래 수익을 보장하지 않습니다.</div>
     <div id="errbox"></div>
   </header>
 
@@ -408,11 +445,11 @@
   <section class="dm-tabs" id="strategyTabs" role="tablist" aria-label="전략 선택 (3전략)">
     <button type="button" class="dm-tab" role="tab" data-tab="nasdaq100" aria-selected="false">
       <b><span class="dm-tab-no">1</span>나스닥100</b>
-      <small>TIGER 미국나스닥100(133690) 100% 월 적립 · 단순·수익 최우선</small>
+      <small>TIGER 미국나스닥100(133690) 100% 월 적립 · 단순 적립</small>
     </button>
     <button type="button" class="dm-tab" role="tab" data-tab="dualMomentum" aria-selected="true">
       <b><span class="dm-tab-no">2</span>듀얼 모멘텀 (최신)</b>
-      <small>KODEX 200 + 나스닥100 + ACE KRX금현물(411060 환노출 기본) vs 단기채 · 126거래일 모멘텀</small>
+      <small>KODEX 200 + 나스닥100 + 금 ETF vs 단기채 · 최근 6개월 수익률</small>
     </button>
     <button type="button" class="dm-tab" role="tab" data-tab="globalMix" aria-selected="false">
       <b><span class="dm-tab-no">3</span>세계 지수 혼합</b>
@@ -420,22 +457,22 @@
     </button>
   </section>
 
-  <!-- 1. 히어로 — 오늘의 규칙 신호 (규칙상 매수 대상) -->
-  <section class="dm-hero" id="heroCard" aria-label="오늘의 규칙 신호">
+  <!-- 1. 히어로 — 이번 달 공식 신호 (규칙상 매수 대상) -->
+  <section class="dm-hero" id="heroCard" aria-label="이번 달 공식 신호">
     <div class="dm-hero-head">
-      <h2>오늘의 규칙 신호 (규칙상 매수 대상) <span class="dm-hero-date" id="heroDate">불러오는 중…</span></h2>
-      <span class="dm-hero-badge" id="heroBasisBadge">월말 공식 신호</span>
+      <h2>이번 달 공식 신호 <span class="dm-hero-date" id="heroDate">불러오는 중…</span></h2>
+      <span class="dm-hero-badge" id="heroBasisBadge">이번 달 공식 신호</span>
     </div>
     <div class="dm-hero-main">
       <div class="dm-hero-target">
-        <div class="dm-hero-label"><span id="heroLabelText">월말 공식 신호 기준 목표</span> <span id="heroSignalDate">—</span></div>
+        <div class="dm-hero-label"><span id="heroLabelText">이번 달 공식 신호 기준 목표</span> <span id="heroSignalDate">—</span></div>
         <div class="dm-hero-etf"><b id="heroTargetName">—</b><small id="heroTargetCode"></small></div>
         <div class="dm-hero-tags" id="heroTargetTags"></div>
         <div class="dm-hero-reason" id="heroTargetReason">—</div>
       </div>
       <div class="dm-hero-side">
-        <div class="dm-hero-kpi"><span id="heroPriceLabel">목표 ETF 현재가 (오늘 종가)</span><b id="heroTargetPrice">—</b><small id="heroTargetPriceDate">—</small></div>
-        <div class="dm-hero-kpi"><span id="heroNextLabel">다음 월말 리밸런싱</span><b id="heroNextCheck">—</b><small id="heroNextExec">—</small></div>
+        <div class="dm-hero-kpi"><span id="heroPriceLabel">목표 ETF 현재가 (최근 종가)</span><b id="heroTargetPrice">—</b><small id="heroTargetPriceDate">—</small></div>
+        <div class="dm-hero-kpi"><span id="heroNextLabel">다음 공식 신호 갱신</span><b id="heroNextCheck">—</b><small id="heroNextExec">—</small></div>
       </div>
     </div>
     <div class="dm-hero-next" id="heroNextHint">—</div>
@@ -443,34 +480,44 @@
     <!-- 금 ETF 선택 토글 (듀얼 모멘텀 탭 전용) — 클릭 한 번으로 교체 전후 결과·오늘의 신호 비교 -->
     <div class="dm-goldbar" id="goldBar" hidden>
       <div class="dm-gold-head">
-        <h3>금 ETF 선택 — 교체 전후 결과·오늘의 신호 즉시 비교</h3>
+        <h3>금 ETF 비교</h3>
         <span class="dm-badge cy" id="goldSelectedBadge">—</span>
       </div>
       <div class="dm-gold-opts" id="goldOpts" role="tablist" aria-label="금 ETF 선택">
         <button type="button" class="dm-gold-opt" role="tab" data-gold="411060" id="goldOpt411060" aria-selected="true">
           <b>ACE KRX금현물 · 411060</b><span class="dm-gold-metrics" id="goldMetrics411060">—</span>
-          <small>환노출 · 권장 — 상장 전(2016-10 ~ 2021-12)은 대체 데이터(국제 금×환율)</small>
+          <small>환율 반영 · 권장</small>
         </button>
         <button type="button" class="dm-gold-opt" role="tab" data-gold="132030" id="goldOpt132030" aria-selected="false">
           <b>KODEX 골드선물(H) · 132030</b><span class="dm-gold-metrics" id="goldMetrics132030">—</span>
-          <small>환헤지 — 10년 전 구간 실제 상장 일봉</small>
+          <small>환율 고정(H)</small>
         </button>
       </div>
-      <div class="dm-gold-badge-row"><span class="dm-badge warn" id="goldProxyBadge">—</span><span class="dm-badge mut" id="goldListingBadge">—</span></div>
-      <div class="dm-gold-note" id="goldNote">—</div>
+      <div class="dm-gold-badge-row"><span class="dm-badge warn" id="goldProxyBadge">—</span></div>
+      <details class="dm-more" id="goldDataDetails">
+        <summary>데이터 기준 보기</summary>
+        <div class="dm-more-body">
+          <span class="dm-badge mut" id="goldListingBadge">—</span>
+          <div class="dm-gold-note" id="goldNote">—</div>
+        </div>
+      </details>
     </div>
 
     <!-- 세계 지수 혼합 목표 비중 (세계 지수 혼합 탭 전용) -->
     <div class="dm-mixbox" id="mixBox" hidden>
       <h3>세계 지수 혼합 목표 비중 (연 1회 리밸런싱)</h3>
       <div class="dm-mix-weights" id="mixWeights"></div>
-      <div class="dm-gold-note" id="mixProxyNote">—</div>
+      <details class="dm-more">
+        <summary>데이터 기준 보기</summary>
+        <div class="dm-more-body" id="mixProxyNote">—</div>
+      </details>
     </div>
 
-    <!-- 오늘 실시간 126거래일 모멘텀 3종 가로 비교 바 (듀얼 모멘텀 탭 전용) -->
+    <!-- 최근 6개월 수익률 순위 3종 가로 비교 바 (듀얼 모멘텀 탭 전용) -->
     <div class="dm-live" id="liveCard">
       <div class="dm-live-head">
-        <h3>오늘(<span id="liveAsOf">—</span>) 종가 기준 실시간 126거래일 모멘텀 3종</h3>
+        <h3>최근 6개월 수익률 순위 <small>(오늘 참고용)</small></h3>
+        <span class="dm-live-date" id="liveAsOf">—</span>
         <span class="dm-live-badge" id="liveTargetBadge">—</span>
       </div>
       <div class="dm-bars" id="liveBars" role="list"></div>
@@ -498,8 +545,6 @@
             <div><span>신호 결과</span><b id="rfSignal">—</b></div>
           </div>
           <div class="dm-defense-line" id="rfCompareLine">—</div>
-          <div class="dm-defense-note" id="rfNote">—</div>
-          <div class="dm-defense-ref" id="rfRef">—</div>
         </article>
         <article class="dm-defense-item" id="trailCard">
           <div class="dm-defense-title">
@@ -509,10 +554,17 @@
           <div class="dm-defense-kv" id="trailKv"></div>
           <div class="dm-trail-track" id="trailTrack" hidden aria-hidden="true"><span class="dm-trail-fill" id="trailFill"></span><span class="dm-trail-stop">손절</span><span class="dm-trail-peak">고점</span></div>
           <div class="dm-defense-line" id="trailLine">—</div>
-          <div class="dm-defense-ref" id="trailRef">—</div>
         </article>
       </div>
-      <div class="dm-defense-warn" id="defenseWarn">—</div>
+      <details class="dm-more dm-defense-more">
+        <summary>계산 방법 · 참고 수치 보기</summary>
+        <div class="dm-more-body">
+          <div class="dm-defense-note" id="rfNote">—</div>
+          <div class="dm-defense-ref" id="rfRef">—</div>
+          <div class="dm-defense-ref" id="trailRef">—</div>
+          <div class="dm-defense-warn" id="defenseWarn">—</div>
+        </div>
+      </details>
     </div>
 
     <!-- 여윳돈 매수 수량 계산기 -->
@@ -520,8 +572,8 @@
       <div class="dm-calc-head">
         <h3>여윳돈 매수 수량 계산기 <small class="dm-muted" id="calcModeLabel"></small></h3>
         <div class="dm-calc-toggle" id="calcToggle" role="tablist" aria-label="계산 기준 선택">
-          <button type="button" role="tab" data-basis="signal" aria-selected="true">월말 공식 신호 기준</button>
-          <button type="button" role="tab" data-basis="live" aria-selected="false">오늘 실시간 기준</button>
+          <button type="button" role="tab" data-basis="signal" aria-selected="true">이번 달 공식 신호 기준</button>
+          <button type="button" role="tab" data-basis="live" aria-selected="false">오늘 기준</button>
         </div>
       </div>
       <div class="dm-chips" id="calcChips" role="group" aria-label="여윳돈 빠른 선택">
@@ -559,7 +611,7 @@
         <a id="btnCsv" class="dm-btn" href="api/dual-momentum/csv?initial=10000000&amp;monthly=500000" download>CSV 다운로드</a>
       </div>
     </div>
-    <div class="dm-sim-note" id="simNote">초기 0~500,000,000원 · 월 0~50,000,000원 범위로 자동 보정 · 초기·월 적립금을 바꿔도 원본 일봉은 캐시에서 재사용합니다(업스트림 추가 호출 0).</div>
+    <div class="dm-sim-note" id="simNote">초기 0~500,000,000원 · 월 0~50,000,000원 범위로 자동 보정 · 금액을 바꿔도 이미 불러온 시세로 바로 다시 계산합니다.</div>
   </section>
 
   <!-- 3. 최종 성적표 -->
@@ -570,7 +622,10 @@
     </div>
     <div class="dm-assumption" id="assumptionBox">
       <span class="dm-badge warn" id="taxBasisBadge">세전 결과 · 연금저축 계좌 가정</span>
-      <span id="taxBasisNote">일반계좌에서는 해외·금·채권 ETF 매매차익에 15.4%(연 2,000만 원 초과 시 금융소득종합과세)가 부과될 수 있어 세후 순위가 달라질 수 있습니다.</span>
+      <details class="dm-more dm-assumption-more">
+        <summary>일반계좌 세금 안내 보기</summary>
+        <div class="dm-more-body" id="taxBasisNote">일반계좌에서는 해외·금·채권 ETF 매매차익에 15.4%(연 2,000만 원 초과 시 금융소득종합과세)가 부과될 수 있어 세후 순위가 달라질 수 있습니다.</div>
+      </details>
     </div>
     <div class="dm-score-grid">
       <article class="dm-score" id="scoreNasdaq">
@@ -598,10 +653,10 @@
     <div class="dm-meta-line" id="scoreMeta">—</div>
   </section>
 
-  <!-- 4. 10년 자산 곡선 + 낙폭(MDD) -->
+  <!-- 4. 10년 자산 곡선과 낙폭 -->
   <section class="dm-card" id="curveCard" aria-label="10년 자산 곡선과 낙폭">
     <div class="dm-card-head">
-      <h2>10년 자산 곡선 + 낙폭(MDD) <small>누적 원금 · ① 나스닥100 · ② 듀얼 모멘텀 · ③ 세계 지수 혼합 · (참고) KODEX 200 · 단기채 대피 구간</small></h2>
+      <h2>10년 자산 곡선과 낙폭 <small>누적 원금 · ① 나스닥100 · ② 듀얼 모멘텀 · ③ 세계 지수 혼합 · (참고) KODEX 200 · 단기채 대피 구간</small></h2>
       <span class="dm-stamp" id="curveStamp">—</span>
     </div>
     <div class="dm-legend" aria-hidden="true">
@@ -613,7 +668,7 @@
       <span><i class="sh"></i>단기채(153130) 대피 구간</span>
     </div>
     <div class="dm-chart-wrap"><canvas id="equityChart" aria-label="10년 자산 곡선 차트"></canvas></div>
-    <div class="dm-dd-title">낙폭 (기여금 조정 시간가중 기준 · MDD)</div>
+    <div class="dm-dd-title">낙폭 (기여금 영향을 뺀 기준)</div>
     <div class="dm-chart-wrap dd"><canvas id="ddChart" aria-label="낙폭 곡선 차트"></canvas></div>
     <div class="dm-chart-meta" id="chartMeta">—</div>
   </section>
@@ -621,7 +676,7 @@
   <!-- 5. 연도별 원금·평가액·수익률 표 -->
   <section class="dm-card" id="yearlyCard" aria-label="연도별 원금·평가액·수익률">
     <div class="dm-card-head">
-      <h2>연도별 원금·평가액·수익률 <small>2016~2026 · 일봉 전체 기준 · 연 수익률은 기여금 조정 TWR</small></h2>
+      <h2>연도별 원금·평가액·수익률 <small>2016~2026 · 일별 시세 전체 기준 · 연 수익률은 기여금 영향을 뺀 기준</small></h2>
       <span class="dm-stamp">모바일은 연도별 카드</span>
     </div>
     <div class="dm-table-wrap">
@@ -653,7 +708,7 @@
         <thead>
           <tr>
             <th>회차</th><th>체결일 (신호일)</th><th>매도 → 매수</th><th class="num">체결가 (매도 → 매수)</th>
-            <th class="num">보유일</th><th>모멘텀 근거 (신호일 126거래일)</th><th class="num">구간 손익</th><th class="num">당일 평가액</th>
+            <th class="num">보유일</th><th>모멘텀 근거 (신호일 최근 6개월)</th><th class="num">구간 손익</th><th class="num">당일 평가액</th>
           </tr>
         </thead>
         <tbody id="switchBody"></tbody>
@@ -663,13 +718,18 @@
   </section>
 
   <div class="dm-foot">
-    <b>① 나스닥100</b> · 같은 초기 자본·월 적립금을 매월 첫 거래일 시가에 TIGER 미국나스닥100(133690) 100% 매수(매수 0.015%, 거래세 0%) ·
-    <b>② 듀얼 모멘텀(최신)</b> · 매월 마지막 거래일 종가에 KODEX 200(069500) · TIGER 미국나스닥100(133690) · 금 ETF(ACE KRX금현물 411060 환노출 기본 ↔ KODEX 골드선물(H) 132030 환헤지)의 최근 126거래일 수익률을 비교 → 최고 모멘텀 &gt; 0%면 그 자산에 총자산 95% 투자, ≤ 0%면 KODEX 단기채권(153130) 95% 대피 → 현재 보유와 같으면 새 적립금만 95% 비중까지 추가 매수, 바뀌면 다음 거래일 시가에 전량 매도·전량 매수(매수 0.015% · 매도 0.015% · 증권거래세 0%) ·
-    411060 상장 전(2016-10 ~ 2021-12)은 GC=F(COMEX 금)×USD/KRW 배율 연속 맞춤 대체 데이터 ·
-    <b>③ 세계 지수 혼합</b> · TIGER 미국S&P500(360750) 50% + TIGER 미국나스닥100(133690) 30% + KODEX 200(069500) 20%, 매월 첫 거래일 시가 직전 월 적립금 분할 매수 + 매년 첫 거래일 시가 목표 비중으로 연 1회 리밸런싱(매수·매도 0.015%, 거래세 0%) · 360750 상장 전(2016-10 ~ 2020-08)은 TIGER 미국S&P500선물(H)(143850) 배율 연속 맞춤 대체 데이터 ·
-    <b>참고</b> KODEX 200(069500) 단순 적립식 · 모든 결과는 <b>세전 · 연금저축 계좌 가정</b>(일반계좌는 해외·금·채권 ETF 매매차익 15.4%, 연 2,000만 원 초과 시 금융소득종합과세 가능) ·
-    XIRR은 실제 경과일/365 할인 기준 연환산 수익률 · MDD는 기여금 조정 시간가중(TWR) 기준이며 단순 평가액 기준 최대낙폭도 함께 표시 ·
-    데이터: 네이버 금융 일봉(OHLCV) · 실제 주문 API 호출 없음 · 과거 검증용 시뮬레이션 · 투자 권유 아님.
+    <details class="dm-more">
+      <summary>계산 방법 · 데이터 출처 보기</summary>
+      <div class="dm-more-body">
+        <b>① 나스닥100</b> · 같은 초기 자본·월 적립금을 매월 첫 거래일 시가에 TIGER 미국나스닥100(133690) 100% 매수(매수 0.015%, 거래세 0%) ·<br>
+        <b>② 듀얼 모멘텀(최신)</b> · 매월 마지막 거래일 종가에 KODEX 200(069500) · TIGER 미국나스닥100(133690) · 금 ETF(ACE KRX금현물 411060 환율 반영 기본 ↔ KODEX 골드선물(H) 132030 환율 고정)의 최근 6개월(약 126거래일) 수익률을 비교 → 1위 수익률 &gt; 0%면 그 자산에 총자산 95% 투자, ≤ 0%면 KODEX 단기채권(153130) 95% 대피 → 현재 보유와 같으면 새 적립금만 95% 비중까지 추가 매수, 바뀌면 다음 거래일 시가에 전량 매도·전량 매수(매수 0.015% · 매도 0.015% · 증권거래세 0%) ·<br>
+        411060 상장 전(2016-10 ~ 2021-12)은 국제 금값 × 원·달러 환율로 이어 붙인 대체 데이터 ·<br>
+        <b>③ 세계 지수 혼합</b> · TIGER 미국S&P500(360750) 50% + TIGER 미국나스닥100(133690) 30% + KODEX 200(069500) 20%, 매월 첫 거래일 시가 직전 월 적립금 분할 매수 + 매년 첫 거래일 시가 목표 비중으로 연 1회 리밸런싱(매수·매도 0.015%, 거래세 0%) · 360750 상장 전(2016-10 ~ 2020-08)은 TIGER 미국S&P500선물(H)(143850) 시세로 이어 붙인 대체 데이터 ·<br>
+        <b>참고</b> KODEX 200(069500) 단순 적립식 · 모든 결과는 <b>세전 · 연금저축 계좌 가정</b>(일반계좌는 해외·금·채권 ETF 매매차익 15.4%, 연 2,000만 원 초과 시 금융소득종합과세 가능) ·<br>
+        연 수익률은 실제 경과일 기준 연환산(XIRR) · 최대 낙폭은 기여금 영향을 뺀 기준(TWR)과 단순 평가액 기준을 함께 표시 ·<br>
+        데이터: 네이버 금융 일별 시세 · 실제 주문 없음 · 과거 검증용 시뮬레이션 · 투자 권유 아님.
+      </div>
+    </details>
   </div>
 </div>
 
@@ -723,6 +783,20 @@
     }
     if (n >= 10000) return Math.round(n / 10000).toLocaleString('ko-KR') + '만 원';
     return n.toLocaleString('ko-KR') + '원';
+  }
+  function plain(s) {
+    return String(s == null ? '' : s)
+      .replace(/126거래일/g, '최근 6개월')
+      .replace(/126일/g, '최근 6개월')
+      .replace(/XIRR/g, '연 수익률')
+      .replace(/MDD/g, '최대 낙폭');
+  }
+  function shortDate(iso) {
+    var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? (Number(m[2]) + '/' + Number(m[3])) : String(iso || '');
+  }
+  function shortLabel(lbl) {
+    return String(lbl || '').replace(/^\d{4}년\s*/, '').replace(/\s*종가$/, '') + ' 종가';
   }
   function parseWonInput(el) {
     var d = digitsOf(el && el.value);
@@ -806,9 +880,10 @@
     if (state.tab === 'nasdaq100') {
       var priceNd = priceOf(p, '133690');
       var nd = p.simulation.nasdaq100;
+      $('heroDate').textContent = p.asOf + ' 종가 기준';
       badge.textContent = '규칙 기반 · 나스닥100 100% 적립';
       badge.className = 'dm-hero-badge cy';
-      $('heroLabelText').textContent = '오늘의 규칙 (타이밍 신호 없음)';
+      $('heroLabelText').textContent = '규칙 (타이밍 신호 없음)';
       $('heroSignalDate').textContent = '매월 첫 거래일 시가 적립';
       $('heroTargetName').textContent = 'TIGER 미국나스닥100';
       $('heroTargetCode').textContent = '(133690)';
@@ -817,14 +892,14 @@
         '<span class="dm-badge cy">규칙상 매수 대상</span>' +
         '<span class="dm-badge">133690 100% 월 적립</span>' +
         '<span class="dm-badge">세전 · 연금저축 계좌 가정</span>';
-      $('heroPriceLabel').textContent = '목표 ETF 현재가 (오늘 종가)';
+      $('heroPriceLabel').textContent = '목표 ETF 현재가 (최근 종가)';
       $('heroTargetPrice').textContent = fmtWon(priceNd);
       $('heroTargetPriceDate').textContent = p.asOf + ' 종가 기준 · 133690 TIGER 미국나스닥100';
       $('heroNextLabel').textContent = '다음 적립 매수';
       $('heroNextCheck').textContent = '매월 첫 거래일 시가';
       $('heroNextExec').textContent = '→ 월 적립금 133690 100% 매수';
-      $('heroNextHint').innerHTML = '<b>규칙 안내</b> · 매월 첫 거래일 시가 직전에 월 적립금이 입금되어 TIGER 미국나스닥100(133690)을 100% 매수합니다. ' +
-        '10년 적립식 최종 평가액 <b>' + fmtWon(nd.finalEquity) + '</b> · XIRR <b>' + fmtPct(nd.xirrPct) + '</b> · MDD <b>' + fmtPct(nd.mddTwrPct) + '</b>.';
+      $('heroNextHint').innerHTML = '<div class="dm-hint-line">매월 첫 거래일 시가에 월 적립금으로 TIGER 미국나스닥100(133690)을 100% 매수합니다.</div>' +
+        '<details class="dm-more"><summary>10년 성과 숫자 보기</summary><div class="dm-more-body">최종 평가액 <b>' + fmtWon(nd.finalEquity) + '</b> · 연 수익률 <b>' + fmtPct(nd.xirrPct) + '</b> · 최대 낙폭 <b>' + fmtPct(nd.mddTwrPct) + '</b></div></details>';
       renderGoldBar(p);
       renderMixBox(p);
       return;
@@ -835,9 +910,10 @@
       var ws = gmg.weights || [];
       var mix = p.simulation.globalMix;
       var w0 = ws[0] || {}, w1 = ws[1] || {}, w2 = ws[2] || {};
+      $('heroDate').textContent = p.asOf + ' 종가 기준';
       badge.textContent = '규칙 기반 · 50/30/20 분할';
       badge.className = 'dm-hero-badge cy';
-      $('heroLabelText').textContent = '오늘의 규칙 (목표 비중)';
+      $('heroLabelText').textContent = '규칙 (목표 비중)';
       $('heroSignalDate').textContent = '연 1회 리밸런싱 · ' + (gmg.nextRebalance ? gmg.nextRebalance.checkLabel : '매년 첫 거래일 시가');
       $('heroTargetName').textContent = '세계 지수 혼합 50/30/20';
       $('heroTargetCode').textContent = '(360750 · 133690 · 069500)';
@@ -846,14 +922,15 @@
         '<span class="dm-badge cy">규칙상 매수 대상</span>' +
         '<span class="dm-badge">S&amp;P500 50%</span><span class="dm-badge">나스닥100 30%</span><span class="dm-badge">KODEX 200 20%</span>' +
         '<span class="dm-badge">연 1회 리밸런싱</span><span class="dm-badge">세전 · 연금저축 계좌 가정</span>';
-      $('heroPriceLabel').textContent = '목표 ETF 현재가 (오늘 종가)';
+      $('heroPriceLabel').textContent = '목표 ETF 현재가 (최근 종가)';
       $('heroTargetPrice').textContent = fmtWon(w0.price);
       $('heroTargetPriceDate').textContent = p.asOf + ' 종가 · 360750 ' + fmtWon(w0.price) + ' · 133690 ' + fmtWon(w1.price) + ' · 069500 ' + fmtWon(w2.price);
       $('heroNextLabel').textContent = '다음 리밸런싱';
       $('heroNextCheck').textContent = gmg.nextRebalance ? gmg.nextRebalance.checkLabel : '다음 연도 첫 거래일 시가';
       $('heroNextExec').textContent = '→ ' + (gmg.nextRebalance ? gmg.nextRebalance.executionLabel : '목표 비중 50/30/20 리밸런싱');
-      $('heroNextHint').innerHTML = '<b>규칙 안내</b> · ' + esc(gmg.nextRebalance ? gmg.nextRebalance.text : '매년 첫 거래일 시가에 목표 비중으로 리밸런싱합니다.') +
-        ' 10년 적립식 최종 평가액 <b>' + fmtWon(mix.finalEquity) + '</b> · XIRR <b>' + fmtPct(mix.xirrPct) + '</b> · MDD <b>' + fmtPct(mix.mddTwrPct) + '</b> · 연 1회 리밸런싱 <b>' + mix.rebalanceCount + '회</b>.';
+      $('heroNextHint').innerHTML = '<div class="dm-hint-line">매월 적립금은 목표 비중대로 나눠 사고, 매년 첫 거래일 시가에 50/30/20으로 다시 맞춥니다.</div>' +
+        '<details class="dm-more"><summary>리밸런싱 · 성과 숫자 보기</summary><div class="dm-more-body">' + esc(plain(gmg.nextRebalance ? gmg.nextRebalance.text : '매년 첫 거래일 시가에 목표 비중으로 리밸런싱합니다.')) +
+        ' 최종 평가액 <b>' + fmtWon(mix.finalEquity) + '</b> · 연 수익률 <b>' + fmtPct(mix.xirrPct) + '</b> · 최대 낙폭 <b>' + fmtPct(mix.mddTwrPct) + '</b> · 연 1회 리밸런싱 <b>' + mix.rebalanceCount + '회</b>.</div></details>';
       renderGoldBar(p);
       renderMixBox(p);
       return;
@@ -861,28 +938,30 @@
 
     // 듀얼 모멘텀 (최신)
     var lt = tg.liveTarget;
-    badge.textContent = st.isSafe ? '월말 공식 신호 · 안전자산 대피' : '월말 공식 신호 · 95% 투자';
+    $('heroDate').textContent = shortDate(tg.lastSignalDate) + ' 종가 기준 · 다음 갱신 ' + shortLabel(tg.nextRebalanceHint.checkLabel);
+    badge.textContent = st.isSafe ? '규칙상 단기채 대피' : '규칙상 95% 투자';
     badge.className = 'dm-hero-badge' + (st.isSafe ? ' safe' : '');
-    $('heroLabelText').textContent = '월말 공식 신호 기준 목표';
+    $('heroLabelText').textContent = '이번 달 공식 신호 기준 목표';
     $('heroSignalDate').textContent = tg.lastSignalDate + ' 종가' + (st.appliedDate ? ' → ' + st.appliedDate + ' 시가 반영' : '');
     $('heroTargetName').textContent = st.name;
     $('heroTargetCode').textContent = '(' + st.code + ')';
-    $('heroTargetReason').textContent = st.reason;
+    $('heroTargetReason').textContent = plain(st.reason);
     var tags = [];
     tags.push('<span class="dm-badge ' + (st.isSafe ? 'on' : 'cy') + '">' + (st.isSafe ? 'KODEX 단기채권 95% 대피' : '위험자산 95% 투자') + '</span>');
     if (st.bestCode) tags.push('<span class="dm-badge">신호일 최고 모멘텀 ' + esc((st.signalMomentum.filter(function (m) { return m.code === st.bestCode; })[0] || {}).name || st.bestCode) + ' ' + fmtPct(st.bestMomentumPct) + '</span>');
-    tags.push('<span class="dm-badge">금 ETF ' + esc(goldShortName(p)) + ' · ' + esc((p.gold && p.gold.hedge) ? '환헤지' : '환노출') + '</span>');
-    if (tg.differs) tags.push('<span class="dm-badge warn">오늘 실시간 판단과 다름</span>');
-    else tags.push('<span class="dm-badge">오늘 실시간 판단과 동일</span>');
+    tags.push('<span class="dm-badge">금 ETF ' + esc(goldShortName(p)) + ' · ' + esc((p.gold && p.gold.hedge) ? '환율 고정' : '환율 반영') + '</span>');
+    if (tg.differs) tags.push('<span class="dm-badge warn">오늘 기준으로 다름</span>');
+    else tags.push('<span class="dm-badge">오늘 기준으로도 동일</span>');
     $('heroTargetTags').innerHTML = tags.join('');
 
-    $('heroPriceLabel').textContent = '목표 ETF 현재가 (오늘 종가)';
+    $('heroPriceLabel').textContent = '목표 ETF 현재가 (최근 종가)';
     $('heroTargetPrice').textContent = fmtWon(st.price);
     $('heroTargetPriceDate').textContent = st.priceDate + ' 종가 기준 · ' + st.code + ' ' + st.name;
-    $('heroNextLabel').textContent = '다음 월말 리밸런싱';
+    $('heroNextLabel').textContent = '다음 공식 신호 갱신';
     $('heroNextCheck').textContent = tg.nextRebalanceHint.checkLabel;
     $('heroNextExec').textContent = '→ ' + tg.nextRebalanceHint.executionLabel + ' 교체 여부 반영';
-    $('heroNextHint').innerHTML = '<b>리밸런싱 안내</b> · ' + esc(tg.nextRebalanceHint.text);
+    $('heroNextHint').innerHTML = '<div class="dm-hint-line"><b>리밸런싱</b> · 매월 마지막 거래일 종가에 판단해, 바뀐 경우에만 다음 거래일 시가에 교체합니다.</div>' +
+      '<details class="dm-more"><summary>리밸런싱 방법 보기</summary><div class="dm-more-body">' + esc(plain(tg.nextRebalanceHint.text)) + '</div></details>';
     renderGoldBar(p);
     renderMixBox(p);
   }
@@ -899,7 +978,7 @@
       var c = cmp[code];
       if (mEl) {
         mEl.textContent = c
-          ? ('최종 ' + koreanWon(c.finalEquity) + ' · XIRR ' + fmtPct(c.xirrPct) + ' · MDD ' + fmtPct(c.mddTwrPct) + ' · 오늘 신호: ' + c.todaySignalName + (c.todaySignalIsSafe ? ' 대피' : ' 95% 투자'))
+          ? ('최종 ' + koreanWon(c.finalEquity) + ' · 연 수익률 ' + fmtPct(c.xirrPct) + ' · 최대 낙폭 ' + fmtPct(c.mddTwrPct) + ' · 오늘 신호: ' + c.todaySignalName + (c.todaySignalIsSafe ? ' 대피' : ' 95% 투자'))
           : '데이터 없음';
       }
     }
@@ -909,17 +988,21 @@
     var prox = $('goldProxyBadge');
     if (prox) {
       if (g.proxyUsed) {
-        prox.textContent = g.proxyNote || ('상장 전(' + (g.proxyRangeLabel || '2016-10 ~ 2021-12') + ')은 대체 데이터(국제 금×환율)');
+        prox.textContent = '상장 전 구간은 대체 데이터';
         prox.className = 'dm-badge warn';
       } else {
-        prox.textContent = '실제 상장 일봉 전체 구간(대체 데이터 없음)';
+        prox.textContent = '전 구간 실제 시세';
         prox.className = 'dm-badge on';
       }
     }
     var lb = $('goldListingBadge');
     if (lb) lb.textContent = g.listingDate ? ('실제 상장일 ' + g.listingDate + ' ~ 현재') : '—';
     var note = $('goldNote');
-    if (note) note.textContent = '금 ETF를 클릭하면 같은 원본 일봉 캐시로 즉시 다시 계산합니다(업스트림 추가 호출 0). 411060은 상장 전 구간을 GC=F(COMEX 금)×USD/KRW 배율 연속 맞춤 대체 데이터로 채웠고, 2021-12-15 이후는 실제 411060 네이버 일봉입니다.';
+    if (note) {
+      var range = g.proxyRangeLabel || '2016-10 ~ 2021-12';
+      var listDate = g.listingDate || '2021-12-15';
+      note.textContent = 'ACE KRX금현물(411060)은 ' + listDate + ' 상장 이후 실제 일별 시세를 쓰고, 그 전 구간(' + range + ')은 국제 금 선물 가격(COMEX 금)에 원·달러 환율을 곱해 상장일 가격에 이어 붙인 대체 데이터입니다. KODEX 골드선물(H)(132030)은 10년 전체가 실제 상장 시세입니다. 금 ETF를 바꿔도 원본 시세를 다시 불러오지 않고 바로 다시 계산합니다.';
+    }
   }
 
   function renderMixBox(p) {
@@ -936,17 +1019,19 @@
     var note = $('mixProxyNote');
     if (note) {
       var sp = p.sp500 || {};
-      var proxyTxt = sp.proxyNote ? ('※ ' + sp.proxyNote) : '※ TIGER 미국S&P500(360750)은 실제 상장 일봉 구간입니다.';
-      note.textContent = proxyTxt + (gmg.nextRebalance ? ' · ' + gmg.nextRebalance.text : '');
+      var proxyTxt = sp.proxyUsed
+        ? ('※ TIGER 미국S&P500(360750)은 상장 전(' + (sp.proxyRangeLabel || '2016-10 ~ 2020-08') + ') 구간을 TIGER 미국S&P500선물(H)(143850) 시세로 이어 붙인 대체 데이터이고, ' + (sp.listingDate || '2020-08-07') + ' 이후는 실제 상장 시세입니다.')
+        : '※ TIGER 미국S&P500(360750)은 전체 기간 실제 상장 시세입니다.';
+      note.textContent = proxyTxt + (gmg.nextRebalance ? ' · ' + plain(gmg.nextRebalance.text) : '');
     }
   }
 
   /* ─────────── 실시간 126거래일 모멘텀 바 (듀얼 모멘텀 탭 전용) ─────────── */
   function renderLive(p) {
     var tg = p.todayGuide, lt = tg.liveTarget;
-    $('liveAsOf').textContent = tg.asOf;
+    $('liveAsOf').textContent = tg.asOf + ' 기준';
     var badge = $('liveTargetBadge');
-    badge.textContent = '오늘 실시간 판단: ' + lt.name + (lt.isSafe ? ' 대피' : ' 95% 투자');
+    badge.textContent = '오늘 기준: ' + lt.name + (lt.isSafe ? ' 대피' : ' 95% 투자');
     var rows = Array.isArray(lt.momentum) ? lt.momentum : [];
     var maxAbs = 5;
     for (var i = 0; i < rows.length; i++) {
@@ -964,7 +1049,7 @@
       var fillCls = isTarget && !r.isPositive ? 'safe' : (r.isPositive ? 'pos' : 'neg');
       var fillStyle = r.isPositive ? ('width:' + w.toFixed(2) + '%') : ('left:' + (50 - w).toFixed(2) + '%;width:' + w.toFixed(2) + '%');
       var tags = [];
-      if (r.rank === 1) tags.push('<span class="dm-badge cy">모멘텀 1위</span>');
+      if (r.rank === 1) tags.push('<span class="dm-badge cy">수익률 1위</span>');
       if (isTarget) tags.push('<span class="dm-badge ' + (lt.isSafe ? 'on' : 'cy') + '">' + (lt.isSafe ? '대피 대상 (단기채 153130)' : '오늘 규칙상 매수 대상') + '</span>');
       if (!r.isPositive) tags.push('<span class="dm-badge mut">0% 이하</span>');
       html.push(
@@ -974,7 +1059,7 @@
             '<div class="dm-bar-price">현재가 ' + fmtWon(r.price) + ' · 1개월 ' + fmtPct(r.ret1mPct) + '</div>' +
           '</div>' +
           '<div class="dm-bar-track" aria-hidden="true"><span class="dm-bar-zero"></span><span class="dm-bar-fill ' + fillCls + '" style="' + fillStyle + '"></span></div>' +
-          '<div class="dm-bar-val ' + clsOf(v) + '">' + fmtPct(v) + '<small>' + (r.rank ? r.rank + '위' : '—') + ' · 126거래일</small></div>' +
+          '<div class="dm-bar-val ' + clsOf(v) + '">' + fmtPct(v) + '<small>' + (r.rank ? r.rank + '위' : '—') + ' · 최근 6개월</small></div>' +
           '<div class="dm-bar-tags">' + tags.join('') + '</div>' +
         '</div>'
       );
@@ -985,10 +1070,10 @@
     );
     $('liveBars').innerHTML = html.join('');
     $('liveNote').innerHTML = lt.isSafe
-      ? '<b>3종 위험자산 모두 0% 이하</b> → 오늘 실시간 판단은 <b>' + esc(lt.name) + '(' + esc(lt.code) + ')</b> 95% 대피입니다.'
-      : '<b>모멘텀 1위 ' + esc(lt.name) + ' ' + fmtPct(lt.bestMomentumPct) + ' &gt; 0%</b> → 오늘 실시간 판단은 <b>' + esc(lt.name) + '</b> 95% 투자입니다.';
+      ? '<b>3개 자산 최근 6개월 수익률이 모두 0% 이하</b> → 오늘 기준으로는 <b>' + esc(lt.name) + '(' + esc(lt.code) + ')</b>으로 95% 대피입니다.'
+      : '<b>최근 6개월 수익률 1위 ' + esc(lt.name) + ' ' + fmtPct(lt.bestMomentumPct) + ' &gt; 0%</b> → 오늘 기준으로는 <b>' + esc(lt.name) + '</b>에 95% 투자입니다.';
     var line = $('diffNotice');
-    line.textContent = tg.diffNotice;
+    line.textContent = plain(tg.diffNotice);
     line.className = 'dm-compare-line' + (tg.differs ? ' diff' : '');
   }
 
@@ -1038,7 +1123,7 @@
         if (rf.fallback) {
           cmp.innerHTML = '<b>' + esc(rf.note || '금리 조회 실패 (0% 기준 폴백)') + '</b> — 문턱 0%로 계산해 기본 규칙과 같습니다.';
         } else {
-          cmp.innerHTML = '월말(' + esc(rf.signalDate) + ') 1위 <b>' + esc(rf.leaderName) + ' ' + fmtPct(rf.leaderMomPct) + '</b> vs 6개월 문턱 <b>' + fmtPctPlain(rf.rfThresholdPct) + '</b> → ' +
+          cmp.innerHTML = '이번 달 공식 신호(' + esc(rf.signalDate) + ') 1위 <b>' + esc(rf.leaderName) + ' ' + fmtPct(rf.leaderMomPct) + '</b> vs 6개월 문턱 <b>' + fmtPctPlain(rf.rfThresholdPct) + '</b> → ' +
             (rf.passesRfThreshold
               ? '<b>' + esc(rf.leaderName) + ' 95% 투자</b> (문턱 초과)'
               : '<b>KODEX 단기채권 대피</b> (문턱 이하)');
@@ -1047,11 +1132,11 @@
       var rfNote = $('rfNote');
       if (rfNote) {
         rfNote.textContent = rf.fallback
-          ? '^IRX 금리를 불러오지 못해 문턱 0%로 폴백했습니다 — 기본 규칙(0% 기준)과 동일합니다.'
-          : ('^IRX ' + fmtPctPlain(rf.irxAnnualPct) + ' × 0.5 = 6개월 문턱 ' + fmtPctPlain(rf.rfThresholdPct) +
+          ? '미국 13주 국채금리를 불러오지 못해 문턱 0%로 계산했습니다 — 기본 규칙(0% 기준)과 동일합니다.'
+          : ('미국 13주 국채금리(^IRX) ' + fmtPctPlain(rf.irxAnnualPct) + ' × 0.5 = 6개월 문턱 ' + fmtPctPlain(rf.rfThresholdPct) +
              ' · 기준일 ' + (rf.fetchedDate || '—') + (rf.source ? ' · ' + rf.source : '') + ' · 신호일 ' + rf.signalDate + ' 종가');
       }
-      if ($('rfRef')) $('rfRef').textContent = rf.referenceText || '—';
+      if ($('rfRef')) $('rfRef').textContent = plain(rf.referenceText || '—');
     }
 
     // ② 추적손절 −15%
@@ -1111,11 +1196,11 @@
           }
         }
       }
-      if ($('trailRef')) $('trailRef').textContent = tr.referenceText || '—';
+      if ($('trailRef')) $('trailRef').textContent = plain(tr.referenceText || '—');
     }
     var warnEl = $('defenseWarn');
     if (warnEl) {
-      warnEl.textContent = '※ ' + ((dref && dref.warning) || '과거 25.3년(2001-09 ~ 2026-12) 표본 내 탐색 결과로 과최적화 위험이 있어, 기본 규칙(0% 기준)을 바꾸지 않는 보조 참고 신호로만 표시합니다.');
+      warnEl.textContent = '※ ' + plain((dref && dref.warning) || '과거 25.3년(2001-09 ~ 2026-12) 표본 내 탐색 결과로 과최적화 위험이 있어, 기본 규칙(0% 기준)을 바꾸지 않는 보조 참고 신호로만 표시합니다.');
     }
   }
 
@@ -1207,7 +1292,7 @@
     var price = num(target.price);
     var r = calcBuyQty(amount, price, feePct);
     if (modeLabel) modeLabel.textContent = '· ② 듀얼 모멘텀 (금 ETF ' + goldShortName(p) + ')';
-    var basisText = state.calcBasis === 'live' ? '오늘 실시간 기준' : '월말 공식 신호 기준';
+    var basisText = state.calcBasis === 'live' ? '오늘 기준' : '이번 달 공식 신호 기준';
     if (basisName) basisName.innerHTML = basisText + ' · <b>' + esc(target.name) + '(' + esc(target.code) + ')</b>' + (target.isSafe ? ' · 안전자산 대피' : ' · 95% 투자');
     if (outEl) outEl.innerHTML = calcCellsHtml('대상 ETF 현재가', price, target.priceDate + ' 종가 · ' + target.code, feePct, r, amount);
     if (note) {
@@ -1242,9 +1327,9 @@
     return [
       metricHtml('순수익', fmtSignedWon(x.netProfit), clsOf(x.netProfit)),
       metricHtml('원금 대비 수익률', fmtPct(x.returnPct), clsOf(x.returnPct)),
-      metricHtml('XIRR (연환산)', fmtPct(x.xirrPct), clsOf(x.xirrPct), '실제 경과일/365 할인'),
-      metricHtml('MDD (기간조정 TWR)', fmtPct(x.mddTwrPct), 'down', '고점 대비 최대 낙폭'),
-      metricHtml('최대낙폭 (단순 평가액)', fmtPct(x.mddSimplePct), 'down'),
+      metricHtml('연 수익률', fmtPct(x.xirrPct), clsOf(x.xirrPct), '1년 기준 환산'),
+      metricHtml('최대 낙폭', fmtPct(x.mddTwrPct), 'down', '기여금 영향을 뺀 기준'),
+      metricHtml('최대 낙폭 (단순 평가액)', fmtPct(x.mddSimplePct), 'down'),
       opts.rebalance
         ? metricHtml('연 1회 리밸런싱', x.rebalanceCount + '회', '', '매년 첫 거래일 시가')
         : (opts.single ? metricHtml('교체 횟수', '—', 'mut', '단순 적립식(매월 매수만)')
@@ -1267,7 +1352,7 @@
       holdingsHtml: metricHtml('기말 보유', '3종 분할', '', (mix.finalHoldings || []).map(function (h) { return h.name.replace('TIGER 미국', '').replace('TIGER ', '') + ' ' + h.weightPct + '%'; }).join(' · '))
     });
     $('bmMetrics').innerHTML = strategyMetricsHtml(bm, { single: true });
-    $('dmGoldBadge').textContent = (p.gold ? p.gold.label : '금 ETF') + ' · 126일 모멘텀 95%';
+    $('dmGoldBadge').textContent = (p.gold ? p.gold.label : '금 ETF') + ' · 최근 6개월 수익률 기준';
     var cardMap = { nasdaq100: 'scoreNasdaq', dualMomentum: 'scoreDm', globalMix: 'scoreMix' };
     ['scoreNasdaq', 'scoreDm', 'scoreMix', 'scoreBm'].forEach(function (id) {
       var el = $(id); if (!el) return;
@@ -1276,14 +1361,14 @@
     });
     var dN = sim.diffNasdaq || {}, dG = sim.diffGlobalMix || {}, dK = sim.diff || {};
     $('scoreDiff').innerHTML = '② 듀얼 모멘텀 − ① 나스닥100 적립식 · 최종 평가액 <b class="' + clsOf(dN.finalEquityDiff) + '">' + fmtSignedWon(dN.finalEquityDiff) + '</b>' +
-      ' (' + fmtPct(dN.finalEquityDiffPct) + ') · XIRR <b class="' + clsOf(dN.xirrDiffPctp) + '">' + fmtPctp(dN.xirrDiffPctp) + '</b> · MDD <b class="' + clsOf(dN.mddDiffPctp) + '">' + fmtPctp(dN.mddDiffPctp) + '</b>' +
+      ' (' + fmtPct(dN.finalEquityDiffPct) + ') · 연 수익률 <b class="' + clsOf(dN.xirrDiffPctp) + '">' + fmtPctp(dN.xirrDiffPctp) + '</b> · 최대 낙폭 <b class="' + clsOf(dN.mddDiffPctp) + '">' + fmtPctp(dN.mddDiffPctp) + '</b>' +
       ' · ③ 세계 지수 혼합 대비 <b class="' + clsOf(dG.finalEquityDiff) + '">' + fmtSignedWon(dG.finalEquityDiff) + '</b>' +
       ' · (참고) KODEX 200 대비 <b class="' + clsOf(dK.finalEquityDiff) + '">' + fmtSignedWon(dK.finalEquityDiff) + '</b>' +
       ' · 세전 결과 · 연금저축 계좌 가정.';
     $('scoreMeta').textContent = '총 원금 ' + fmtWon(sim.totalPrincipal) + ' = 초기 ' + fmtWon(sim.initial) + ' + 월 ' + fmtWon(sim.monthly) + ' × ' + sim.depositCount.toLocaleString('ko-KR') + '회' +
       (sim.depositFirstDate ? ' (' + sim.depositFirstDate + ' ~ ' + sim.depositLastDate + ')' : '') +
       ' · 기간 ' + sim.periodStart + ' ~ ' + sim.periodEnd + ' (' + sim.tradingDays.toLocaleString('ko-KR') + '거래일) · ② 듀얼 모멘텀 금 ETF ' + (p.gold ? p.gold.name : '') +
-      ' · 모든 숫자는 공개 일봉 실데이터 계산값(파라미터 보정 없음)이며 세전 결과·연금저축 계좌 가정입니다.';
+      ' · 모든 숫자는 공개 일별 시세 계산값이며 세전 결과·연금저축 계좌 가정입니다.';
     if (p.accounting && p.accounting.note) {
       var tn = $('taxBasisNote'); if (tn) tn.textContent = p.accounting.note;
       var tb = $('taxBasisBadge'); if (tb) tb.textContent = p.accounting.badge || '세전 결과 · 연금저축 계좌 가정';
@@ -1321,7 +1406,7 @@
         '<td data-label="② 듀얼 보유">' + esc(r.dmHoldingName || r.dmHolding || '—') + '<small>' + esc(r.dmHolding || '') + '</small></td>' +
       '</tr>';
     }).join('');
-    $('yearlyNote').textContent = '연도 말 마지막 거래일 종가 기준 · 연 수익률은 전년 말 대비 기여금 조정 시간가중(TWR) 수익률, 원금 대비는 연도 말 평가액 ÷ 누적 원금 − 1 · 2016년(10-12 시작)과 2026년(12-18 기준)은 부분 연도 · 선택한 전략 열을 강조 표시합니다.';
+    $('yearlyNote').textContent = '연도 말 마지막 거래일 종가 기준 · 연 수익률은 전년 말 대비 기여금 영향을 뺀 수익률, 원금 대비는 연도 말 평가액 ÷ 누적 원금 − 1 · 2016년(10-12 시작)과 2026년(12-18 기준)은 부분 연도 · 선택한 전략 열을 강조 표시합니다.';
   }
 
   /* ─────────── 교체 매매 일지 ─────────── */
@@ -1330,7 +1415,7 @@
     var sw = dm.switches || [];
     var gc = (p.gold && p.gold.code) || '132030';
     var gname = (p.gold && p.gold.shortName) || '골드';
-    $('switchCountLabel').textContent = '전체 ' + sw.length + '회 · 일봉 전체 기준 · 금 ETF ' + (p.gold ? p.gold.name : '');
+    $('switchCountLabel').textContent = '전체 ' + sw.length + '회 · 일별 시세 전체 기준 · 금 ETF ' + (p.gold ? p.gold.name : '');
     $('switchBody').innerHTML = sw.map(function (s) {
       var sellTo = (s.sellName || '현금') + ' → ' + s.buyName;
       var px = (s.sellPrice === null || s.sellPrice === undefined ? '—' : fmtWon(s.sellPrice)) + ' → ' + fmtWon(s.buyPrice);
@@ -1567,8 +1652,8 @@
     var sim = p.simulation, dm = sim.dualMomentum, bm = sim.kodex200, nd = sim.nasdaq100, mix = sim.globalMix;
     var meta = p.meta && p.meta.curveSampling;
     $('curveStamp').textContent = sim.periodStart + ' ~ ' + sim.periodEnd;
-    $('chartMeta').textContent = '기준일 ' + sim.periodEnd + ' · 곡선 주간 샘플 ' + (meta ? meta.points : dm.curve.length) + '점(일봉 ' + (meta ? meta.fullPoints : sim.tradingDays) + '개 전체로 최종 평가액·MDD·연도별 수익률 계산) · ' +
-      '① 나스닥100 ' + fmtWon(nd.finalEquity) + ' (MDD ' + fmtPct(nd.mddTwrPct) + ') · ② 듀얼 모멘텀 ' + fmtWon(dm.finalEquity) + ' (MDD ' + fmtPct(dm.mddTwrPct) + ') · ③ 세계 지수 혼합 ' + fmtWon(mix.finalEquity) + ' (MDD ' + fmtPct(mix.mddTwrPct) + ') · (참고) KODEX 200 ' + fmtWon(bm.finalEquity) + ' (MDD ' + fmtPct(bm.mddTwrPct) + ') · 세로축 단위: 만 원·억.';
+    $('chartMeta').textContent = '기준일 ' + sim.periodEnd + ' · 곡선은 주 단위 ' + (meta ? meta.points : dm.curve.length) + '점(일별 ' + (meta ? meta.fullPoints : sim.tradingDays) + '개 전체로 최종 평가액·최대 낙폭·연도별 수익률 계산) · ' +
+      '① 나스닥100 ' + fmtWon(nd.finalEquity) + ' (최대 낙폭 ' + fmtPct(nd.mddTwrPct) + ') · ② 듀얼 모멘텀 ' + fmtWon(dm.finalEquity) + ' (최대 낙폭 ' + fmtPct(dm.mddTwrPct) + ') · ③ 세계 지수 혼합 ' + fmtWon(mix.finalEquity) + ' (최대 낙폭 ' + fmtPct(mix.mddTwrPct) + ') · (참고) KODEX 200 ' + fmtWon(bm.finalEquity) + ' (최대 낙폭 ' + fmtPct(bm.mddTwrPct) + ') · 세로축 단위: 만 원·억.';
   }
 
   /* ─────────── 시뮬레이터 입력 · 로드 ─────────── */
@@ -1602,11 +1687,11 @@
       state.calcAmount = parseWonInput($('calcAmount'));
       renderAll(p);
       var note = $('simNote');
-      note.innerHTML = '<b>서버 반영</b> · 초기 ' + fmtWon(p.simulation.initial) + ' + 월 ' + fmtWon(p.simulation.monthly) + ' (' + p.simulation.depositCount.toLocaleString('ko-KR') + '회 적립 · 총 원금 ' + fmtWon(p.simulation.totalPrincipal) + ')' +
+      note.innerHTML = '<b>계산 완료</b> · 초기 ' + fmtWon(p.simulation.initial) + ' + 월 ' + fmtWon(p.simulation.monthly) + ' (' + p.simulation.depositCount.toLocaleString('ko-KR') + '회 적립 · 총 원금 ' + fmtWon(p.simulation.totalPrincipal) + ')' +
         ' · 기간 ' + p.simulation.periodStart + ' ~ ' + p.simulation.periodEnd + ' (' + p.simulation.tradingDays.toLocaleString('ko-KR') + '거래일)' +
         ' · ② 듀얼 모멘텀 금 ETF ' + esc(p.gold ? p.gold.name : '') +
         (p.params && p.params.clamped ? ' · ⚠ 입력값이 안전 범위로 보정되었습니다(초기 0~500,000,000원 · 월 0~50,000,000원).' : '') +
-        ' · 원본 일봉 ' + (p.cached ? '캐시 재사용' : '신규 조회') + ' — 초기·월 적립금·금 ETF를 바꿔도 업스트림 추가 호출 0.';
+        ' · 시세 ' + (p.cached ? '재사용' : '새로 불러옴') + '.';
       var csv = $('btnCsv');
       if (csv) csv.setAttribute('href', 'api/dual-momentum/csv?initial=' + encodeURIComponent(p.simulation.initial) + '&monthly=' + encodeURIComponent(p.simulation.monthly) + '&gold=' + encodeURIComponent(state.gold));
       if (!opts.silent) {
