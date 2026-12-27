@@ -24,6 +24,9 @@ const path = require('path');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36';
 const ARCHIVE_MAX_DEFAULT = 30;
+// 관심종목이 여러 섹터(9개 카테고리)로 늘어나도 분봉 누적 대상 30종목이 앞 두 카테고리로만 차지 않도록,
+// 관심종목 몫은 섹터별로 번갈아 최대 12개까지만 쓰고 나머지는 시총 상위 핵심 종목으로 채운다.
+const ARCHIVE_WATCHLIST_MAX = 12;
 const DEFAULT_DAYS = 14; // 달력일 기준 — API 상한(약 6거래일)까지 넉넉히 요청
 
 // watchlist.json 과 겹치지 않는 시가총액 상위 핵심 종목(코스피 대형주 중심)
@@ -284,13 +287,21 @@ function defaultCodes(opts = {}) {
     seen.add(c);
     codes.push(c);
   };
+  const wlOrder = [];   // 관심종목을 카테고리별로 번갈아 펼친 순서
   try {
     const wl = JSON.parse(fs.readFileSync(watchlistPath, 'utf8'));
-    for (const cat of (wl && wl.categories) || []) {
-      for (const s of (cat && cat.stocks) || []) add(s && s.code);
+    const cats = ((wl && wl.categories) || [])
+      .map(c => (Array.isArray(c && c.stocks) ? c.stocks : []))
+      .filter(a => a.length);
+    const maxLen = cats.reduce((m, a) => Math.max(m, a.length), 0);
+    for (let r = 0; r < maxLen; r++) {
+      for (const arr of cats) if (arr[r]) wlOrder.push(arr[r]);
     }
   } catch { /* watchlist를 못 읽으면 핵심 종목만 사용 */ }
+  // ① 관심종목 몫(섹터별 라운드로빈 앞 12개) → ② 시총 상위 핵심 종목 → ③ 모자란 자리는 나머지 관심종목
+  for (let i = 0; i < Math.min(wlOrder.length, ARCHIVE_WATCHLIST_MAX); i++) add(wlOrder[i] && wlOrder[i].code);
   for (const [c] of CORE_TOP) add(c);
+  for (let i = ARCHIVE_WATCHLIST_MAX; i < wlOrder.length && codes.length < max; i++) add(wlOrder[i] && wlOrder[i].code);
   return codes.slice(0, max);
 }
 
@@ -396,7 +407,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  ARCHIVE_MAX_DEFAULT, DEFAULT_DAYS, CORE_TOP,
+  ARCHIVE_MAX_DEFAULT, ARCHIVE_WATCHLIST_MAX, DEFAULT_DAYS, CORE_TOP,
   normCode, normMinuteBar, mergeMinuteBars, parseNaverMinuteJson,
   archiveDir, archiveFile, readArchive, writeArchive,
   redisConf, writeRemoteArchive, readArchiveAny, loadDotEnv,

@@ -3996,7 +3996,31 @@ function writeJsonFileSafe(file, obj) {
   fs.renameSync(tmp, file);
 }
 
-/** PUT /api/watchlist 본문 검증·정규화. 관심종목은 6자리 종목코드와 이름만 받는다. */
+/** 종목의 세부 분류(sub/subs) 정리. sub는 대표 분류 1개, subs는 여러 세부 분류에 걸친 종목의 전체 목록. */
+function normalizeWatchlistSubs(s) {
+  if (!s || typeof s !== 'object') return { sub: '', subs: [] };
+  const clean = (v) => String(v == null ? '' : v).trim().replace(/\s+/g, ' ').slice(0, 24);
+  const list = [];
+  if (Array.isArray(s.subs)) for (const x of s.subs) { const t = clean(x); if (t && !list.includes(t)) list.push(t); }
+  const sub = clean(s.sub) || (list[0] || '');
+  if (sub && !list.includes(sub)) list.unshift(sub);
+  return { sub, subs: list.slice(0, 4) };
+}
+
+/** 관심종목 카테고리를 번갈아(라운드로빈) 돌며 앞 종목부터 펼친다. 카테고리가 많아도 특정 섹터가 몰리지 않게 한다. */
+function watchlistPickOrder(watchSource) {
+  const cats = ((watchSource && watchSource.categories) || [])
+    .map(c => (Array.isArray(c && c.stocks) ? c.stocks : []))
+    .filter(a => a.length);
+  const out = [];
+  const maxLen = cats.reduce((m, a) => Math.max(m, a.length), 0);
+  for (let r = 0; r < maxLen; r++) {
+    for (const arr of cats) if (arr[r]) out.push(arr[r]);
+  }
+  return out;
+}
+
+/** PUT /api/watchlist 본문 검증·정규화. 관심종목은 6자리 종목코드와 이름, 선택적 세부 분류(sub/subs)를 받는다. */
 function normalizeWatchlistPayload(body) {
   const src = body && typeof body === 'object'
     ? (Array.isArray(body.categories) ? body : (body.watchlist && Array.isArray(body.watchlist.categories) ? body.watchlist : null))
@@ -4035,7 +4059,11 @@ function normalizeWatchlistPayload(body) {
       if (seen.has(code)) continue;
       seen.add(code);
       const sname = (typeof s === 'object' && s && s.name != null) ? String(s.name).trim().slice(0, 60) : '';
-      stocks.push(sname ? { code, name: sname } : { code });
+      const item = sname ? { code, name: sname } : { code };
+      const subInfo = normalizeWatchlistSubs(s);
+      if (subInfo.sub) item.sub = subInfo.sub;
+      if (subInfo.subs.length > 1) item.subs = subInfo.subs;
+      stocks.push(item);
     }
     out.push({ id, name, stocks });
   }
@@ -4107,6 +4135,9 @@ function buildWatchlistView(source, state) {
         undervalued: status === 'undervalued',
         reached: status === 'reached',
       };
+      const subInfo = normalizeWatchlistSubs(s);
+      if (subInfo.sub) row.sub = subInfo.sub;
+      if (subInfo.subs.length) row.subs = subInfo.subs;
       if (snap && snap.eligible === false && fairPrice != null) row.note = 'ROE가 요구수익률 이하 — 초과이익 없음';
       return row;
     }),
@@ -4945,6 +4976,7 @@ app.get('/api/terminal/flow/:code', async (req, res) => {
 const OPTIMAL_CACHE_MS = 15 * 60 * 1000;
 const OPTIMAL_REFRESH_COOLDOWN_MS = 3 * 60 * 1000;
 const OPTIMAL_MAX_STOCKS = 30;
+const OPTIMAL_WATCHLIST_MAX = 12;   // 종합 스캔에 넣는 관심종목 몫 상한(섹터별 라운드로빈)
 const OPTIMAL_BARS = 180;
 const OPTIMAL_CONCURRENCY = 4;
 let optimalCache = null;
@@ -5012,8 +5044,12 @@ function pickOptimalUniverse(watchSource, state, max) {
     out.push({ code, name: rawName ? String(rawName) : (names.get(code) || code), origin });
     return true;
   };
-  for (const cat of ((watchSource && watchSource.categories) || [])) {
-    for (const s of ((cat && cat.stocks) || [])) add(s && s.code, s && s.name, 'watchlist');
+  // 관심종목이 9개 섹터·110여 종목으로 늘어도 종합 스캔 30개를 관심종목만 채우지 않도록,
+  // 카테고리를 번갈아 고르게 앞쪽에서 최대 OPTIMAL_WATCHLIST_MAX개만 넣고 나머지는 저평가 신호·스냅샷에 맡긴다.
+  let wlPicked = 0;
+  for (const s of watchlistPickOrder(watchSource)) {
+    if (wlPicked >= OPTIMAL_WATCHLIST_MAX) break;
+    if (add(s && s.code, s && s.name, 'watchlist')) wlPicked++;
   }
   const undervalued = (Array.isArray(sig.undervalued) ? sig.undervalued : []).slice().sort((a, b) => {
     const ga = Number(a && a.gapPct), gb = Number(b && b.gapPct);
@@ -5540,6 +5576,8 @@ const JELLY_CONCURRENCY = 4;
 const JELLY_FETCH_BARS = 720;          // 직전 1년 250 + 최근 1년 250 + SMA120 워밍업 220거래일 여유 (3개 기간이 같은 원본에서 잘라 계산)
 const JELLY_BACKTEST_DAYS = 250;       // 최근 약 1년
 const JELLY_BENCHMARK = { code: '069500', name: 'KODEX 200' };
+// 관심종목이 여러 섹터로 늘어나도 일봉 조회 대상을 불리지 않도록, 관심종목 추가분은 섹터별로 번갈아 최대 12개까지만 넣는다.
+const JELLY_WATCHLIST_MAX = 12;
 // 전체 10년 — 무거워서 20분 캐시(jellyCache)와 분리된 전용 캐시(jelly10yCache, 6시간)를 쓴다.
 const JELLY_10Y_CACHE_MS = 6 * 60 * 60 * 1000;
 const JELLY_10Y_REFRESH_COOLDOWN_MS = 10 * 60 * 1000;
@@ -5609,8 +5647,12 @@ function pickJellyUniverse(watchSource) {
     out.push({ code, name: rawName ? String(rawName) : code });
   };
   for (const it of JELLY_UNIVERSE) add(it.code, it.name);
-  for (const cat of ((watchSource && watchSource.categories) || [])) {
-    for (const s of ((cat && cat.stocks) || [])) add(s && s.code, s && s.name);
+  let extra = 0;
+  for (const s of watchlistPickOrder(watchSource)) {
+    if (extra >= JELLY_WATCHLIST_MAX) break;
+    const before = out.length;
+    add(s && s.code, s && s.name);
+    if (out.length > before) extra++;
   }
   return out;
 }
@@ -6783,16 +6825,16 @@ module.exports = {
   fetchSectorListApi, fetchSectorMembersApi, splitSectorRanks, runUsMomentum, fetchUsUniverse,
   runBacktest, buildBacktestConfig, BACKTEST_FILTERS, runComboSearch, loadMomentumConfig, normalizeConditions,
   withRetry, fetchMarketCapPage, collectStocksFromJson, extractStocksFromText, extractStocksFromAnchors,
-  normalizeWatchlistPayload, buildWatchlistView, publicSignalsPayload, statusForGap, getIntradayState, getWatchlistSource,
+  normalizeWatchlistPayload, normalizeWatchlistSubs, watchlistPickOrder, buildWatchlistView, publicSignalsPayload, statusForGap, getIntradayState, getWatchlistSource,
   getTerminalChart, fetchIndexBasic, getTerminalMinuteChart, fetchNaverMinuteBars, parseNaverMinuteBars, resampleMinuteBars, MINUTE_TF,
   isOwnerRequest, mapLimit, pickOptimalUniverse, buildOptimalSignals, CompositeSignal, MinuteArchive,
-  OPTIMAL_MAX_STOCKS, OPTIMAL_CACHE_MS, OPTIMAL_REFRESH_COOLDOWN_MS, OPTIMAL_CONCURRENCY, OPTIMAL_BARS,
+  OPTIMAL_MAX_STOCKS, OPTIMAL_WATCHLIST_MAX, OPTIMAL_CACHE_MS, OPTIMAL_REFRESH_COOLDOWN_MS, OPTIMAL_CONCURRENCY, OPTIMAL_BARS,
   syncOptimalTrackFromSignals, computeOptimalTrackView, readOptimalTrackLog, writeOptimalTrackLog,
   makeOptimalTrackEntry, optimalTrackFilePath, pctChange, findBarIndexOnOrBefore, barCloseOnOrBefore,
   OPTIMAL_TRACK_REDIS_KEY, OPTIMAL_TRACK_MIN_MATCHES, OPTIMAL_TRACK_MILESTONES, OPTIMAL_TRACK_BENCHMARKS, OPTIMAL_TRACK_BARS,
   __resetOptimalTrackMemory() { optimalTrackMem = null; },
   JellyStrategy, pickJellyUniverse, buildJellyPlan,
-  JELLY_UNIVERSE, JELLY_BENCHMARK, JELLY_CACHE_MS, JELLY_REFRESH_COOLDOWN_MS, JELLY_CONCURRENCY, JELLY_FETCH_BARS, JELLY_BACKTEST_DAYS,
+  JELLY_UNIVERSE, JELLY_BENCHMARK, JELLY_WATCHLIST_MAX, JELLY_CACHE_MS, JELLY_REFRESH_COOLDOWN_MS, JELLY_CONCURRENCY, JELLY_FETCH_BARS, JELLY_BACKTEST_DAYS,
   JELLY_PERIOD_DEFS, JELLY_PERIOD_KEYS, JELLY_ALL_PERIOD_KEYS, JELLY_DEFAULT_PERIOD,
   JELLY_10Y_CACHE_MS, JELLY_10Y_REFRESH_COOLDOWN_MS, JELLY_FETCH_BARS_10Y, JELLY_10Y_DAYS, JELLY_CURVE_SAMPLE_STEP, JELLY_10Y_LISTING_NOTE,
   buildJelly10yPlan, getJellyLongChart, jellyCurveSampleIndices,

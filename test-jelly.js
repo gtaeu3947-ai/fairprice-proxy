@@ -1932,6 +1932,11 @@ function buildPeriodBars(n) {
     check('pickJellyUniverse — 대표 종목 먼저 · 관심종목 중 겹치지 않는 코드만 추가 · 벤치마크(069500)는 제외 · 중복 제거',
       u[0].code === '005930' && u.some(x => x.code === '111111' && x.name === '신규종목') && !u.some(x => x.code === '069500') &&
       new Set(u.map(x => x.code)).size === u.length && u.length === server.JELLY_UNIVERSE.length + 1, u.length);
+    const manyCats = { categories: Array.from({ length: 9 }, (_, ci) => ({ id: 'c' + ci, name: 'C' + ci, stocks: Array.from({ length: 20 }, (_, i) => ({ code: String(500000 + ci * 100 + i), name: 'S' + ci + '-' + i })) })) };
+    const cappedU = server.pickJellyUniverse(manyCats);
+    check('pickJellyUniverse — 관심종목이 9카테고리·180종목이어도 추가분은 섹터 라운드로빈 최대 12개(JELLY_WATCHLIST_MAX)',
+      cappedU.length === server.JELLY_UNIVERSE.length + server.JELLY_WATCHLIST_MAX && cappedU[server.JELLY_UNIVERSE.length].code === '500000'
+      && cappedU[server.JELLY_UNIVERSE.length + 1].code === '500100' && new Set(cappedU.map(x => x.code)).size === cappedU.length, cappedU.length);
   }
 
   console.log('\n[10] 정리');

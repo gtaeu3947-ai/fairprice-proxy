@@ -367,19 +367,28 @@ function jsonRes(status, obj) {
     check('isTradingTime: --force면 장외에도 true', Sync.isTradingTime(new Date('2026-12-19T01:00:00Z'), { force: true }) === true);
   }
 
-  // 저장소의 watchlist.json 기본 샘플
+  // 저장소의 watchlist.json 기본 샘플 — 2026 국내주식 8개 섹터(Threads 분류) + 금융·고배당
   {
     const wl = Sync.loadWatchlist(path.join(__dirname, 'watchlist.json'));
     const names = wl.categories.map(c => c.name);
-    check('watchlist.json 샘플 카테고리 4개', wl.categories.length === 4
-      && ['반도체', '조선·방산', '전력·원전', '금융·고배당'].every(n => names.includes(n)), names);
+    check('watchlist.json 샘플 카테고리 9개(8개 섹터 + 금융·고배당)', wl.categories.length === 9
+      && ['반도체', '반도체·AI', '로봇', '방산', '우주항공', '전력 인프라', '2차전지', '조선', '금융·고배당'].every(n => names.includes(n)), names);
     const flat = Sync.collectWatchlistStocks(wl);
-    check('watchlist.json 모든 종목코드가 6자리 숫자·중복 없음', flat.length >= 15
+    check('watchlist.json 모든 종목코드가 6자리 숫자·중복 없음', flat.length >= 100
       && flat.every(s => /^\d{6}$/.test(s.code)) && new Set(flat.map(s => s.code)).size === flat.length, flat.length);
     const semi = wl.categories.find(c => c.name === '반도체');
     check('반도체 카테고리에 삼성전자(005930)·SK하이닉스(000660)',
       semi.stocks.some(s => s.code === '005930' && s.name === '삼성전자') && semi.stocks.some(s => s.code === '000660'),
       semi.stocks);
+    const raw = JSON.parse(fs.readFileSync(path.join(__dirname, 'watchlist.json'), 'utf8'));
+    const all = raw.categories.reduce((a, c) => a.concat(c.stocks || []), []);
+    check('watchlist.json — 세부 분류(sub) 표기 · 포스코퓨처엠은 양극재·음극재 두 분류',
+      all.filter(s => s.sub).length >= 130 && (all.find(s => s.code === '003670') || {}).subs && all.find(s => s.code === '003670').subs.join(',') === '양극재,음극재',
+      all.filter(s => s.sub).length);
+    check('watchlist.json — 사명 변경 반영(LIG넥스원→LIG디펜스앤에어로스페이스 079550 · 엘비세미콘→LB세미콘 061970 · 씨아이에스→SFA넥셀 222080)',
+      all.some(s => s.code === '079550' && s.name === 'LIG디펜스앤에어로스페이스') && all.some(s => s.code === '061970' && s.name === 'LB세미콘')
+      && all.some(s => s.code === '222080' && s.name === 'SFA넥셀'),
+      [all.find(s => s.code === '079550'), all.find(s => s.code === '061970'), all.find(s => s.code === '222080')]);
   }
 
   /* ══════════════════ 3. server.js 엔드포인트 ══════════════════ */
@@ -447,7 +456,7 @@ function jsonRes(status, obj) {
   {
     const newWl = {
       categories: [
-        { id: 'semi', name: '반도체', stocks: [{ code: '111111', name: '꾸준저평가' }, { code: '222222', name: '적정도달' }, { code: '333333', name: '신규진입' }, { code: '777777', name: '데이터없음' }] },
+        { id: 'semi', name: '반도체', stocks: [{ code: '111111', name: '꾸준저평가', sub: '장비' }, { code: '222222', name: '적정도달' }, { code: '333333', name: '신규진입' }, { code: '777777', name: '데이터없음' }] },
         { name: '조선·방산', stocks: [{ code: '12', name: '짧은코드' }] },
       ],
     };
@@ -465,6 +474,7 @@ function jsonRes(status, obj) {
     const ok = await httpJson('PUT', '/api/watchlist', newWl, { Authorization: authHeader });
     check('PUT /api/watchlist: 소유자 수정 200·파일 저장', ok.status === 200 && ok.json.ok === true && ok.json.persisted === 'file', ok.json);
     check('PUT /api/watchlist: 짧은 코드 12 → 000012로 정규화', ok.json.categories[1].stocks[0].code === '000012', ok.json.categories[1].stocks);
+    check('PUT /api/watchlist: 세부 분류(sub)도 보존', ok.json.categories[0].stocks[0].sub === '장비', ok.json.categories[0].stocks[0]);
 
     const got = await httpJson('GET', '/api/watchlist?raw=1');
     check('PUT 후 GET raw에 카테고리 2개 반영', got.json.categories.length === 2 && got.json.categories[0].stocks.length === 4, got.json.categories.length);
@@ -510,6 +520,7 @@ function jsonRes(status, obj) {
       by['222222'].status === 'reached' && by['222222'].reached === true && near(by['222222'].gapPct, 3, 0.2), by['222222']);
     check('GET /api/watchlist: 신규 진입 종목도 저평가 상태', by['333333'].status === 'undervalued' && near(by['333333'].gapPct, -10, 0.2), by['333333']);
     check('GET /api/watchlist: 스냅샷 없는 종목은 nodata', by['777777'].status === 'nodata' && by['777777'].price === null && by['777777'].fairPrice === null, by['777777']);
+    check('GET /api/watchlist: 세부 분류 sub/subs를 화면 응답에 전달', by['111111'].sub === '장비' && Array.isArray(by['111111'].subs) && by['111111'].subs[0] === '장비', by['111111']);
     check('GET /api/watchlist: 메타에 기준·스캔 시각 포함',
       wl.json.regime === 'up' && near(wl.json.kbasePct, 4.64) && wl.json.lastScanAt === state2.updatedAt, { regime: wl.json.regime, lastScanAt: wl.json.lastScanAt });
     check('GET /api/watchlist: 공개 응답에 보유주식·계좌 정보 없음', !/holdings|accounts|avgPrice|quantity/i.test(wl.text));

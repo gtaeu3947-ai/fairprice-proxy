@@ -222,7 +222,7 @@ rain-proxy 때와 같은 방식입니다.
 | 파일 | 역할 |
 | --- | --- |
 | `toss-api.js` | 토스증권 Open API 클라이언트 — OAuth2 토큰 발급·캐싱·만료 전 재발급, `GET /api/v1/stocks/all`(KOSPI·KOSDAQ 전체 종목, 하루 캐시), `GET /api/v1/prices`(최대 200종목씩 배치). 자격증명은 환경변수에서만 읽습니다. |
-| `watchlist.json` | 카테고리별 관심종목 기본 목록(반도체·조선·방산·전력·원전·금융·고배당 샘플). 관리자는 `PUT /api/watchlist`로 수정하거나 이 파일을 직접 고칩니다. |
+| `watchlist.json` | 카테고리별 관심종목 기본 목록 — 2026 국내주식 8개 섹터(반도체·반도체·AI·로봇·방산·우주항공·전력 인프라·2차전지·조선) + 금융·고배당, 종목마다 세부 분류 `sub`(포스코퓨처엠처럼 둘 이상은 `subs`). 관리자는 `PUT /api/watchlist`로 수정하거나 이 파일을 직접 고칩니다. |
 | `intraday-sync.js` | 장중 크론 스크립트. 적정주가 계산(B안: 상승장 `kAdj -0.5, w 0.9`, 기준금리 4.64%) → 전 종목 현재가 대조 → 신호 판정 → `data/intraday-state.json` 저장 → Render 서버로 푸시. |
 | `data/intraday-state.json` | 스캔 상태(스냅샷·신호·요약). 개인 정보 없음. `.gitignore` 등록된 런타임 파일. |
 | `data/fairvalue-fundamentals.json` | 종목별 재무 기초데이터 캐시(자기자본·ROE 3년·주식수·자사주). 서버 `/api/stock/:code`를 재사용해 조금씩 갱신. |
@@ -237,7 +237,7 @@ rain-proxy 때와 같은 방식입니다.
 | 엔드포인트 | 설명 |
 | --- | --- |
 | `GET /api/watchlist` | 카테고리별 관심종목 + 최신 현재가·적정주가(B안)·괴리율·상태(`undervalued`/`reached`/`fair`/`nodata`) — **공개**. `?raw=1`은 결합 전 원본 관심종목 목록. |
-| `PUT /api/watchlist` | 관심종목 수정 (`checkStatsAuth` Basic Auth, 소유자 전용). 본문 `{"categories":[{"name":"반도체","stocks":[{"code":"005930","name":"삼성전자"}]}]}`. 저장: Redis `fairprice:watchlist` → 파일 `watchlist.json` 순. |
+| `PUT /api/watchlist` | 관심종목 수정 (`checkStatsAuth` Basic Auth, 소유자 전용). 본문 `{"categories":[{"name":"반도체","stocks":[{"code":"005930","name":"삼성전자","sub":"제조·파운드리"}]}]}`. 저장: Redis `fairprice:watchlist` → 파일 `watchlist.json` 순. |
 | `GET /api/intraday/signals` | 전 종목 장중 스캔 결과 — **공개**. `signals.undervalued`(현재 저평가)·`signals.newlyEntered`(이번 스캔 신규 진입)·`signals.reachedFair`(이전 스캔 대비 적정주가 도달), `summary`, `updatedAt`. 내부 스냅샷은 내보내지 않습니다. |
 | `PUT /api/intraday/signals` | 장중 스캔 상태 업로드 (`checkStatsAuth` Basic Auth, Lightsail 크론 전용). `snapshot`·`signals` 필요, 보유·계좌 키가 들어오면 400. 저장: Redis `fairprice:intraday-state` → 파일 `data/intraday-state.json` 순. |
 

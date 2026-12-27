@@ -151,7 +151,7 @@ const INTRADAY_STATE = {
   check('참고용 스크리닝 · 투자 권유 아님 안내 문구', optSrc.includes('투자 권유가 아닙니다') && optSrc.includes('참고용 스크리닝 기준') && optSrc.includes('수익 보장이 아닙니다'));
   check('모바일 390px 가로 넘침 방지 CSS — overflow-wrap:anywhere · min-width:0 · 1열 그리드', optSrc.includes('overflow-wrap:anywhere') && optSrc.includes('min-width:0') && optSrc.includes('grid-template-columns:minmax(0,1fr)') && optSrc.includes('@media (max-width:560px)') && optSrc.includes('max-width:100%'));
   check('terminal-shell.js 전역 탭 — 종합(optimal.html)이 터미널 다음·계산기 앞(공개)', /\{ key: 'optimal',\s*href: 'optimal\.html',\s*label: '종합' \}/.test(shellJs) && shellJs.indexOf("key: 'terminal'") < shellJs.indexOf("key: 'optimal'") && shellJs.indexOf("key: 'optimal'") < shellJs.indexOf("key: 'calculator'") && !/key: 'optimal'[^}]*owner/.test(shellJs));
-  check('server.js — GET /optimal.html 라우트 · GET /api/optimal-signals 라우트 · 15분 캐시/3분 쿨다운/동시성 4/최대 30', srvSrc.includes("app.get('/optimal.html'") && srvSrc.includes("app.get('/api/optimal-signals'") && srvSrc.includes('OPTIMAL_CACHE_MS = 15 * 60 * 1000') && srvSrc.includes('OPTIMAL_REFRESH_COOLDOWN_MS = 3 * 60 * 1000') && srvSrc.includes('OPTIMAL_CONCURRENCY = 4') && srvSrc.includes('OPTIMAL_MAX_STOCKS = 30') && srvSrc.includes('OPTIMAL_BARS = 180'));
+  check('server.js — GET /optimal.html 라우트 · GET /api/optimal-signals 라우트 · 15분 캐시/3분 쿨다운/동시성 4/최대 30 · 관심종목 몫 상한 12', srvSrc.includes("app.get('/optimal.html'") && srvSrc.includes("app.get('/api/optimal-signals'") && srvSrc.includes('OPTIMAL_CACHE_MS = 15 * 60 * 1000') && srvSrc.includes('OPTIMAL_REFRESH_COOLDOWN_MS = 3 * 60 * 1000') && srvSrc.includes('OPTIMAL_CONCURRENCY = 4') && srvSrc.includes('OPTIMAL_MAX_STOCKS = 30') && srvSrc.includes('OPTIMAL_WATCHLIST_MAX = 12') && srvSrc.includes('OPTIMAL_BARS = 180'));
   check('SCORING MODEL — Squeeze 1차 선취매(하늘색 전환)·2차 발산돌파 기준 한 줄 반영', optSrc.includes('1차 선취매') && optSrc.includes('2차 발산돌파') && optSrc.includes('연한 하늘색 전환 첫 1~3봉') && optSrc.includes('응축 해제↑') && optSrc.includes('장기 둔화 8'));
   check('terminal.html preset=optimal — fib·sqz·st·ut·sma 자동 ON 배선', termSrc.includes("if (preset === 'optimal'){") && termSrc.includes("['fib', 'sqz', 'st', 'ut', 'sma'].forEach") && termSrc.includes('applyUrlPreset();'));
 
@@ -274,7 +274,13 @@ const INTRADAY_STATE = {
     // pickOptimalUniverse — 최대 30개·중복 제거·관심종목→저평가 신호(괴리율 큰 순)
     const bigWatch = { categories: [{ id: 'c', name: 'c', stocks: Array.from({ length: 40 }, (_, i) => ({ code: String(100000 + i), name: 'W' + i })) }] };
     const capped = server.pickOptimalUniverse(bigWatch, null);
-    check('pickOptimalUniverse — 관심종목 40개여도 최대 30개로 제한 · 중복 제거', capped.length === 30 && new Set(capped.map(x => x.code)).size === 30, capped.length);
+    check('pickOptimalUniverse — 관심종목 40개여도 관심종목 몫 상한(12개)로 제한 · 중복 제거', capped.length === server.OPTIMAL_WATCHLIST_MAX && capped.length === 12 && new Set(capped.map(x => x.code)).size === 12, capped.length);
+    const twoCats = { categories: [
+      { id: 'a', name: 'A', stocks: [{ code: '000001', name: 'A1' }, { code: '000002', name: 'A2' }] },
+      { id: 'b', name: 'B', stocks: [{ code: '000011', name: 'B1' }, { code: '000012', name: 'B2' }] },
+    ] };
+    const rr = server.pickOptimalUniverse(twoCats, null);
+    check('pickOptimalUniverse — 섹터를 번갈아 라운드로빈(A1,B1,A2,B2)', rr.map(x => x.code).join(',') === '000001,000011,000002,000012', rr.map(x => x.code));
     const smallWatch = { categories: [{ id: 'c', name: 'c', stocks: [{ code: '005930', name: '삼성전자' }] }] };
     const fakeState = { signals: { undervalued: [
       { code: '111111', name: 'A', gapPct: -10 },

@@ -42,6 +42,15 @@ html[data-theme="dark"]{
 .wl-chips{display:flex;align-items:center;gap:8px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;padding:2px 4px 4px 0;-webkit-overflow-scrolling:touch}
 .wl-chips::-webkit-scrollbar{display:none}
 .wl-chip{flex:none;border:1px solid transparent;border-radius:999px;padding:7px 14px;min-height:34px;font-size:13px;font-weight:600;line-height:1.2;background:var(--wl-chip);color:var(--wl-chip-ink);white-space:nowrap;cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent}
+/* 세부 분류 필터 (서버 카테고리 선택 시에만 표시) */
+.wl-subrow{display:flex;align-items:center;padding:0 12px 4px 16px;min-width:0}
+.wl-subrow[hidden]{display:none}
+.wl-subchips{display:flex;align-items:center;gap:6px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;padding:1px 4px 2px 0;-webkit-overflow-scrolling:touch}
+.wl-subchips::-webkit-scrollbar{display:none}
+.wl-subchip{flex:none;border:1px solid var(--line2);border-radius:999px;padding:4px 10px;min-height:28px;font-size:12px;font-weight:600;line-height:1.2;background:var(--panel);color:var(--ink2);white-space:nowrap;cursor:pointer;font-family:inherit;-webkit-tap-highlight-color:transparent}
+.wl-subchip em{font-style:normal;font-weight:700;opacity:.55;margin-left:2px;font-size:10.5px}
+.wl-subchip.on{background:var(--act-bg);border-color:var(--act-bd,var(--act-bg));color:var(--act-fg)}
+.wl-subchip:active{opacity:.75}
 .wl-chip.on{background:var(--wl-chip-on);color:var(--wl-chip-on-ink)}
 .wl-chip.srv{background:transparent;border:1px dashed var(--line3);color:var(--ink2)}
 .wl-chip.srv.on{background:var(--wl-chip-on);border-color:var(--wl-chip-on);color:var(--wl-chip-on-ink)}
@@ -84,6 +93,7 @@ html[data-theme="dark"]{
 .qbadge.b-etf{background:var(--fair-bg);color:var(--fair-fg)}
 .qbadge.b-man{background:var(--warn-bg);color:var(--warn-fg)}
 .qbadge.b-nxt{background:var(--warn-bg);color:var(--warn-fg);border:1px solid var(--warn-bd)}
+.qsub{flex:0 1 auto;min-width:0;max-width:86px;overflow:hidden;text-overflow:ellipsis;font-size:9.5px;font-weight:700;line-height:1;padding:3px 5px;border-radius:5px;letter-spacing:.01em;background:var(--wl-chip);color:var(--ink3);white-space:nowrap}
 .qpricecol{display:flex;flex-direction:column;align-items:flex-end;gap:1px;min-width:66px}
 .qprice{font-size:15.5px;font-weight:700;letter-spacing:-.02em;line-height:1.25;color:var(--ink);padding:1px 4px;border-radius:4px;border:1.5px solid transparent;white-space:nowrap}
 .qprice.up{color:var(--wl-up)} .qprice.down{color:var(--wl-down)} .qprice.flat{color:var(--ink)}
@@ -184,6 +194,9 @@ body.wl-modal-open{overflow:hidden}
 
     <div class="wl-chiprow">
       <div class="wl-chips" id="groupChips" role="tablist" aria-label="관심그룹"></div>
+    </div>
+    <div class="wl-subrow" id="subRow" hidden>
+      <div class="wl-subchips" id="subChips" role="tablist" aria-label="세부 분류"></div>
     </div>
 
     <div class="wltoolbar" role="group" aria-label="시세 도구">
@@ -371,7 +384,7 @@ body.wl-modal-open{overflow:hidden}
       <button id="grpAddBtn" type="button">＋ 그룹 추가</button>
     </div>
     <div class="grpmsg" id="grpMsg" role="status"></div>
-    <p class="wl-note">관심그룹은 이 기기의 브라우저에만 저장됩니다(localStorage <code>fp_fav_groups_v1</code>). 서버 공개 카테고리(반도체·조선·방산·전력·원전·금융·고배당)는 칩에 함께 표시되며 읽기 전용입니다. 순서 변경·삭제는 메인 화면의 <b>편집</b> 버튼이나 종목을 길게 눌러서 할 수 있습니다.</p>
+    <p class="wl-note">관심그룹은 이 기기의 브라우저에만 저장됩니다(localStorage <code>fp_fav_groups_v1</code>). 서버 공개 카테고리(2026 국내주식 8개 섹터 + 금융·고배당)는 칩에 함께 표시되며 읽기 전용이고, 카테고리 안의 세부 분류(장비·소재·HBM·원전(SMR) 등)는 그룹 칩 아래 필터 칩으로 좁혀 볼 수 있습니다. 순서 변경·삭제는 메인 화면의 <b>편집</b> 버튼이나 종목을 길게 눌러서 할 수 있습니다.</p>
   </div>
 </div>
 
@@ -383,6 +396,7 @@ body.wl-modal-open{overflow:hidden}
   var STORE_KEY = 'fp_fav_groups_v1';
   var POLL_DEFAULT_MS = 3000;
   var FLASH_MS = 1250;
+  var REALTIME_CHUNK = 50;   // 서버 /api/realtime 상한(REALTIME_MAX_CODES=50) — 넘으면 나눠서 받아 합친다
   var INDEX_NAMES = { KOSPI: '코스피', KOSDAQ: '코스닥' };
   var REGIME_LABEL = { up: '상승장 · B안', flat: '횡보장', down: '하락장' };
 
@@ -407,7 +421,7 @@ body.wl-modal-open{overflow:hidden}
   /* ─────────── 상태 ─────────── */
   var S = {
     // 실시간 관심그룹
-    groups: [], activeId: null, sort: 'custom', live: true, edit: false,
+    groups: [], activeId: null, sort: 'custom', live: true, edit: false, subFilter: null,
     quotes: {}, lastPrice: {}, flash: {}, pollMs: POLL_DEFAULT_MS,
     meta: { asOf: null, marketStatus: null, nxtActive: false, nxtSession: null },
     polledCodesKey: '', err: null, suppressClickUntil: 0,
@@ -477,6 +491,25 @@ body.wl-modal-open{overflow:hidden}
     } else if (!S.groups.some(function(g){ return g.id === S.activeId; })){
       S.activeId = S.groups[0].id;
     }
+    if (S.subFilter && activeCategorySubs().indexOf(S.subFilter) < 0) S.subFilter = null;
+  }
+  /* ─────────── 세부 분류 (서버 카테고리 sub/subs) ─────────── */
+  function stockSubs(s){
+    if (!s) return [];
+    var out = [];
+    if (Array.isArray(s.subs)) s.subs.forEach(function(x){ var t = String(x || '').trim(); if (t && out.indexOf(t) < 0) out.push(t); });
+    var sub = String(s.sub || '').trim();
+    if (sub && out.indexOf(sub) < 0) out.unshift(sub);
+    return out;
+  }
+  function activeCategorySubs(){
+    var c = activeCategory();
+    if (!c) return [];
+    var seen = {}, out = [];
+    (c.stocks || []).forEach(function(s){
+      stockSubs(s).forEach(function(t){ if (!seen[t]){ seen[t] = 1; out.push(t); } });
+    });
+    return out;
   }
   function activeCustom(){
     if (!S.activeId || S.activeId.indexOf('srv:') === 0) return null;
@@ -495,8 +528,12 @@ body.wl-modal-open{overflow:hidden}
     var g = activeCustom();
     if (g) return g.items;
     var c = activeCategory();
-    if (c) return (c.stocks || []).map(function(s){ return { code: s.code, name: s.name || s.code, assetType: guessType(s.code) }; });
-    return [];
+    if (!c) return [];
+    var sf = S.subFilter;
+    return (c.stocks || []).filter(function(s){
+      if (!sf) return true;
+      return stockSubs(s).indexOf(sf) >= 0;
+    }).map(function(s){ return { code: s.code, name: s.name || s.code, assetType: guessType(s.code), subs: stockSubs(s) }; });
   }
   function activeName(){ var g = activeCustom(); if (g) return g.name; var c = activeCategory(); return c ? c.name : ''; }
   function targetGroup(){ return activeCustom() || S.groups[0]; }
@@ -545,6 +582,25 @@ body.wl-modal-open{overflow:hidden}
       html += '<button type="button" class="wl-chip srv' + (on ? ' on' : '') + '" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-chip="' + esc(id) + '" title="서버 공개 카테고리 (읽기 전용)">' + esc(c.name) + '</button>';
     });
     $('groupChips').innerHTML = html;
+    renderSubChips();
+  }
+
+  /* ─────────── 세부 분류 필터 칩 (서버 카테고리에 sub가 있을 때만) ─────────── */
+  function renderSubChips(){
+    var row = $('subRow'), box = $('subChips');
+    if (!row || !box) return;
+    var cat = activeCategory();
+    var subs = activeCategorySubs();
+    if (!cat || !subs.length){ row.hidden = true; box.innerHTML = ''; return; }
+    var all = cat.stocks || [];
+    var html = '<button type="button" class="wl-subchip' + (!S.subFilter ? ' on' : '') + '" role="tab" aria-selected="' + (!S.subFilter ? 'true' : 'false') + '" data-sub="">전체 <em>' + all.length + '</em></button>';
+    subs.forEach(function(t){
+      var n = all.filter(function(s){ return stockSubs(s).indexOf(t) >= 0; }).length;
+      var on = S.subFilter === t;
+      html += '<button type="button" class="wl-subchip' + (on ? ' on' : '') + '" role="tab" aria-selected="' + (on ? 'true' : 'false') + '" data-sub="' + esc(t) + '">' + esc(t) + ' <em>' + n + '</em></button>';
+    });
+    box.innerHTML = html;
+    row.hidden = false;
   }
 
   function renderToolbar(){
@@ -684,9 +740,13 @@ body.wl-modal-open{overflow:hidden}
         '<button type="button" class="del" data-act="remove" data-idx="' + idx + '" aria-label="종목 삭제">× 삭제</button>' +
         '</div>';
     }
+    var subBadge = '';
+    if (!activeCustom() && !S.subFilter && it.subs && it.subs.length){
+      subBadge = '<span class="qsub" title="세부 분류: ' + esc(it.subs.join(', ')) + '">' + esc(it.subs.join('·')) + '</span>';
+    }
     return '<div class="' + rowCls + '"' + attrs + '>' +
       '<span class="qbar ' + dir + '" aria-hidden="true"><i></i></span>' +
-      '<div class="qnamebox"><span class="qname">' + esc(name) + '</span>' + nxtBadge + badge + '</div>' +
+      '<div class="qnamebox"><span class="qname">' + esc(name) + '</span>' + subBadge + nxtBadge + badge + '</div>' +
       '<div class="qpricecol"><span class="qprice num ' + dir + flashCls + '">' + priceTxt + '</span><span class="qvol num">' + (volTxt || '&nbsp;') + '</span></div>' +
       '<div class="qchgcol ' + dir + '"><span class="qchg num">' + changeTxt + '</span><span class="qpct num">' + pctTxt + '</span></div>' +
       editHtml +
@@ -748,6 +808,33 @@ body.wl-modal-open{overflow:hidden}
     S.meta.nxtActive = anyNxt || !!(json && json.nxtActive);
     S.meta.nxtSession = (json && json.nxtSession) || nxtSession;
   }
+  // 서버 상한(50코드)을 넘는 종목은 50개씩 나눠 받아 items를 합친다.
+  function fetchRealtimeCodes(codes){
+    var chunks = [];
+    for (var i = 0; i < codes.length; i += REALTIME_CHUNK) chunks.push(codes.slice(i, i + REALTIME_CHUNK));
+    return Promise.all(chunks.map(function(ch){
+      return fetch('api/realtime?codes=' + encodeURIComponent(ch.join(',')), { cache: 'no-store' })
+        .then(function(r){
+          return r.json().then(function(j){
+            if (!r.ok) throw new Error((j && j.error) || ('HTTP ' + r.status));
+            return j;
+          });
+        });
+    })).then(function(list){
+      if (list.length === 1) return list[0];
+      var merged = { asOf: null, marketStatus: null, nxtActive: false, nxtSession: null, pollMs: null, items: {} };
+      list.forEach(function(j){
+        if (!j) return;
+        if (j.asOf && (!merged.asOf || String(j.asOf) > String(merged.asOf))) merged.asOf = j.asOf;
+        if (!merged.marketStatus && j.marketStatus) merged.marketStatus = j.marketStatus;
+        if (j.nxtActive) merged.nxtActive = true;
+        if (!merged.nxtSession && j.nxtSession) merged.nxtSession = j.nxtSession;
+        if (!merged.pollMs && j.pollMs) merged.pollMs = j.pollMs;
+        Object.keys(j.items || {}).forEach(function(c){ merged.items[c] = j.items[c]; });
+      });
+      return merged;
+    });
+  }
   function pollRealtime(){
     if (!S.live) return;
     if (document.visibilityState === 'hidden'){ schedulePoll(POLL_DEFAULT_MS); return; }
@@ -762,13 +849,7 @@ body.wl-modal-open{overflow:hidden}
       schedulePoll(POLL_DEFAULT_MS);
       return;
     }
-    fetch('api/realtime?codes=' + encodeURIComponent(key), { cache: 'no-store' })
-      .then(function(r){
-        return r.json().then(function(j){
-          if (!r.ok) throw new Error((j && j.error) || ('HTTP ' + r.status));
-          return j;
-        });
-      })
+    fetchRealtimeCodes(codes)
       .then(function(j){
         if (seq !== pollSeq) return;
         applyQuotes(j);
@@ -1045,8 +1126,23 @@ body.wl-modal-open{overflow:hidden}
       if (id === S.activeId) return;
       S.activeId = id;
       S.edit = false;
+      S.subFilter = null;
       saveStore();
       renderChips();
+      renderToolbar();
+      renderQuotes();
+      renderStatus();
+      if (S.live) pollRealtime();
+    });
+
+    // 세부 분류 필터 칩 선택
+    $('subChips').addEventListener('click', function(e){
+      var sb = e.target && e.target.closest ? e.target.closest('[data-sub]') : null;
+      if (!sb) return;
+      var sub = sb.getAttribute('data-sub') || '';
+      S.subFilter = sub || null;
+      S.edit = false;
+      renderSubChips();
       renderToolbar();
       renderQuotes();
       renderStatus();
@@ -1209,6 +1305,7 @@ body.wl-modal-open{overflow:hidden}
       S.cat = cid;
       S.activeId = 'srv:' + cid;
       S.edit = false;
+      S.subFilter = null;
       saveStore();
       renderChips();
       renderToolbar();
@@ -1305,8 +1402,10 @@ body.wl-modal-open{overflow:hidden}
     }
     $('wlBody').innerHTML = cat.stocks.map(function(s){
       var note = s.note ? ' <span class="muted" style="font-size:10px">(' + esc(s.note) + ')</span>' : '';
+      var subs = s.subs && s.subs.length ? s.subs : (s.sub ? [s.sub] : []);
+      var subTxt = subs.length ? '<span class="muted" style="margin-left:5px;font-size:10px">' + esc(subs.join('·')) + '</span>' : '';
       return '<tr' + codeAttr(s.code) + '>' +
-        '<td class="name"><b>' + esc(s.name || s.code) + '</b><span class="code">' + esc(s.code) + '</span>' + note + '<span class="muted" style="margin-left:5px;font-size:10px">↗</span></td>' +
+        '<td class="name"><b>' + esc(s.name || s.code) + '</b><span class="code">' + esc(s.code) + '</span>' + subTxt + note + '<span class="muted" style="margin-left:5px;font-size:10px">↗</span></td>' +
         '<td class="num">' + fmtNum(s.price) + '</td>' +
         '<td class="num">' + fmtNum(s.fairPrice) + '</td>' +
         '<td class="num">' + fmtGap(s.gapPct) + '</td>' +
