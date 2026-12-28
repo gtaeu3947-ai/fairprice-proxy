@@ -514,7 +514,7 @@
           return '<span class="tick"><b>' + esc((ix && (ix.name || ix.code)) || '지수') + '</b> <span class="mut">데이터 없음</span></span>';
         }
         var c = num(ix.changePct);
-        var cls = c === null ? '' : (c > 0 ? 'g' : (c < 0 ? 'r' : ''));
+        var cls = c === null ? '' : (c > 0 ? 'kr-up' : (c < 0 ? 'kr-down' : 'kr-flat'));
         var mkt = '';
         if (ix.marketStatus) {
           var ims = String(ix.marketStatus).toUpperCase();

@@ -190,6 +190,18 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
     termCss.includes('--kr-up-fg:#FF453A') && termCss.includes('--kr-down-fg:#0A84FF') &&
     termCss.includes('.quote-chg{') && termCss.includes('.quote-chg.kr-up{') && termCss.includes('.quote-chg.kr-down{') && termCss.includes('.quote-chg.kr-flat{') &&
     termCss.includes('.focus-title .fchg.kr-up{') && termCss.includes('.focus-title .fchg.kr-down{'));
+  check('한국식 등락 색 통일 — 지수 스트립·차트 툴팁/리드아웃·초과이익 마진·수급·손익(.gain-t/.loss-t) 빨강(+)·파랑(−), 보합 회색 · 괴리율 저평가 초록/고평가 빨강 유지',
+    termSrc.includes("var cls = c === null ? '' : (c > 0 ? 'kr-up' : (c < 0 ? 'kr-down' : 'kr-flat'));") &&
+    termSrc.includes("var chgCls = chg === null ? '' : (chg > 0 ? 'kr-up' : (chg < 0 ? 'kr-down' : 'kr-flat'));") &&
+    termSrc.includes("(chg > 0 ? 'kr-up' : chg < 0 ? 'kr-down' : 'kr-flat')") &&
+    termSrc.includes("function flowCls(n){ var v = num(n); if (v === null) return 'mut'; return v > 0 ? 'kr-up' : (v < 0 ? 'kr-down' : 'kr-flat'); }") &&
+    termSrc.includes("(margin > 0 ? 'kr-up' : (margin < 0 ? 'kr-down' : 'kr-flat'))") &&
+    termSrc.includes("var marginCls = v.margin > 0 ? 'kr-up' : (v.margin < 0 ? 'kr-down' : 'kr-flat');") &&
+    termSrc.includes("var(--kr-up-fg)") && termCss.includes('.charttip .ct-chg.kr-up{color:var(--kr-up-fg)}') &&
+    termCss.includes('.gain-t{color:var(--kr-up-fg)}') && termCss.includes('.loss-t{color:var(--kr-down-fg)}') &&
+    termCss.includes('.neg,.down-t{color:var(--green2)}') && termCss.includes('.pos,.up-t{color:var(--red2)}') &&
+    shellJs.includes("var cls = c === null ? '' : (c > 0 ? 'kr-up' : (c < 0 ? 'kr-down' : 'kr-flat'));") &&
+    shellJs.includes("['저평가', fmt(sm.undervaluedCount), 'g']"));
   [
     ['MARKET PULSE', 'MARKET PULSE'], ['WATCH GRID', 'WATCH GRID'], ['INTRADAY SIGNALS', 'INTRADAY SIGNALS'],
     ['REGIME MATRIX', 'REGIME MATRIX'], ['SCENARIO LAB', 'SCENARIO LAB'], ['FUNDAMENTALS', 'FUNDAMENTALS'],
@@ -456,11 +468,11 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   check('login.html 테마 토글·terminal-shell.js 연결', loginSrc.includes('id="themeToggle"') && loginSrc.includes('data-theme-toggle') && loginSrc.includes('<script src="/terminal-shell.js"></script>'));
   check('terminal.html 캔버스 테마 팔레트·전환 재렌더', termSrc.includes('function chartPalette()') && termSrc.includes("addEventListener('fp-theme-change'"));
   check('terminal.html 라인/캔들 세그먼트 토글(기본 라인)', termSrc.includes('id="chartModeTabs"') && termSrc.includes('data-mode="line"') && termSrc.includes('data-mode="candle"') && termSrc.includes("chartMode:'line'") && termSrc.includes("S.chartMode = mode"));
-  check('terminal.html Apple 스타일 차트(스무스 라인+그라데이션·얇은 캔들·수평 점선 그리드·라운드 필 라벨·은은한 거래량)', termSrc.includes('createLinearGradient') && termSrc.includes('smoothPath') && termSrc.includes('roundRect(ctx, px, py, pw, ph, ph / 2)') && termSrc.includes('setLineDash([4, 4])') && termSrc.includes('#007AFF') && termSrc.includes('#0A84FF') && termSrc.includes('#34C759') && termSrc.includes('#FF3B30'));
+  check('terminal.html Apple 스타일 차트(스무스 라인+그라데이션·얇은 캔들·수평 점선 그리드·라운드 필 라벨·은은한 거래량) · 캔들·거래량·일목 구름 한국식(양봉·양운 빨강 / 음봉·음운 파랑)', termSrc.includes('createLinearGradient') && termSrc.includes('smoothPath') && termSrc.includes('roundRect(ctx, px, py, pw, ph, ph / 2)') && termSrc.includes('setLineDash([4, 4])') && termSrc.includes('#007AFF') && termSrc.includes('#0A84FF') && termSrc.includes('#FF3B30') && termSrc.includes('#FF453A') && termSrc.includes("candleUp:'#FF3B30', candleDown:'#007AFF'") && termSrc.includes("candleUp:'#FF453A', candleDown:'#0A84FF'") && termSrc.includes("volUp:'rgba(255,59,48,0.18)', volDown:'rgba(0,122,255,0.15)'") && termSrc.includes("cloudUpFill:'rgba(255,69,58,0.16)', cloudUpLine:'rgba(255,69,58,0.52)'") && termSrc.includes("cloudDownFill:'rgba(10,132,255,0.16)', cloudDownLine:'rgba(10,132,255,0.52)'") && termSrc.includes('background:var(--kr-up-fg)"></span>상승 캔들') && termSrc.includes('background:var(--kr-down-fg)"></span>하락 캔들'));
   const idxSrc = fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
   const simSrc = fs.readFileSync(path.join(__dirname, 'public', 'simulator.html'), 'utf8');
   check('계산기·시뮬레이터 SVG 차트 테마 팔레트·전환 재렌더', idxSrc.includes('function chartPalette()') && idxSrc.includes("addEventListener('fp-theme-change'") && simSrc.includes('function chartPalette()') && simSrc.includes("addEventListener('fp-theme-change'"));
-  check('계산기·시뮬레이터 SVG 차트 Apple 색·둥근 캡·에어리어 그라데이션', idxSrc.includes('#248A3D') && idxSrc.includes('#D70015') && idxSrc.includes('#0A84FF') && idxSrc.includes('stroke-linecap="round"') && idxSrc.includes('rx="9"') && simSrc.includes('#007AFF') && simSrc.includes('#30D158') && simSrc.includes('simAreaGrad') && simSrc.includes('stroke-linecap="round"'));
+  check('계산기·시뮬레이터 SVG 차트 Apple 색·둥근 캡·에어리어 그라데이션 · 시뮬레이터 매수 마커 한국식(물타기 파랑 / 불타기 빨강)', idxSrc.includes('#248A3D') && idxSrc.includes('#D70015') && idxSrc.includes('#0A84FF') && idxSrc.includes('stroke-linecap="round"') && idxSrc.includes('rx="9"') && simSrc.includes('#007AFF') && simSrc.includes("down:'#0A84FF', up:'#FF453A'") && simSrc.includes("down:'#007AFF', up:'#FF3B30'") && simSrc.includes('simAreaGrad') && simSrc.includes('stroke-linecap="round"'));
 
   // 데이터 정책·가짜 숫자 금지
   check('가짜 숫자 생성 코드 없음(Math.random 미사용)', !/Math\.random/.test(termSrc) && !/Math\.random/.test(shellJs) && !/Math\.random/.test(termCss));

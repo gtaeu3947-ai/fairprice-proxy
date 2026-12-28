@@ -49,14 +49,15 @@
   .jl-kpi span{font:600 10.5px/1.3 var(--font);color:var(--ink3);letter-spacing:0}
   .jl-kpi b{font:800 19px/1.2 var(--font);letter-spacing:-.02em;color:var(--ink-strong);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
   .jl-kpi small{font:500 10.5px/1.35 var(--font);color:var(--ink3);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-  .jl-kpi b.up{color:var(--up-fg)} .jl-kpi b.down{color:var(--down-fg)}
+  /* 한국 증시 관례 수익·손익 색: + 빨강(--kr-up-fg) · − 파랑(--kr-down-fg). 상태 배지(.on/.cy/.warn/violet)와 기각 표시는 기존 토큰 유지 */
+  .jl-kpi b.up{color:var(--kr-up-fg)} .jl-kpi b.down{color:var(--kr-down-fg)}
   .jl-hero-cmp{
     grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
     padding:9px 12px;border-radius:12px;background:var(--surface3);border:1px solid var(--line);
     font:500 12px/1.55 var(--font);color:var(--ink2);min-width:0;overflow-wrap:anywhere;
   }
   .jl-hero-cmp b{color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
-  .jl-hero-cmp .up{color:var(--up-fg)} .jl-hero-cmp .down{color:var(--down-fg)}
+  .jl-hero-cmp .up{color:var(--kr-up-fg)} .jl-hero-cmp .down{color:var(--kr-down-fg)}
 
   /* ── 기간 토글 ── */
   .jl-period-card{padding:12px 14px}
@@ -97,7 +98,7 @@
   .jl-compare-table tr.jl-cmp-rejected .jl-cmp-name b{text-decoration:line-through;text-decoration-color:var(--down-fg);text-decoration-thickness:1.5px}
   .jl-reject-badge{display:inline-flex;align-items:center;min-height:18px;padding:1px 6px;border-radius:6px;background:var(--down-bg);border:1px solid var(--down-bd);color:var(--down-fg);font:800 10px/1.3 var(--font);margin-left:5px;text-decoration:none;display:inline-block}
   .jl-tab-rejected{opacity:.82}
-  .jl-compare-table td.up{color:var(--up-fg)} .jl-compare-table td.down{color:var(--down-fg)} .jl-compare-table td.mut{color:var(--ink3);font-weight:500}
+  .jl-compare-table td.up{color:var(--kr-up-fg)} .jl-compare-table td.down{color:var(--kr-down-fg)} .jl-compare-table td.mut{color:var(--ink3);font-weight:500}
   .jl-cmp-notename{display:inline-flex;align-items:center;gap:7px;min-width:0;vertical-align:middle}
   .jl-cmp-dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none;margin-right:7px;vertical-align:middle}
   .jl-cmp-dot.v1{background:#8E8E93}
@@ -120,12 +121,12 @@
   .jl-yearly-table td{padding:9px 10px;border-bottom:1px solid var(--line);color:var(--ink);text-align:right;white-space:nowrap}
   .jl-yearly-table td:first-child{text-align:left;font-weight:700;color:var(--ink-strong)}
   .jl-yearly-table td small{display:block;margin-top:1px;font:500 10px/1.3 var(--font);color:var(--ink3);font-variant-numeric:tabular-nums}
-  .jl-yearly-table td.up{color:var(--up-fg)} .jl-yearly-table td.down{color:var(--down-fg)} .jl-yearly-table td.mut{color:var(--ink3);font-weight:500}
+  .jl-yearly-table td.up{color:var(--kr-up-fg)} .jl-yearly-table td.down{color:var(--kr-down-fg)} .jl-yearly-table td.mut{color:var(--ink3);font-weight:500}
   .jl-yearly-table td.win{background:var(--fair-bg);box-shadow:inset 0 0 0 1px var(--fair-bd)}
   .jl-yearly-table td .jl-yr-tag{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:6px;background:var(--surface3);border:1px solid var(--line2);font:600 9.5px/1.25 var(--font);color:var(--ink3);vertical-align:middle}
   .jl-yearly-table td.jl-yr-winner{text-align:left;white-space:normal;font:700 11px/1.35 var(--font);color:var(--fair-fg)}
   .jl-yearly-table td.jl-yr-winner b{font-variant-numeric:tabular-nums}
-  .jl-yearly-table td.jl-yr-winner b.up{color:var(--up-fg)} .jl-yearly-table td.jl-yr-winner b.down{color:var(--down-fg)}
+  .jl-yearly-table td.jl-yr-winner b.up{color:var(--kr-up-fg)} .jl-yearly-table td.jl-yr-winner b.down{color:var(--kr-down-fg)}
   .jl-yearly-table tr:last-child td{border-bottom:0}
   .jl-yearly-table tr.jl-yr-partial td:first-child{color:var(--ink2)}
   .jl-card[hidden]{display:none!important}
@@ -176,7 +177,7 @@
     margin-bottom:10px;min-width:0;overflow-wrap:anywhere;
   }
   .jl-orders-note b{color:var(--ink);font-variant-numeric:tabular-nums}
-  .jl-orders-note b.up{color:var(--up-fg)} .jl-orders-note b.down{color:var(--down-fg)}
+  .jl-orders-note b.up{color:var(--kr-up-fg)} .jl-orders-note b.down{color:var(--kr-down-fg)} .jl-orders-note b.warn{color:var(--warn-fg)}
   .jl-orders{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;min-width:0}
   .jl-order{
     position:relative;display:flex;flex-direction:column;gap:8px;min-width:0;padding:12px 14px 12px;
@@ -204,9 +205,10 @@
   .jl-level small{font:600 10px/1.25 var(--font);letter-spacing:0;white-space:nowrap}
   .jl-level b{font:700 12px/1.3 var(--font);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
   .jl-level em{font-style:normal;font:600 10px/1.2 var(--font);font-variant-numeric:tabular-nums;opacity:.85;overflow-wrap:anywhere}
-  .jl-level.stop{background:var(--down-bg);border-color:var(--down-bd);color:var(--down-fg)}
-  .jl-level.tp1{background:var(--fair-bg);border-color:var(--fair-bd);color:var(--fair-fg)}
-  .jl-level.tp2{background:var(--up-bg);border-color:var(--up-bd);color:var(--up-fg)}
+  .jl-level.stop{background:var(--kr-down-bg);border-color:var(--kr-down-bd);color:var(--kr-down-fg)}
+  .jl-level.tp1{background:var(--kr-up-bg);border-color:var(--kr-up-bd);color:var(--kr-up-fg)}
+  .jl-level.tp2{background:var(--kr-up-bg);border-color:var(--kr-up-bd);color:var(--kr-up-fg)}
+  .jl-level.base{background:var(--surface3);border-color:var(--line2);color:var(--ink2)}
   .jl-reasons{display:flex;gap:5px;flex-wrap:wrap;min-width:0}
   .jl-badge{
     display:inline-flex;align-items:center;gap:4px;min-height:22px;padding:2px 8px;border-radius:8px;
@@ -234,7 +236,7 @@
   .jl-pos-main b{font:700 13px/1.3 var(--font);color:var(--ink-strong);overflow-wrap:anywhere}
   .jl-pos-main span{font:500 11px/1.3 var(--font);color:var(--ink3);font-variant-numeric:tabular-nums}
   .jl-pos-num{font:600 11.5px/1.45 var(--font);color:var(--ink2);font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
-  .jl-pos-num .up{color:var(--up-fg)} .jl-pos-num .down{color:var(--down-fg)}
+  .jl-pos-num .up{color:var(--kr-up-fg)} .jl-pos-num .down{color:var(--kr-down-fg)}
 
   /* 관찰 후보 */
   .jl-watch{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line2);min-width:0}
@@ -287,15 +289,15 @@
   .jl-table td.name span{color:var(--ink3);font-size:10.5px;margin-left:4px}
   .jl-table td.num{text-align:right}
   .jl-table th.num{text-align:right}
-  .jl-table td.up{color:var(--up-fg);font-weight:700} .jl-table td.down{color:var(--down-fg);font-weight:700}
+  .jl-table td.up{color:var(--kr-up-fg);font-weight:700} .jl-table td.down{color:var(--kr-down-fg);font-weight:700}
   .jl-reason{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:7px;font:700 10.5px/1 var(--font);white-space:nowrap;border:1px solid transparent}
-  .jl-reason.손절{background:var(--down-bg);border-color:var(--down-bd);color:var(--down-fg)}
+  .jl-reason.손절{background:var(--kr-down-bg);border-color:var(--kr-down-bd);color:var(--kr-down-fg)}
   .jl-reason.본절{background:var(--surface3);border-color:var(--line2);color:var(--ink2)}
   .jl-reason.시간손절{background:var(--warn-bg);border-color:var(--warn-bd);color:var(--warn-fg)}
   .jl-reason.추세이탈{background:var(--warn-bg);border-color:var(--warn-bd);color:var(--warn-fg)}
   .jl-reason.SMA60이탈{background:var(--warn-bg);border-color:var(--warn-bd);color:var(--warn-fg)}
-  .jl-reason.일차익절{background:var(--fair-bg);border-color:var(--fair-bd);color:var(--fair-fg)}
-  .jl-reason.이차익절{background:var(--up-bg);border-color:var(--up-bd);color:var(--up-fg)}
+  .jl-reason.일차익절{background:var(--kr-up-bg);border-color:var(--kr-up-bd);color:var(--kr-up-fg)}
+  .jl-reason.이차익절{background:var(--kr-up-bg);border-color:var(--kr-up-bd);color:var(--kr-up-fg)}
   .jl-reason.ST하락{background:var(--violet-bg);color:var(--violet-fg)}
   .jl-foot{margin:14px 2px 18px;font:500 11px/1.6 var(--font);color:var(--ink3);word-break:keep-all;overflow-wrap:anywhere}
 
@@ -1217,7 +1219,7 @@
       '</div>' +
       '<div class="jl-levels two">' +
         levelHtml('손절 (최대 -8%)', o.stopPrice, fmtPct(-(num(o.stopPct) || 0)), 'stop') +
-        levelHtml('추세 이탈 기준 SMA60', o.sma60, '종가 < SMA60 2일 → 다음날 시가', 'tp1') +
+        levelHtml('추세 이탈 기준 SMA60', o.sma60, '종가 < SMA60 2일 → 다음날 시가', 'base') +
       '</div>' +
       '<div class="jl-reasons">' + trend + reasons + '</div>' +
       '<div class="jl-order-foot">ATR(14) ' + fmtNum(o.atr14) + ' · 20일 고가 ' + fmtNum(o.priorHigh) + '원 · 고정 익절·시간 손절 없음 · 다음 거래일 시가 체결 가정 · 기준일 ' + esc(o.lastDate || '') + '</div>' +
@@ -1250,7 +1252,7 @@
       '<span>현금 <b>' + fmtWon(pf.cash) + '</b></span>' +
       '<span>유보 현금 <b>' + fmtWon(pf.reserveCash) + '</b></span>' +
       '<span>슬롯당 예산 <b>' + fmtWon(b.perSlotBudget) + '</b></span>' +
-      (pf.cooldownDaysLeft > 0 ? '<span><b class="down">서킷브레이커 쿨다운 ' + pf.cooldownDaysLeft + '거래일</b></span>' : '');
+      (pf.cooldownDaysLeft > 0 ? '<span><b class="warn">서킷브레이커 쿨다운 ' + pf.cooldownDaysLeft + '거래일</b></span>' : '');
 
     var list = $('orderList'), empty = $('ordersEmpty');
     var orders = (plan.orders || []);

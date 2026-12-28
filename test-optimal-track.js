@@ -189,6 +189,11 @@ function axisFixture(labels) {
     optSrc.includes('포착일 대비 누적 수익률과 별개') && optSrc.includes('function loadRealtime()') &&
     optSrc.includes('function refreshAll(withRefresh)') && optSrc.includes("if (chg === null) return null;") &&
     shellCss.includes('--kr-up-fg:#D70015') && shellCss.includes('--kr-down-fg:#0066CC') && shellCss.includes('--kr-flat-fg:#6E6E73'));
+  check('optimal.html — 누적 수익률·벤치마크 대비(%p)·KPI 한국식 색(수익 + 빨강 · 손실 − 파랑 · 0 회색) · 괴리율(.opt-gap.g/.r) 저평가 초록 유지',
+    optSrc.includes("function pctCls(v){ var n = num(v); return n === null ? '' : (n > 0 ? 'kr-up' : (n < 0 ? 'kr-down' : 'kr-flat')); }") &&
+    optSrc.includes('.trk-kpi .v.kr-up{color:var(--kr-up-fg)}') && optSrc.includes('.trk-ret.kr-up{color:var(--kr-up-fg)}') &&
+    optSrc.includes('.trk-bench b.kr-down{color:var(--kr-down-fg)}') && !optSrc.includes('.trk-ret.g{color:var(--green2)}') &&
+    optSrc.includes('.opt-gap.g{color:var(--green2)}') && optSrc.includes('.opt-gap.r{color:var(--red2)}'));
   check('optimal.html — 모바일 390px 대응 CSS (560px 1열·2열 KPI · overflow-wrap:anywhere · min-width:0)',
     optSrc.includes('@media (max-width:560px)') && optSrc.includes('.trk-kpis{grid-template-columns:repeat(2,minmax(0,1fr))') &&
     optSrc.includes('.trk-list{grid-template-columns:minmax(0,1fr)}') && optSrc.includes('overflow-wrap:anywhere') && optSrc.includes('min-width:0'));

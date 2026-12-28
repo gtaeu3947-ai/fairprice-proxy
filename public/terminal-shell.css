@@ -35,7 +35,8 @@
   --scroll:rgba(0,0,0,0.20);
   --up-fg:#248A3D; --up-bg:rgba(52,199,89,0.14); --up-bd:rgba(52,199,89,0.30);
   --down-fg:#D70015; --down-bg:rgba(255,59,48,0.10); --down-bd:rgba(255,59,48,0.28);
-  /* 한국 증시 관례 등락 색 — 상승 빨강 · 하락 파랑 · 보합 회색 (현재가 전일 대비 표시 전용) */
+  /* 한국 증시 관례 등락 색 — 상승·수익 빨강 · 하락·손실 파랑 · 보합 회색 (전 화면의 주가·지수·수익률·손익·초과이익 마진 공통)
+     상태·판정 배지(저평가 초록/적정가 도달 빨강, LIVE 초록 점 등)와 지표 고유색은 --up-fg/--down-fg·고유 토큰을 그대로 쓴다. */
   --kr-up-fg:#D70015; --kr-up-bg:rgba(255,59,48,0.10); --kr-up-bd:rgba(255,59,48,0.28);
   --kr-down-fg:#0066CC; --kr-down-bg:rgba(0,122,255,0.10); --kr-down-bd:rgba(0,122,255,0.24);
   --kr-flat-fg:#6E6E73; --kr-flat-bg:rgba(142,142,147,0.12); --kr-flat-bd:rgba(142,142,147,0.26);
@@ -719,6 +720,7 @@ body.focus-open #chartCanvas{touch-action:none}
 .focus-title .fchg .fc-lbl{font-size:10.5px;font-weight:600;color:var(--ink3)}
 .focus-title .fchg.kr-up{color:var(--kr-up-fg)} .focus-title .fchg.kr-down{color:var(--kr-down-fg)} .focus-title .fchg.kr-flat{color:var(--kr-flat-fg)}
 .focus-title .g{color:var(--up-fg)} .focus-title .r{color:var(--down-fg)}
+.focus-title .kr-up{color:var(--kr-up-fg)} .focus-title .kr-down{color:var(--kr-down-fg)} .focus-title .kr-flat{color:var(--kr-flat-fg)}
 .focus-close{
   flex:0 0 auto;width:36px;height:36px;border:0;border-radius:50%;
   background:var(--surface3);color:var(--ink2);font-size:17px;font-weight:600;line-height:1;cursor:pointer;
@@ -768,6 +770,7 @@ html[data-theme="dark"] .charttip{box-shadow:0 10px 28px rgba(0,0,0,0.55),0 1px 
 .charttip .ct-chg{font-size:11.5px;font-weight:700}
 .charttip .ct-chg.g{color:var(--up-fg)}
 .charttip .ct-chg.r{color:var(--down-fg)}
+.charttip .ct-chg.kr-up{color:var(--kr-up-fg)} .charttip .ct-chg.kr-down{color:var(--kr-down-fg)} .charttip .ct-chg.kr-flat{color:var(--kr-flat-fg)}
 .charttip .ct-grid{display:grid;grid-template-columns:minmax(0,0.95fr) minmax(0,1.05fr);gap:3px 8px;padding:5px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .charttip .ct-grid span{display:flex;flex-direction:column;align-items:flex-start;gap:0;min-width:0;line-height:1.2}
 .charttip .ct-grid i{font-style:normal;color:var(--ink3);font-weight:500;font-size:9px;letter-spacing:.01em}
@@ -1065,9 +1068,13 @@ table.dtbl,.dtbl{width:100%;border-collapse:collapse;font-size:12.5px}
 .dtbl .sub{display:block;color:var(--ink3);font:500 10.5px var(--font)}
 .dtbl input.pset{width:100%;min-width:52px;height:28px;padding:0 6px;background:var(--field);border:1px solid var(--line2);border-radius:8px;color:var(--ink);font:500 11.5px var(--font);text-align:right}
 
-/* ── 숫자 색 규칙 (값의 의미 기준, 배경과 무관하게 동일) ── */
-.gain-t,.neg,.down-t{color:var(--green2)}
-.loss-t,.pos,.up-t{color:var(--red2)}
+/* ── 숫자 색 규칙 (값의 의미 기준, 배경과 무관하게 동일) ──
+   · 수익·손익(.gain-t / .loss-t): 한국 증시 관례 — 수익(+) 빨강 · 손실(−) 파랑
+   · 괴리율(현재가 ÷ 적정가 − 1): 저평가(음수 .neg/.down-t)=초록 · 고평가(양수 .pos/.up-t)=빨강 (적정가 대비 싼/비싼 정도라 등락 색과 분리) */
+.gain-t{color:var(--kr-up-fg)}
+.loss-t{color:var(--kr-down-fg)}
+.neg,.down-t{color:var(--green2)}
+.pos,.up-t{color:var(--red2)}
 .warn-t{color:var(--amber);font-weight:600}
 
 /* ── 상태 배지 (관심종목) — 상단 상태 배지(.badge)와 색만 구분 ── */
@@ -1095,6 +1102,9 @@ table.dtbl,.dtbl{width:100%;border-collapse:collapse;font-size:12.5px}
 .verdict.v-watch{border-left-color:var(--amber)} .verdict.v-watch .big{color:var(--amber)}
 .verdict.v-hold{border-left-color:var(--line3)} .verdict.v-hold .big{color:var(--ink)}
 .verdict.v-trim{border-left-color:var(--red)} .verdict.v-trim .big{color:var(--red2)}
+/* 수익률 부호 패널(성과 검증) — 한국식: + 빨강 / − 파랑 */
+.verdict.v-up{border-left-color:var(--kr-up-fg)} .verdict.v-up .big{color:var(--kr-up-fg)}
+.verdict.v-down{border-left-color:var(--kr-down-fg)} .verdict.v-down .big{color:var(--kr-down-fg)}
 
 /* ── 계산기 국면 카드 · 스케일 바 ── */
 .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
@@ -1163,10 +1173,10 @@ table.dtbl,.dtbl{width:100%;border-collapse:collapse;font-size:12.5px}
 .simcard{background:var(--tile-bg);border:0;border-radius:10px;padding:10px 12px;min-width:0}
 .simcard b{display:block;font:500 10.5px/1.3 var(--font);letter-spacing:0;color:var(--ink3);margin-bottom:4px}
 .simcard span{font:700 18px/1.2 var(--font);font-variant-numeric:tabular-nums;color:var(--ink-strong);letter-spacing:-.02em}
-.simcard span.gain-t{color:var(--green2)} .simcard span.loss-t{color:var(--red2)}
+.simcard span.gain-t{color:var(--kr-up-fg)} .simcard span.loss-t{color:var(--kr-down-fg)}
 .kind-초기매수{color:var(--ink2);font-weight:600}
-.kind-물타기{color:var(--red2);font-weight:600}
-.kind-불타기{color:var(--green2);font-weight:600}
+.kind-물타기{color:var(--kr-down-fg);font-weight:600}
+.kind-불타기{color:var(--kr-up-fg);font-weight:600}
 .chartbox{padding:8px 12px 4px}
 .chartbox svg,#chart{display:block;width:100%;max-width:920px;height:auto;margin:0 auto}
 .chartbox svg text,#chart text{font-family:var(--font);font-variant-numeric:tabular-nums}
@@ -1383,6 +1393,6 @@ html[data-theme="dark"] .favtoggle.on{color:#FF9F0A;border-color:rgba(255,159,10
 .symid .nxtbadge{display:inline-flex;align-items:center;gap:3px;font-size:9.5px;font-weight:800;letter-spacing:.01em;line-height:1;padding:3px 6px;border-radius:999px;background:var(--warn-bg);color:var(--warn-fg);white-space:nowrap}
 .focus-title .fnxt{font-size:10.5px;font-weight:800;color:var(--warn-fg);background:var(--warn-bg);border-radius:999px;padding:2px 6px;line-height:1.2;white-space:nowrap}
 .metric b.rt-price{border:1.5px solid transparent;border-radius:4px;padding:0 3px;margin-left:-3px}
-.metric .rt-chip{font-size:9.5px;font-weight:800;letter-spacing:.02em;padding:2px 5px;border-radius:4px;background:var(--up-bg);color:var(--up-fg);flex:none}
-.metric .rt-chip.down{background:var(--down-bg);color:var(--down-fg)}
+.metric .rt-chip{font-size:9.5px;font-weight:800;letter-spacing:.02em;padding:2px 5px;border-radius:4px;background:var(--kr-up-bg);color:var(--kr-up-fg);flex:none}
+.metric .rt-chip.down{background:var(--kr-down-bg);color:var(--kr-down-fg)}
 .metric .rt-chip.flat{background:var(--surface3);color:var(--ink3)}

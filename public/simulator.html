@@ -375,11 +375,11 @@
     var dark = document.documentElement.getAttribute('data-theme') === 'dark';
     return dark ? {
       axis:'rgba(255,255,255,0.10)', grid:'rgba(255,255,255,0.06)', tick:'#98989D', line:'#0A84FF', note:'#8E8E93',
-      dotStroke:'#1C1C1E', first:'#98989D', down:'#FF453A', up:'#30D158',
+      dotStroke:'#1C1C1E', first:'#98989D', down:'#0A84FF', up:'#FF453A',
       areaTop:'rgba(10,132,255,0.28)', areaBot:'rgba(10,132,255,0)'
     } : {
       axis:'rgba(0,0,0,0.10)', grid:'rgba(0,0,0,0.05)', tick:'#86868B', line:'#007AFF', note:'#86868B',
-      dotStroke:'#FFFFFF', first:'#8E8E93', down:'#FF3B30', up:'#34C759',
+      dotStroke:'#FFFFFF', first:'#8E8E93', down:'#007AFF', up:'#FF3B30',
       areaTop:'rgba(0,122,255,0.22)', areaBot:'rgba(0,122,255,0)'
     };
   }
@@ -419,7 +419,7 @@
       var cx = x(i), cy = y(b.price);
       s += '<circle cx="'+cx.toFixed(1)+'" cy="'+cy.toFixed(1)+'" r="4.5" fill="'+COLOR[b.kind]+'" stroke="'+P.dotStroke+'" stroke-width="2"/>';
     });
-    s += '<text x="'+L+'" y="240" fill="'+P.note+'" font-size="10.5">회색 선 = 종가 · 회색 원 = 최초매수 · 빨강 = 물타기 · 초록 = 불타기</text>';
+    s += '<text x="'+L+'" y="240" fill="'+P.note+'" font-size="10.5">회색 선 = 종가 · 회색 원 = 최초매수 · 파랑 = 물타기 · 빨강 = 불타기</text>';
     svg.innerHTML = s;
   }
 

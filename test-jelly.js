@@ -226,6 +226,17 @@ function buildPeriodBars(n) {
     pageSrc.includes('<script src="indicators.js"></script>') && pageSrc.indexOf('indicators.js') < pageSrc.indexOf('jelly-strategy.js'));
   check('Apple HIG 라이트/다크 자동 대응 — 조기 테마 스크립트 + CSS 토큰(var(--...))',
     pageSrc.includes('localStorage.getItem("fp_theme")') && pageSrc.includes('"dark":"light"') && pageSrc.includes('var(--panel-bg)') && pageSrc.includes('var(--ink') && pageSrc.includes('var(--up-fg)') && pageSrc.includes('var(--down-fg)'));
+  check('jelly.html — 수익률·손익·벤치마크 대비·MDD 한국식 색(수익 + 빨강 · 손실 − 파랑) · 손절 파랑/익절 빨강 · 상태 배지(.on/.cy/.warn)는 기존 토큰 유지',
+    pageSrc.includes('.jl-kpi b.up{color:var(--kr-up-fg)} .jl-kpi b.down{color:var(--kr-down-fg)}') &&
+    pageSrc.includes('.jl-hero-cmp .up{color:var(--kr-up-fg)} .jl-hero-cmp .down{color:var(--kr-down-fg)}') &&
+    pageSrc.includes('.jl-compare-table td.up{color:var(--kr-up-fg)} .jl-compare-table td.down{color:var(--kr-down-fg)}') &&
+    pageSrc.includes('.jl-yearly-table td.up{color:var(--kr-up-fg)} .jl-yearly-table td.down{color:var(--kr-down-fg)}') &&
+    pageSrc.includes('.jl-pos-num .up{color:var(--kr-up-fg)} .jl-pos-num .down{color:var(--kr-down-fg)}') &&
+    pageSrc.includes('.jl-table td.up{color:var(--kr-up-fg);font-weight:700} .jl-table td.down{color:var(--kr-down-fg);font-weight:700}') &&
+    pageSrc.includes('.jl-level.stop{background:var(--kr-down-bg);border-color:var(--kr-down-bd);color:var(--kr-down-fg)}') &&
+    pageSrc.includes('.jl-level.tp2{background:var(--kr-up-bg);border-color:var(--kr-up-bd);color:var(--kr-up-fg)}') &&
+    pageSrc.includes('.jl-reason.손절{background:var(--kr-down-bg)') && pageSrc.includes('.jl-reason.이차익절{background:var(--kr-up-bg)') &&
+    pageSrc.includes('.jl-badge.on{background:var(--up-bg);border-color:var(--up-bd);color:var(--up-fg)}'));
   check('히어로 카드 — 최종 평가액/총수익률/MDD/승률/손익비 + 단순 보유 대비 (id 5종)',
     ['heroFinal', 'kpiReturn', 'kpiMdd', 'kpiWin', 'kpiPf', 'kpiVsBench', 'heroCompare'].every(id => pageSrc.includes('id="' + id + '"')) &&
     pageSrc.includes('최종 평가액') && pageSrc.includes('최대낙폭 MDD') && pageSrc.includes('승률') && pageSrc.includes('손익비') && pageSrc.includes('단순 보유 대비'));

@@ -593,7 +593,7 @@
     return sign + Math.round(a).toLocaleString('ko-KR');
   }
   function gapCls(g){ var n = num(g); if (n === null) return 'mut'; return n < 0 ? 'g' : (n > 0 ? 'r' : ''); }
-  function flowCls(n){ var v = num(n); if (v === null) return 'mut'; return v > 0 ? 'g' : (v < 0 ? 'r' : ''); }
+  function flowCls(n){ var v = num(n); if (v === null) return 'mut'; return v > 0 ? 'kr-up' : (v < 0 ? 'kr-down' : 'kr-flat'); }
   function fmtTime(iso){
     if (!iso) return '—';
     var d = new Date(iso); if (isNaN(d.getTime())) return String(iso);
@@ -999,7 +999,7 @@
       $('tickIdx').innerHTML = inds.map(function(ix){
         if (!ix || ix.ok === false) return '<span class="tick"><b>' + esc((ix && (ix.name || ix.code)) || '지수') + '</b> <span class="mut">데이터 없음</span></span>';
         var c = num(ix.changePct);
-        var cls = c === null ? '' : (c > 0 ? 'g' : (c < 0 ? 'r' : ''));
+        var cls = c === null ? '' : (c > 0 ? 'kr-up' : (c < 0 ? 'kr-down' : 'kr-flat'));
         var mkt = '';
         if (ix.marketStatus){
           var ms = String(ix.marketStatus).toUpperCase();
@@ -1219,7 +1219,7 @@
         '<div class="metric"><small>괴리율 (현재가 ÷ 적정가 − 1)</small><div class="mv">' + val(gap === null ? null : fmtSigned(gap, 1, '%'), gapCls(gap)) + '</div></div>' +
         '<div class="metric"><small>ROE 가중평균 (1:2:3)</small><div class="mv">' + val(roeW === null ? null : roeW.toFixed(2) + '%', '') + '</div></div>' +
         '<div class="metric"><small>요구수익률 k · B안</small><div class="mv">' + val(kVal === null ? null : kVal.toFixed(2) + '%', '') + '<em>kBase ' + kbase.toFixed(2) + '%</em></div></div>' +
-        '<div class="metric"><small>초과이익 마진 (ROE − k)</small><div class="mv">' + val(margin === null ? null : fmtSigned(margin, 2, '%p'), margin === null ? '' : (margin >= 0 ? 'amber' : 'r')) + '</div></div>' +
+        '<div class="metric"><small>초과이익 마진 (ROE − k)</small><div class="mv">' + val(margin === null ? null : fmtSigned(margin, 2, '%p'), margin === null ? '' : (margin > 0 ? 'kr-up' : (margin < 0 ? 'kr-down' : 'kr-flat'))) + '</div></div>' +
       '</div>';
   }
 
@@ -1530,8 +1530,8 @@
     if (lineMode){
       lg.push('<span class="lg"><span class="ln" style="border-color:var(--cyan)"></span>종가 라인</span>');
     } else {
-      lg.push('<span class="lg"><span class="sw" style="background:var(--green)"></span>상승 캔들</span>');
-      lg.push('<span class="lg"><span class="sw" style="background:var(--red)"></span>하락 캔들</span>');
+      lg.push('<span class="lg"><span class="sw" style="background:var(--kr-up-fg)"></span>상승 캔들</span>');
+      lg.push('<span class="lg"><span class="sw" style="background:var(--kr-down-fg)"></span>하락 캔들</span>');
     }
     var has20 = false, has60 = false;
     if (all.length){
@@ -1816,7 +1816,7 @@
     var prevBar = (idx > 0) ? md.disp[idx - 1] : (gI > 0 ? allBars[gI - 1] : null);
     var prevClose = (prevBar && prevBar.close > 0) ? prevBar.close : null;
     var chg = (prevClose !== null && b.close > 0) ? (b.close / prevClose - 1) * 100 : null;
-    var chgCls = chg === null ? '' : (chg > 0 ? 'g' : (chg < 0 ? 'r' : ''));
+    var chgCls = chg === null ? '' : (chg > 0 ? 'kr-up' : (chg < 0 ? 'kr-down' : 'kr-flat'));
     var intra = chartIsIntraday();
     var indR = S.ind || IND_DEFAULT;
     /* 보조 서브차트 지표는 각 서브차트 패널 상단 배지에서 보여 주므로 툴팁은 메인 오버레이 지표만 간결하게 표시 */
@@ -1853,7 +1853,7 @@
     var i = (idx !== null && idx >= 0 && idx < bars.length) ? idx : bars.length - 1;
     var prev = (i > 0) ? bars[i - 1].close : null;
     var chg = (prev > 0) ? (b.close / prev - 1) * 100 : null;
-    el.innerHTML = '<b>' + esc(b.date) + '</b> · 시 <b>' + fmt(b.open) + '</b> · 고 <b>' + fmt(b.high) + '</b> · 저 <b>' + fmt(b.low) + '</b> · 종 <b class="' + (chg === null ? '' : (chg > 0 ? 'g' : chg < 0 ? 'r' : '')) + '">' + fmt(b.close) + '</b>' +
+    el.innerHTML = '<b>' + esc(b.date) + '</b> · 시 <b>' + fmt(b.open) + '</b> · 고 <b>' + fmt(b.high) + '</b> · 저 <b>' + fmt(b.low) + '</b> · 종 <b class="' + (chg === null ? '' : (chg > 0 ? 'kr-up' : chg < 0 ? 'kr-down' : 'kr-flat')) + '">' + fmt(b.close) + '</b>' +
       (chg === null ? '' : ' (' + fmtSigned(chg, 2, '%') + ')') +
       ' · 거래량 <b>' + fmtVol(b.volume) + '</b>' + (idx === null ? ' · 최근 봉' : '');
     /* 켜진 지표(이평선·CCI·OBV·RSI·슈퍼트렌드 등)의 해당 봉 값을 읽기줄에 이어 붙인다 */
@@ -1883,8 +1883,8 @@
       grid:'rgba(255,255,255,0.07)', axis:'#8E8E93',
       line:'#0A84FF', areaTop:'rgba(10,132,255,0.30)', areaBot:'rgba(10,132,255,0.00)',
       sma20:'#FF9F0A', sma60:'#BF5AF2',
-      candleUp:'#30D158', candleDown:'#FF453A',
-      volUp:'rgba(48,209,88,0.20)', volDown:'rgba(255,69,58,0.18)',
+      candleUp:'#FF453A', candleDown:'#0A84FF',
+      volUp:'rgba(255,69,58,0.20)', volDown:'rgba(10,132,255,0.18)',
       fairUp:'#30D158', fairFlat:'#0A84FF', fairDown:'#FF453A',
       pillBg:'#1C1C1E', pillBg2:'rgba(44,44,46,0.94)',
       curBg:'#F5F5F7', curFg:'#000000', curLine:'rgba(245,245,247,0.28)',
@@ -1893,8 +1893,8 @@
       crossBadgeBg:'#F5F5F7', crossBadgeFg:'#000000',
       /* 일목균형표 · 볼린저밴드 · 매물대 (다크) */
       tenkan:'#FF9F0A', kijun:'#5E5CE6', chikou:'#BF5AF2',
-      cloudUpFill:'rgba(48,209,88,0.18)', cloudUpLine:'rgba(48,209,88,0.58)',
-      cloudDownFill:'rgba(255,69,58,0.16)', cloudDownLine:'rgba(255,69,58,0.52)',
+      cloudUpFill:'rgba(255,69,58,0.16)', cloudUpLine:'rgba(255,69,58,0.52)',
+      cloudDownFill:'rgba(10,132,255,0.16)', cloudDownLine:'rgba(10,132,255,0.52)',
       bollLine:'#64D2FF', bollMid:'rgba(100,210,255,0.70)', bollFill:'rgba(100,210,255,0.10)',
       vpBar:'rgba(10,132,255,0.22)', vpBarHi:'rgba(10,132,255,0.40)',
       /* 피보나치 되돌림 (다크) — 0.618 황금비만 골드 강조, 나머지는 은은한 회색 */
@@ -1932,8 +1932,8 @@
       grid:'rgba(0,0,0,0.06)', axis:'#86868B',
       line:'#007AFF', areaTop:'rgba(0,122,255,0.24)', areaBot:'rgba(0,122,255,0.00)',
       sma20:'#FF9500', sma60:'#AF52DE',
-      candleUp:'#34C759', candleDown:'#FF3B30',
-      volUp:'rgba(52,199,89,0.18)', volDown:'rgba(255,59,48,0.15)',
+      candleUp:'#FF3B30', candleDown:'#007AFF',
+      volUp:'rgba(255,59,48,0.18)', volDown:'rgba(0,122,255,0.15)',
       fairUp:'#248A3D', fairFlat:'#007AFF', fairDown:'#D70015',
       pillBg:'#FFFFFF', pillBg2:'rgba(255,255,255,0.94)',
       curBg:'#1D1D1F', curFg:'#FFFFFF', curLine:'rgba(0,0,0,0.20)',
@@ -1942,8 +1942,8 @@
       crossBadgeBg:'#1D1D1F', crossBadgeFg:'#FFFFFF',
       /* 일목균형표 · 볼린저밴드 · 매물대 (라이트) */
       tenkan:'#FF9500', kijun:'#5856D6', chikou:'#AF52DE',
-      cloudUpFill:'rgba(52,199,89,0.16)', cloudUpLine:'rgba(52,199,89,0.55)',
-      cloudDownFill:'rgba(255,59,48,0.13)', cloudDownLine:'rgba(255,59,48,0.45)',
+      cloudUpFill:'rgba(255,59,48,0.13)', cloudUpLine:'rgba(255,59,48,0.45)',
+      cloudDownFill:'rgba(0,122,255,0.12)', cloudDownLine:'rgba(0,122,255,0.42)',
       bollLine:'#32ADE6', bollMid:'rgba(50,173,230,0.75)', bollFill:'rgba(50,173,230,0.10)',
       vpBar:'rgba(0,122,255,0.12)', vpBarHi:'rgba(0,122,255,0.24)',
       /* 피보나치 되돌림 (라이트) — 0.618 황금비만 골드 강조, 나머지는 은은한 회색 */
@@ -2461,7 +2461,7 @@
         }
       }
       ctx.globalAlpha = 1;
-      /* 구름대 채우기: 양운(전환 기준선 평균 위) = 연한 초록, 음운 = 연한 빨강 */
+      /* 구름대 채우기: 양운(전환 기준선 평균 위) = 연한 빨강, 음운 = 연한 파랑 (한국 증시 관례) */
       for (var ic = 1; ic < n; ic++){
         var gi0 = baseIdx + ic - 1, gi1 = baseIdx + ic;
         var a0 = ichi.cloudA[gi0], b0 = ichi.cloudB[gi0], a1 = ichi.cloudA[gi1], b1 = ichi.cloudB[gi1];
@@ -3606,7 +3606,7 @@
         return '<tr><td><span class="regcell"><span class="rdot" style="background:' + r.color + '"></span>' + r.name + (r.sub ? ' <small>' + r.sub + '</small>' : '') + '</span></td><td colspan="6" class="mut">계산 불가' + (v && v.reason ? ' — ' + esc(v.reason) : '') + '</td></tr>';
       }
       var gap = v.gap;
-      var marginCls = v.margin >= 0 ? 'amber' : 'r';
+      var marginCls = v.margin > 0 ? 'kr-up' : (v.margin < 0 ? 'kr-down' : 'kr-flat');
       return '<tr' + (key === baseR ? ' class="on"' : '') + '>' +
         '<td><span class="regcell"><span class="rdot" style="background:' + r.color + '"></span>' + r.name + (r.sub ? ' <small>' + r.sub + '</small>' : '') + (key === baseR ? '<span class="basechip">기준</span>' : '') + '</span></td>' +
         '<td class="num mut">' + r.kAdj.toFixed(1) + ' / ' + r.w.toFixed(2) + '</td>' +
@@ -3807,8 +3807,8 @@
       var date = r.date ? String(r.date).slice(5) : '—';
       return '<tr>' +
         '<td class="num mut">' + esc(date) + '</td>' +
-        '<td class="num ' + flowCls(r.instNet) + '">' + fmtCompact(r.instNet) + '<div class="fbarbox"><i style="width:' + iw.toFixed(1) + '%;background:' + (ip >= 0 ? 'var(--green)' : 'var(--red)') + '"></i></div></td>' +
-        '<td class="num ' + flowCls(r.foreignNet) + '">' + fmtCompact(r.foreignNet) + '<div class="fbarbox"><i style="width:' + fw.toFixed(1) + '%;background:' + (fp >= 0 ? 'var(--green)' : 'var(--red)') + '"></i></div></td>' +
+        '<td class="num ' + flowCls(r.instNet) + '">' + fmtCompact(r.instNet) + '<div class="fbarbox"><i style="width:' + iw.toFixed(1) + '%;background:' + (ip >= 0 ? 'var(--kr-up-fg)' : 'var(--kr-down-fg)') + '"></i></div></td>' +
+        '<td class="num ' + flowCls(r.foreignNet) + '">' + fmtCompact(r.foreignNet) + '<div class="fbarbox"><i style="width:' + fw.toFixed(1) + '%;background:' + (fp >= 0 ? 'var(--kr-up-fg)' : 'var(--kr-down-fg)') + '"></i></div></td>' +
         '<td class="num mut">' + fmtCompact(r.volume) + '</td>' +
       '</tr>';
     }).join('');

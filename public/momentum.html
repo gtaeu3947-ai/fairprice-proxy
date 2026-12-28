@@ -481,7 +481,7 @@
         + '<div class="metric"><span>종가</span><span>' + fmtWon(c.close) + '</span></div>'
         + (c.fairPrice != null
             ? '<div class="metric"><span>적정주가</span><span>' + fmtWon(c.fairPrice) + '</span></div>'
-              + '<div class="metric"><span>괴리율</span><span class="' + (c.gapPct <= 0 ? 'gain-t' : 'loss-t') + '">'
+              + '<div class="metric"><span>괴리율</span><span class="' + (c.gapPct <= 0 ? 'g' : 'r') + '">'
               + fmtPct(c.gapPct) + (c.gapPct <= 0 ? ' (저평가)' : ' (고평가)') + '</span></div>'
             : '<div class="metric"><span>적정주가</span><span style="color:var(--ink3)">' + esc(c.fairNote || '—') + '</span></div>')
         + (c.fairPrice != null && c.fairNote
@@ -582,7 +582,7 @@
       $('perfStatus').textContent = j.recoDate + ' 추천 → ' + j.asOfDate + ' 기준';
       $('perfResult').style.display = 'block';
       var p = j.portfolioReturnPct;
-      $('perfVerdict').className = 'verdict ' + (p==null ? 'v-hold' : (p>=0 ? 'v-buy' : 'v-trim'));
+      $('perfVerdict').className = 'verdict ' + (p==null ? 'v-hold' : (p>=0 ? 'v-up' : 'v-down'));
       $('perfVerdict').innerHTML = '<div class="tag">추천 종목 균등매수 가정</div><div class="big">'
         + (p==null ? '계산 불가' : fmtPct(p,2)) + '</div>';
       $('perfTable').innerHTML = j.stocks.map(function(s){

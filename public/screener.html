@@ -352,7 +352,7 @@
       $('runnerTable').innerHTML = d.runnerUps.map(function(c){
         var mark = c.thinMargin ? ' ⚠' : '';
         return '<tr' + codeAttr(c.code, c.market) + '><td>' + c.name + mark + ' <span class="sub">' + c.code + (c.market ? ' · ' + c.market : '') + '</span></td><td>' + (c.score*100).toFixed(0) + '</td><td>' + fmtWon(c.price) + '</td>'
-          + '<td>' + fmtWon(c.fairPrice) + '</td><td class="' + (c.gapPct<=0?'gain-t':'loss-t') + '">' + fmtPct(c.gapPct) + '</td>'
+          + '<td>' + fmtWon(c.fairPrice) + '</td><td class="' + (c.gapPct<=0?'g':'r') + '">' + fmtPct(c.gapPct) + '</td>'
           + '<td>' + fmtPct(c.flowStrength*100,1) + '</td><td>' + fmtRatio(c.volumeRatio) + '</td></tr>';
       }).join('');
     } else {
@@ -435,7 +435,7 @@
       v.innerHTML = '<div class="tag">계산 불가</div><div class="big">데이터 부족</div><div class="line">선택한 종목의 조회일 가격을 못 가져왔습니다.</div>';
     } else {
       var gain = j.portfolioReturnPct >= 0;
-      v.className = 'verdict ' + (gain ? 'v-buy' : 'v-trim');
+      v.className = 'verdict ' + (gain ? 'v-up' : 'v-down');
       v.innerHTML = '<div class="tag">' + j.recoDate + ' 매수 → ' + j.asOfDate + ' 기준 · 종목 ' + picked.length + '개(균등비중 가정)</div>'
         + '<div class="big">' + (gain?'+':'') + j.portfolioReturnPct.toFixed(2) + '%</div>'
         + '<div class="line">' + withReturn.length + '/' + picked.length + '개 종목 가격 확인됨</div>';

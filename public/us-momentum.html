@@ -423,7 +423,7 @@
         + '<div class="metric"><span>종가</span><span>' + fmtWon(c.close) + '</span></div>'
         + (c.fairPrice != null
             ? '<div class="metric"><span>적정주가</span><span>' + fmtWon(c.fairPrice) + '</span></div>'
-              + '<div class="metric"><span>괴리율</span><span class="' + (c.gapPct <= 0 ? 'gain-t' : 'loss-t') + '">'
+              + '<div class="metric"><span>괴리율</span><span class="' + (c.gapPct <= 0 ? 'g' : 'r') + '">'
               + fmtPct(c.gapPct) + (c.gapPct <= 0 ? ' (저평가)' : ' (고평가)') + '</span></div>'
             : '<div class="metric"><span>적정주가</span><span style="color:var(--ink3)">' + esc(c.fairNote || '—') + '</span></div>')
         + (c.fairPrice != null && c.fairNote

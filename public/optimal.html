@@ -95,8 +95,7 @@
   .trk-kpi{background:var(--tile-bg);border-radius:10px;padding:9px 11px;min-width:0;display:flex;flex-direction:column;gap:3px}
   .trk-kpi .k{font:500 10.5px/1.3 var(--font);color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .trk-kpi .v{font:700 17px/1.15 var(--font);letter-spacing:-.02em;color:var(--ink-strong);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .trk-kpi .v.g{color:var(--green2)}
-  .trk-kpi .v.r{color:var(--red2)}
+  .trk-kpi .v.kr-up{color:var(--kr-up-fg)} .trk-kpi .v.kr-down{color:var(--kr-down-fg)} .trk-kpi .v.kr-flat{color:var(--kr-flat-fg)}
   .trk-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:8px;margin-top:10px;min-width:0}
   .trk-item{display:flex;flex-direction:column;gap:7px;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface3);cursor:pointer;transition:border-color .15s,transform .12s}
   .trk-item:hover{border-color:var(--line3)}
@@ -107,15 +106,13 @@
   .trk-name .code{font:500 10.5px/1.3 var(--font);color:var(--ink3);font-variant-numeric:tabular-nums}
   .trk-mid{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
   .trk-ret{font:800 19px/1.1 var(--font);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-  .trk-ret.g{color:var(--green2)}
-  .trk-ret.r{color:var(--red2)}
+  .trk-ret.kr-up{color:var(--kr-up-fg)} .trk-ret.kr-down{color:var(--kr-down-fg)} .trk-ret.kr-flat{color:var(--kr-flat-fg)}
   .trk-ret.n{color:var(--ink2)}
   .trk-price{font:500 11px/1.4 var(--font);color:var(--ink2);font-variant-numeric:tabular-nums;word-break:keep-all}
   .trk-days{font:600 10.5px/1.3 var(--font);color:var(--ink3);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:3px 7px;white-space:nowrap}
   .trk-bench{display:flex;gap:5px 10px;flex-wrap:wrap;font-size:11px;line-height:1.45;color:var(--ink3);min-width:0;word-break:keep-all}
   .trk-bench b{font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink2)}
-  .trk-bench b.g{color:var(--green2)}
-  .trk-bench b.r{color:var(--red2)}
+  .trk-bench b.kr-up{color:var(--kr-up-fg)} .trk-bench b.kr-down{color:var(--kr-down-fg)} .trk-bench b.kr-flat{color:var(--kr-flat-fg)}
   .trk-mile{display:flex;gap:5px;flex-wrap:wrap;min-width:0}
   .trk-mile span{display:inline-flex;align-items:center;font:600 10.5px/1.4 var(--font);padding:2px 7px;border-radius:8px;background:var(--surface);border:1px solid var(--line);color:var(--ink2);font-variant-numeric:tabular-nums;word-break:keep-all;max-width:100%}
   /* 오늘(전일 대비) 등락 — 한국식 색(상승 빨강·하락 파랑·보합 회색), 포착일 이후 누적 수익률(.trk-ret)과 분리 표시 */
@@ -535,7 +532,7 @@
     if (n === null) return '—';
     return (n > 0 ? '+' : '') + n.toFixed(2) + '%p';
   }
-  function pctCls(v){ var n = num(v); return n === null ? '' : (n > 0 ? 'g' : (n < 0 ? 'r' : '')); }
+  function pctCls(v){ var n = num(v); return n === null ? '' : (n > 0 ? 'kr-up' : (n < 0 ? 'kr-down' : 'kr-flat')); }
   function fmtWon(v){ var n = num(v); return n === null ? '—' : Math.round(n).toLocaleString('ko-KR') + '원'; }
   function fmtDateShort(d){
     if (!d) return '—';

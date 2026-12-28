@@ -200,7 +200,7 @@ async function main() {
       pageSrc.includes('<link rel="stylesheet" href="terminal-shell.css">') && pageSrc.includes('<script src="terminal-shell.js"></script>') &&
       pageSrc.includes('<div id="shellRoot"></div>') && pageSrc.includes('data-shell-active="dual-momentum"') &&
       pageSrc.includes('localStorage.getItem("fp_theme")') && pageSrc.includes('"dark":"light"') &&
-      pageSrc.includes('var(--panel-bg)') && pageSrc.includes('var(--ink') && pageSrc.includes('var(--up-fg)') && pageSrc.includes('var(--down-fg)'));
+      pageSrc.includes('var(--panel-bg)') && pageSrc.includes('var(--ink') && pageSrc.includes('var(--up-fg)') && pageSrc.includes('var(--kr-down-fg)'));
     const ids = ['heroCard', 'heroDate', 'heroBasisBadge', 'heroSignalDate', 'heroTargetName', 'heroTargetCode', 'heroTargetTags', 'heroTargetReason',
       'heroTargetPrice', 'heroNextCheck', 'heroNextExec', 'heroNextHint', 'liveCard', 'liveAsOf', 'liveTargetBadge', 'liveBars', 'liveNote',
       'diffNotice', 'calcCard', 'calcToggle', 'calcChips', 'calcAmount', 'calcBasisName', 'calcOut', 'calcNote',
@@ -230,6 +230,13 @@ async function main() {
     check('dual-momentum.html — 다크/라이트 팔레트 · 듀얼 모멘텀 시안(#22D3EE)/블루(#007AFF) · KODEX 200 앰버(#F59E0B/#D97706)',
       pageSrc.includes("getAttribute('data-theme') === 'dark'") && pageSrc.includes('#22D3EE') && pageSrc.includes('#007AFF') &&
       pageSrc.includes('#F59E0B') && pageSrc.includes('#D97706'));
+    check('dual-momentum.html — 수익률·순수익·차이·연도별 표·최근 6개월 막대 한국식 색(수익 + 빨강 · 손실 − 파랑) · 상태 배지(on/safe) 기존 토큰 유지',
+      pageSrc.includes('.up{color:var(--kr-up-fg)} .down{color:var(--kr-down-fg)}') &&
+      pageSrc.includes('.dm-bar-fill.pos{background:var(--kr-up-fg);left:50%}') && pageSrc.includes('.dm-bar-fill.neg{background:var(--kr-down-fg)}') &&
+      pageSrc.includes('.dm-metric dd.up{color:var(--kr-up-fg)} .dm-metric dd.down{color:var(--kr-down-fg)}') &&
+      pageSrc.includes('.dm-diff-strip b.up{color:var(--kr-up-fg)} .dm-diff-strip b.down{color:var(--kr-down-fg)}') &&
+      pageSrc.includes('.dm-table td.up{color:var(--kr-up-fg);font-weight:700} .dm-table td.down{color:var(--kr-down-fg);font-weight:700}') &&
+      pageSrc.includes('.dm-badge.on{background:var(--up-bg);border-color:var(--up-bd);color:var(--up-fg)}'));
     check('dual-momentum.html — 모바일 390px 카드 전환(@media 760px · td::before attr(data-label)) · overflow-wrap:anywhere · min-width:0',
       pageSrc.includes('@media (max-width:760px)') && pageSrc.includes('content:attr(data-label)') &&
       pageSrc.includes('.dm-yearly') && pageSrc.includes('.dm-switch') && pageSrc.includes('.dm-table thead{display:none}') &&
