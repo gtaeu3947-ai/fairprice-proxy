@@ -175,6 +175,12 @@ function jsonRes(status, obj) {
     check('intraday-sync.js에 accounts/holdings 요청 경로 없음', !/['"`]\/api\/v1\/(accounts|holdings)/.test(syncSrc));
   }
 
+  {
+    // 관심종목 편집 모드 버튼 라벨: 편집 ↔ 완료 전환
+    const wlHtml = fs.readFileSync(path.join(__dirname, 'public/watchlist.html'), 'utf8');
+    check('watchlist.html #btnEditMode 라벨: S.edit에 따라 완료/편집 전환', /eb\.textContent\s*=\s*S\.edit\s*\?\s*'완료'\s*:\s*'편집'/.test(wlHtml));
+  }
+
   /* ══════════════════ 2. intraday-sync.js ══════════════════ */
 
   console.log('\n[2] intraday-sync.js — 적정주가(B안)·스냅샷·신호 판정');

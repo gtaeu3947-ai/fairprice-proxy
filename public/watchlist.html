@@ -610,6 +610,7 @@ body.wl-modal-open{overflow:hidden}
     var eb = $('btnEditMode');
     eb.classList.toggle('on', S.edit);
     eb.setAttribute('aria-pressed', S.edit ? 'true' : 'false');
+    eb.textContent = S.edit ? '완료' : '편집';
     eb.disabled = !custom;
     eb.title = custom ? (S.edit ? '편집 끝내기' : '관심그룹 종목 순서 변경·삭제') : '서버 카테고리는 읽기 전용입니다';
     $('btnWlAdd').disabled = !S.groups.length;
