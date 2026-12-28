@@ -110,6 +110,15 @@
   .trk-ret.n{color:var(--ink2)}
   .trk-price{font:500 11px/1.4 var(--font);color:var(--ink2);font-variant-numeric:tabular-nums;word-break:keep-all}
   .trk-days{font:600 10.5px/1.3 var(--font);color:var(--ink3);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:3px 7px;white-space:nowrap}
+  /* 포착 시점 점수 → 현재 종합 스캔 점수 (실값이 있을 때만 표시) */
+  .trk-scores{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
+  .trk-score{display:inline-flex;align-items:baseline;gap:3px;max-width:100%;padding:2px 8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink2);font:600 10.5px/1.35 var(--font);letter-spacing:0;white-space:nowrap;font-variant-numeric:tabular-nums;word-break:keep-all}
+  .trk-score b{font:800 12.5px/1 var(--font);letter-spacing:-.02em;color:var(--ink-strong)}
+  .trk-score small{font:500 9.5px/1 var(--font);color:var(--ink3)}
+  .trk-score.cur{background:var(--fair-bg);border-color:var(--fair-bd);color:var(--fair-fg)}
+  .trk-score.cur b{color:var(--fair-fg)}
+  .trk-score.cur small{color:var(--fair-fg);opacity:.8}
+  .trk-score-arrow{flex:none;color:var(--ink3);font:600 11px/1 var(--font)}
   .trk-bench{display:flex;gap:5px 10px;flex-wrap:wrap;font-size:11px;line-height:1.45;color:var(--ink3);min-width:0;word-break:keep-all}
   .trk-bench b{font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink2)}
   .trk-bench b.kr-up{color:var(--kr-up-fg)} .trk-bench b.kr-down{color:var(--kr-down-fg)} .trk-bench b.kr-flat{color:var(--kr-flat-fg)}
@@ -147,6 +156,8 @@
     .trk-ret{font-size:18px}
     .trk-today{font-size:10.5px;padding:2px 7px}
     .optchg{font-size:10px;padding:1px 5px}
+    .trk-score{font-size:10px;padding:2px 7px}
+    .trk-score b{font-size:12px}
   }
 </style>
 </head>
@@ -425,6 +436,7 @@
       state.loading = false;
       showErr('');
       render();
+      if (track.payload) renderTrack();   // 현재 스캔 점수를 추적 카드에도 반영
     }).catch(function(e){
       state.loading = false;
       state.err = (e && e.message) ? e.message : String(e);
@@ -558,6 +570,42 @@
     if (num(ms.nasdaq100ReturnPct) !== null) parts.push('나스닥 ' + fmtPct(ms.nasdaq100ReturnPct));
     return '<span title="' + esc((ms.reachedDate || '') + ' 도달 시점 고정 기록') + '">' + parts.join(' · ') + '</span>';
   }
+  function clampScore(v){
+    var n = num(v);
+    return n === null ? null : Math.max(0, Math.min(100, n));
+  }
+  function currentScoreFor(code){
+    var results = (state.payload && Array.isArray(state.payload.results)) ? state.payload.results : [];
+    var target = String(code || '');
+    for (var i = 0; i < results.length; i++){
+      var r = results[i];
+      if (r && String(r.code) === target) return clampScore(r.totalScore);
+    }
+    return null;
+  }
+  function scoreChipHtml(label, score, cls, tip){
+    var n = clampScore(score);
+    if (n === null) return '';
+    return '<span class="trk-score ' + cls + '" title="' + esc(tip) + '">' + esc(label) + ' <b>' + fmtScore(n) + '</b><small>/100점</small></span>';
+  }
+  function trackScoreRowHtml(e){
+    var cap = clampScore(e.totalScore);
+    var cur = currentScoreFor(e.code);
+    if (cap === null && cur === null) return '';
+    var html = '';
+    if (cap !== null) html += scoreChipHtml('포착', cap, 'cap', '포착일 ' + (e.capturedDate || '—') + ' 종합 점수 ' + fmtScore(cap) + '/100점');
+    if (cap !== null && cur !== null) html += '<span class="trk-score-arrow" aria-hidden="true">→</span>';
+    if (cur !== null) html += scoreChipHtml('현재', cur, 'cur', '지금 종합 스캔 점수 ' + fmtScore(cur) + '/100점');
+    return '<div class="trk-scores">' + html + '</div>';
+  }
+  function trackScoreAria(e){
+    var cap = clampScore(e.totalScore);
+    var cur = currentScoreFor(e.code);
+    var parts = [];
+    if (cap !== null) parts.push('포착 점수 ' + fmtScore(cap) + '점');
+    if (cur !== null) parts.push('현재 점수 ' + fmtScore(cur) + '점');
+    return parts.length ? ', ' + parts.join(', ') : '';
+  }
   function trackItemHtml(e){
     var ret = num(e.returnPct);
     var ms = e.milestones || {};
@@ -565,11 +613,14 @@
     var sameDate = e.lastCapturedDate && e.lastCapturedDate !== e.capturedDate;
     var todayInfo = todayChangeInfo(rtQuoteFor(e.code));
     var todayHtml = todayChangeChipHtml(rtQuoteFor(e.code), 'trk-today');
-    return '<article class="trk-item" data-code="' + esc(e.code) + '" role="button" tabindex="0" aria-label="' + esc((e.name || e.code) + ' 포착 ' + (e.capturedDate || '') + ', 현재 수익률 ' + fmtPct(ret) + (todayInfo ? ', ' + todayAria(todayInfo) : '') + ', 터미널에서 열기') + '">' +
+    var scoreHtml = trackScoreRowHtml(e);
+    var scoreAria = trackScoreAria(e);
+    return '<article class="trk-item" data-code="' + esc(e.code) + '" role="button" tabindex="0" aria-label="' + esc((e.name || e.code) + ' 포착 ' + (e.capturedDate || '') + ', 현재 수익률 ' + fmtPct(ret) + scoreAria + (todayInfo ? ', ' + todayAria(todayInfo) : '') + ', 터미널에서 열기') + '">' +
       '<div class="trk-top">' +
         '<div class="trk-name"><b>' + esc(e.name || e.code) + '</b><span class="code">' + esc(e.code) + '</span></div>' +
         matchBadge(e.matchCount) +
       '</div>' +
+      scoreHtml +
       '<div class="trk-mid">' +
         '<span class="trk-ret ' + (ret === null ? 'n' : pctCls(ret)) + '">' + fmtPct(ret) + '</span>' +
         '<span class="trk-price">포착 ' + fmtWon(e.capturePrice) + ' → 현재 ' + fmtWon(e.currentPrice) + '</span>' +

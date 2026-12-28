@@ -197,6 +197,14 @@ function axisFixture(labels) {
   check('optimal.html — 모바일 390px 대응 CSS (560px 1열·2열 KPI · overflow-wrap:anywhere · min-width:0)',
     optSrc.includes('@media (max-width:560px)') && optSrc.includes('.trk-kpis{grid-template-columns:repeat(2,minmax(0,1fr))') &&
     optSrc.includes('.trk-list{grid-template-columns:minmax(0,1fr)}') && optSrc.includes('overflow-wrap:anywhere') && optSrc.includes('min-width:0'));
+  check('optimal.html — 추적 카드 점수: 포착 점수(e.totalScore) → 현재 스캔 점수(state.payload.results totalScore) · 둘 다 없으면 생략 · 4/5 배지 유지',
+    optSrc.includes('function currentScoreFor(code)') && optSrc.includes('function trackScoreRowHtml(e)') &&
+    optSrc.includes('clampScore(e.totalScore)') && optSrc.includes('clampScore(r.totalScore)') &&
+    optSrc.includes("if (cap === null && cur === null) return '';") &&
+    optSrc.includes("scoreChipHtml('포착', cap, 'cap'") && optSrc.includes("scoreChipHtml('현재', cur, 'cur'") &&
+    optSrc.includes('<div class="trk-scores">') && optSrc.includes('trk-score-arrow') && optSrc.includes('<small>/100점</small>') &&
+    optSrc.includes('scoreHtml +') && optSrc.includes('matchBadge(e.matchCount)') &&
+    optSrc.includes('if (track.payload) renderTrack();'));
   check('optimal.html — 가짜 숫자 없음(Math.random 미사용) · 데이터 없음 표기',
     !/Math\.random/.test(optSrc) && optSrc.includes("if (n === null) return '—'"));
 
