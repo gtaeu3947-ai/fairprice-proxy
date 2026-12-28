@@ -201,6 +201,17 @@ async function main() {
       pageSrc.includes('<div id="shellRoot"></div>') && pageSrc.includes('data-shell-active="dual-momentum"') &&
       pageSrc.includes('localStorage.getItem("fp_theme")') && pageSrc.includes('"dark":"light"') &&
       pageSrc.includes('var(--panel-bg)') && pageSrc.includes('var(--ink') && pageSrc.includes('var(--up-fg)') && pageSrc.includes('var(--kr-down-fg)'));
+    check('dual-momentum.html — 이번 달 신호 성과·손실 회피 카드(monthCard·monthAttribution·renderMonth) · 히어로 헤드 바로 아래 · 한국식 색 파생 변수(--m-up/--m-down) · 방어/기회비용 표기 · 탭 전환 숨김',
+      pageSrc.includes('id="monthCard"') && pageSrc.includes('이번 달 신호 성과') && pageSrc.includes('monthAttribution') &&
+      pageSrc.includes('function renderMonth(p)') && pageSrc.includes('renderMonth(p);') &&
+      pageSrc.indexOf('<h2>이번 달 공식 신호') < pageSrc.indexOf('id="monthCard"') && pageSrc.indexOf('id="monthCard"') < pageSrc.indexOf('id="heroTargetName"') &&
+      pageSrc.includes('--m-up:var(--kr-up-fg)') && pageSrc.includes('--m-down:var(--kr-down-fg)') &&
+      pageSrc.includes('html[data-theme="dark"] .dm-month{--m-up:#FF6961;--m-down:#409CFF') &&
+      pageSrc.includes("'방어'") && pageSrc.includes("'기회비용'") && pageSrc.includes("'손실 회피'") && pageSrc.includes("'초과성과'") &&
+      pageSrc.includes("if (monthEl) monthEl.hidden = state.tab !== 'dualMomentum'") &&
+      pageSrc.includes('m.investPct') && pageSrc.includes('m.cashPct') && pageSrc.includes('nextSignalDate') &&
+      srvSrc.includes('dualMomentumMonthAttribution: true') && fs.readFileSync(path.join(rootDir, 'dual-momentum.js'), 'utf8').includes('monthAttribution,') &&
+      DM.MONTH_EXAMPLE_AMOUNT === 10000000);
     const ids = ['heroCard', 'heroDate', 'heroBasisBadge', 'heroSignalDate', 'heroTargetName', 'heroTargetCode', 'heroTargetTags', 'heroTargetReason',
       'heroTargetPrice', 'heroNextCheck', 'heroNextExec', 'heroNextHint', 'liveCard', 'liveAsOf', 'liveTargetBadge', 'liveBars', 'liveNote',
       'diffNotice', 'calcCard', 'calcToggle', 'calcChips', 'calcAmount', 'calcBasisName', 'calcOut', 'calcNote',
@@ -568,6 +579,191 @@ async function main() {
       near(st411.signalMomentum.find(m => m.code === '411060').momentumPct, -26.64, 0.011) &&
       near(lm411['411060'].mom126Pct, -24, 0.011) &&
       tg411.signalTarget.code === base.todayGuide.signalTarget.code && tg411.liveTarget.code === base.todayGuide.liveTarget.code);
+  }
+
+  console.log('\n[4b] 이번 달 신호 성과 · 손실 회피 — monthAttribution (실데이터 픽스처 + 합성 시나리오)');
+  {
+    const ma = base.monthAttribution, ma411 = base411.monthAttribution;
+    const dataFx = DM.normalizeSeries(fxSeries);
+    const rawRetFx = (code, entry, latest) => {
+      const a = dataFx[code];
+      const eb = a.bars[a.idx.get(entry)], lb = a.bars[a.idx.get(latest)];
+      return (lb.close / eb.open - 1) * 100;
+    };
+
+    // ── 실데이터 픽스처(2016-04 ~ 2026-12-18) 기준 ──
+    check('monthAttribution 기간·기본값 — 11/30 종가 신호 → 12/01 시가 진입 → 12/18 종가 평가 · 14거래일 · 1,000만 원 기준 · 95% 투자 + 현금 5%(0%) · 수수료 미반영 · nextSignalDate null',
+      ma.available === true && ma.reason === null && ma.asOf === '2026-12-18' &&
+      ma.signalDate === '2026-11-30' && ma.entryDate === '2026-12-01' && ma.latestDate === '2026-12-18' &&
+      ma.tradingDays === 14 && ma.calendarDays === 17 && ma.exampleAmount === 10000000 &&
+      ma.investPct === 95 && ma.cashPct === 5 && ma.cashReturnPct === 0 && ma.nextSignalDate === null &&
+      /수수료 0\.015% 미반영/.test(ma.feeNote), { s: ma.signalDate, e: ma.entryDate, d: ma.tradingDays });
+    check('선택(153130 단기채) — 진입 113,055원(12/01 시가) → 113,305원(12/18 종가) · 자산 +0.22% → 95% 반영 +0.21% · 1,000만 원 +21,007원',
+      ma.selected.role === 'selected' && ma.selected.code === '153130' && ma.selected.name === 'KODEX 단기채권' && ma.selected.isSafe === true &&
+      ma.selected.weightPct === 95 && ma.selected.cashPct === 5 && ma.selected.entryDate === '2026-12-01' && ma.selected.entryBasis === 'open' &&
+      ma.selected.entryPrice === 113055 && ma.selected.latestDate === '2026-12-18' && ma.selected.latestPrice === 113305 &&
+      near(ma.selected.assetReturnPct, 0.22, 0.011) && near(ma.selected.portfolioReturnPct, 0.21, 0.011) && ma.selected.profitWon === 21007 &&
+      near(ma.selected.assetReturnPct, rawRetFx('153130', '2026-12-01', '2026-12-18'), 0.011), ma.selected);
+    check('대안 4종(위험자산 3종 + 3자산 동일비중) — 각 진입가·현재가·자산 수익률·95% 반영 수익률·선택 대비 차이(%p)·1,000만 원 금액이 직접 계산과 일치',
+      (() => {
+        const selPort = rawRetFx('153130', '2026-12-01', '2026-12-18') * 0.95;
+        if (ma.alternatives.length !== 4) return false;
+        const codes = ma.alternatives.filter(a => a.role === 'risk').map(a => a.code).join(',');
+        if (codes !== '069500,133690,132030') return false;
+        for (const a of ma.alternatives) {
+          if (a.role === 'equal3') continue;
+          const raw = rawRetFx(a.code, '2026-12-01', '2026-12-18');
+          const port = raw * 0.95;
+          const d = dataFx[a.code];
+          const eb = d.bars[d.idx.get('2026-12-01')], lb = d.bars[d.idx.get('2026-12-18')];
+          if (a.entryPrice !== eb.open || a.latestPrice !== lb.close || a.entryBasis !== 'open' || a.entryDate !== '2026-12-01' || a.latestDate !== '2026-12-18') return false;
+          if (!near(a.assetReturnPct, raw, 0.011) || !near(a.returnPct, port, 0.011)) return false;
+          if (!near(a.diffPctp, selPort - port, 0.011)) return false;
+          if (Math.abs(a.diffWon - Math.round(10000000 * (selPort - port) / 100)) > 1) return false;
+          if (a.beatSelected !== (selPort - port > 0)) return false;
+        }
+        const eq = ma.alternatives.find(a => a.role === 'equal3');
+        const avg = (rawRetFx('069500', '2026-12-01', '2026-12-18') + rawRetFx('133690', '2026-12-01', '2026-12-18') + rawRetFx('132030', '2026-12-01', '2026-12-18')) / 3;
+        return eq && eq.code === null && near(eq.assetReturnPct, avg, 0.011) && near(eq.returnPct, avg * 0.95, 0.011) && near(eq.diffPctp, selPort - avg * 0.95, 0.011) && eq.entryPrice === null && eq.latestPrice === null;
+      })(), ma.alternatives);
+    check('픽스처 수치 — KODEX 200 −3.43%/+3.64%p · 나스닥100 +1.06%/−0.85%p · 골드선물(H) +1.04%/−0.83%p · 3자산 동일비중 −0.44%/+0.65%p',
+      near(ma.alternatives.find(a => a.code === '069500').returnPct, -3.43, 0.011) && near(ma.alternatives.find(a => a.code === '069500').diffPctp, 3.64, 0.011) &&
+      near(ma.alternatives.find(a => a.code === '133690').returnPct, 1.06, 0.011) && near(ma.alternatives.find(a => a.code === '133690').diffPctp, -0.85, 0.011) &&
+      near(ma.alternatives.find(a => a.code === '132030').returnPct, 1.04, 0.011) && near(ma.alternatives.find(a => a.code === '132030').diffPctp, -0.83, 0.011) &&
+      near(ma.alternatives.find(a => a.role === 'equal3').returnPct, -0.44, 0.011) && near(ma.alternatives.find(a => a.role === 'equal3').diffPctp, 0.65, 0.011),
+      ma.alternatives.map(a => [a.code, a.returnPct, a.diffPctp]));
+    check('summary(방어 월, 일부 상승 있음) — 3자산 평균 대비 +0.65%p/+65,390원 · 최대 손실 회피 KODEX 200 +3.64%p/+364,071원 · 기회비용 나스닥100 −0.85%p/−85,365원 · 안전자산 선택이라 safeRef null',
+      ma.summary.selectedIsSafe === true && near(ma.summary.avgDiffPctp, 0.65, 0.011) && ma.summary.avgDiffWon === 65390 &&
+      ma.summary.avoidedCount === 1 && ma.summary.missedCount === 2 &&
+      ma.summary.worstRisk.code === '069500' && ma.summary.bestRisk.code === '133690' &&
+      ma.summary.lossAvoided && ma.summary.lossAvoided.code === '069500' && near(ma.summary.lossAvoided.diffPctp, 3.64, 0.011) && ma.summary.lossAvoided.diffWon === 364071 &&
+      ma.summary.missedUpside && ma.summary.missedUpside.code === '133690' && near(ma.summary.missedUpside.diffPctp, -0.85, 0.011) && ma.summary.missedUpside.diffWon === -85365 &&
+      ma.summary.safeRef === null && ma.summary.safeBeatsSelected === null,
+      ma.summary);
+    check('금 ETF 토글(gold=411060) — 대안 금이 ACE KRX금현물(411060)로 바뀜 · +2.33%/−2.12%p · 신호일 모멘텀 −26.64% · 기회비용 411060 · 3자산 평균 +0.22%p',
+      ma411.available === true && ma411.goldCode === '411060' &&
+      ma411.alternatives.map(a => a.code).join(',') === '069500,133690,411060,' &&
+      near(ma411.alternatives.find(a => a.code === '411060').returnPct, 2.33, 0.011) &&
+      near(ma411.alternatives.find(a => a.code === '411060').diffPctp, -2.12, 0.011) &&
+      ma411.alternatives.find(a => a.code === '411060').signalMomentumPct === -26.64 &&
+      ma411.summary.missedUpside.code === '411060' && ma411.summary.lossAvoided.code === '069500' &&
+      near(ma411.summary.avgDiffPctp, 0.22, 0.011),
+      ma411.alternatives.map(a => [a.code, a.returnPct, a.diffPctp]));
+    // diffPctp·diffWon·profitWon 정의 불변식 (반올림 오차 ±0.02%p / ±500원 이내)
+    check('불변식 — returnPct = r2(assetReturnPct×0.95) · diffPctp = r2(선택 − 대안) · diffWon ≈ diffPctp×1,000만/100 · profitWon ≈ 1,000만×선택 수익률',
+      (() => {
+        const okRow = (r, pct) => near(pct, r.assetReturnPct * 0.95, 0.02);
+        if (!okRow(ma.selected, ma.selected.portfolioReturnPct)) return false;
+        for (const a of ma.alternatives) {
+          if (!okRow(a, a.returnPct)) return false;
+          if (Math.abs(a.diffPctp - (ma.selected.portfolioReturnPct - a.returnPct)) > 0.02) return false;
+          if (Math.abs(a.diffWon - a.diffPctp * 100000) > 500) return false;
+        }
+        return Math.abs(ma.selected.profitWon - ma.selected.portfolioReturnPct * 100000) <= 500;
+      })(), { sel: ma.selected, alts: ma.alternatives.map(a => [a.returnPct, a.diffPctp, a.diffWon]) });
+
+    // ── 합성 ①: 3개 위험자산 모두 하락한 방어 월 → 기회비용 없음(avoidedCount 3, missedUpside null) ──
+    const cloneSeries = () => JSON.parse(JSON.stringify(fxSeries));
+    const scaleAfter = (series, code, dateAfter, k) => {
+      for (const b of series[code].bars) if (b.date > dateAfter) { b.open = Math.round(b.open * k); b.high = Math.round(b.high * k); b.low = Math.round(b.low * k); b.close = Math.round(b.close * k); }
+    };
+    const downSeries = cloneSeries();
+    scaleAfter(downSeries, '069500', '2026-12-01', 0.80);
+    scaleAfter(downSeries, '133690', '2026-12-01', 0.84);
+    scaleAfter(downSeries, '132030', '2026-12-01', 0.92);
+    const pDown = DM.buildPayload(downSeries, { initial: 10000000, monthly: 500000, gold: '132030' }).monthAttribution;
+    const downData = DM.normalizeSeries(downSeries);
+    const downRet = (code, e, l) => { const a = downData[code]; return (a.bars[a.idx.get(l)].close / a.bars[a.idx.get(e)].open - 1) * 100; };
+    check('합성 ① 모두 하락 방어 월 — 단기채 대피 유지 · avoidedCount 3 · missedCount 0 · missedUpside null · lossAvoided = 최하 KODEX 200 · 3자산 평균 대비 +',
+      pDown.available === true && pDown.selected.code === '153130' && pDown.summary.selectedIsSafe === true &&
+      pDown.summary.avoidedCount === 3 && pDown.summary.missedCount === 0 && pDown.summary.missedUpside === null &&
+      pDown.summary.lossAvoided && pDown.summary.lossAvoided.code === '069500' && pDown.summary.worstRisk.code === '069500' &&
+      pDown.summary.lossAvoided.diffPctp > 20 && pDown.summary.avgDiffPctp > 10 &&
+      near(pDown.alternatives.find(a => a.code === '069500').assetReturnPct, downRet('069500', '2026-12-01', '2026-12-18'), 0.011) &&
+      pDown.alternatives.filter(a => a.role === 'risk').every(a => a.beatSelected === true && a.diffPctp > 0),
+      pDown.summary);
+
+    // ── 합성 ②: KODEX 200만 크게 상승한 방어 월 → 손실 회피와 기회비용이 동시에 존재 ──
+    const mixedSeries = cloneSeries();
+    scaleAfter(mixedSeries, '069500', '2026-12-01', 1.16);
+    scaleAfter(mixedSeries, '133690', '2026-12-01', 0.93);
+    scaleAfter(mixedSeries, '132030', '2026-12-01', 0.97);
+    const pMixed = DM.buildPayload(mixedSeries, { initial: 10000000, monthly: 500000, gold: '132030' }).monthAttribution;
+    const mixData = DM.normalizeSeries(mixedSeries);
+    const mixRet = (code) => { const a = mixData[code]; return (a.bars[a.idx.get('2026-12-18')].close / a.bars[a.idx.get('2026-12-01')].open - 1) * 100; };
+    check('합성 ② 한 자산만 급등 — missedUpside = KODEX 200(음수 차이, 놓친 상승 숨기지 않음) · lossAvoided = 최하 나스닥100(양수 차이) · avoidedCount 2 · missedCount 1',
+      pMixed.available === true && pMixed.selected.code === '153130' &&
+      pMixed.summary.missedUpside && pMixed.summary.missedUpside.code === '069500' && pMixed.summary.missedUpside.diffPctp < -10 &&
+      pMixed.summary.lossAvoided && pMixed.summary.lossAvoided.code === '133690' && pMixed.summary.lossAvoided.diffPctp > 5 &&
+      pMixed.summary.avoidedCount === 2 && pMixed.summary.missedCount === 1 &&
+      near(pMixed.alternatives.find(a => a.code === '069500').assetReturnPct, mixRet('069500'), 0.02) &&
+      near(pMixed.summary.missedUpside.diffPctp, pMixed.selected.portfolioReturnPct - pMixed.alternatives.find(a => a.code === '069500').returnPct, 0.02),
+      pMixed.summary);
+
+    // ── 합성 ③: 위험자산 선택 월 — 11/30에 나스닥100 모멘텀이 양수(+)가 되게 126거래일 전 이전 구간만 낮춤(11/30·그 전날 봉은 그대로 → 12월 수익률 불변) ──
+    const riskSeries = cloneSeries();
+    const i1130r = riskSeries['133690'].bars.findIndex(b => b.date === '2026-11-30');
+    for (let j = 0; j <= i1130r - 126; j++) { const b = riskSeries['133690'].bars[j]; b.open = Math.round(b.open * 0.5); b.high = Math.round(b.high * 0.5); b.low = Math.round(b.low * 0.5); b.close = Math.round(b.close * 0.5); }
+    const pRisk = DM.buildPayload(riskSeries, { initial: 10000000, monthly: 500000, gold: '132030' }).monthAttribution;
+    const rkData = DM.normalizeSeries(riskSeries);
+    const rkSel = (rkData['133690'].bars[rkData['133690'].idx.get('2026-12-18')].close / rkData['133690'].bars[rkData['133690'].idx.get('2026-12-01')].open - 1) * 100;
+    const rkAlts = ['069500', '132030'].map(c => (rkData[c].bars[rkData[c].idx.get('2026-12-18')].close / rkData[c].bars[rkData[c].idx.get('2026-12-01')].open - 1) * 100);
+    const rkSafe = (rkData['153130'].bars[rkData['153130'].idx.get('2026-12-18')].close / rkData['153130'].bars[rkData['153130'].idx.get('2026-12-01')].open - 1) * 100;
+    check('합성 ③ 위험자산 선택 월(나스닥100 모멘텀 > 0) — selected 133690 · 대안 = 나머지 2종 + 3자산 동일비중 + 단기채 대피(153130) · safeRef 존재 · lossAvoided/missedUpside는 null(방어 월 전용) · 95% 반영 수치 일치',
+      pRisk.available === true && pRisk.selected.code === '133690' && pRisk.selected.isSafe === false &&
+      pRisk.alternatives.map(a => a.role + ':' + (a.code || '-')).join(',') === 'risk:069500,risk:132030,equal3:-,safe:153130' &&
+      pRisk.summary.selectedIsSafe === false && pRisk.summary.lossAvoided === null && pRisk.summary.missedUpside === null &&
+      pRisk.summary.safeRef && pRisk.summary.safeRef.code === '153130' && pRisk.summary.safeBeatsSelected === (pRisk.summary.safeRef.diffPctp < 0) &&
+      near(pRisk.selected.portfolioReturnPct, rkSel * 0.95, 0.011) &&
+      near(pRisk.alternatives.find(a => a.code === '069500').returnPct, rkAlts[0] * 0.95, 0.011) &&
+      near(pRisk.alternatives.find(a => a.role === 'equal3').assetReturnPct, (rkSel + rkAlts[0] + rkAlts[1]) / 3, 0.02) &&
+      near(pRisk.alternatives.find(a => a.code === '153130').returnPct, rkSafe * 0.95, 0.011) &&
+      near(pRisk.summary.avgDiffPctp, rkSel * 0.95 - ((rkSel + rkAlts[0] + rkAlts[1]) / 3) * 0.95, 0.02),
+      { sel: pRisk.selected.code, alts: pRisk.alternatives.map(a => a.code), sum: pRisk.summary });
+
+    // ── 합성 ④: 진입일 봉 누락 → 다음 거래일 봉으로 대체(entryBasis nextOpen) · 자산 누락은 제외 · 선택 자산 누락은 unavailable ──
+    const missEntry = cloneSeries();
+    missEntry['132030'].bars = missEntry['132030'].bars.filter(b => b.date !== '2026-12-01');
+    const md = DM.normalizeSeries(missEntry), mcal = DM.unionCalendar(md);
+    const mMiss = DM.buildMonthAttribution(md, mcal, { riskCodes: DM.riskCodesForGold('132030'), goldCode: '132030' });
+    const goldNext = mMiss.alternatives.find(a => a.code === '132030');
+    const nextBar = md['132030'].bars[md['132030'].idx.get('2026-12-02')];
+    check('누락 ① 진입일(12/01) 봉이 없는 골드 — 다음 거래일 봉(12/02 시가)으로 대체 · entryDate 2026-12-02 · entryBasis nextOpen · 그 가격으로 수익률 계산 · equal3 유지 · 값은 지어내지 않음',
+      mMiss.available === true && goldNext && goldNext.entryBasis === 'nextOpen' && goldNext.entryDate === '2026-12-02' &&
+      goldNext.entryPrice === nextBar.open && goldNext.latestPrice === md['132030'].bars[md['132030'].idx.get('2026-12-18')].close &&
+      near(goldNext.assetReturnPct, (goldNext.latestPrice / nextBar.open - 1) * 100, 0.011) &&
+      mMiss.alternatives.some(a => a.role === 'equal3') && mMiss.tradingDays === 14,
+      { next: goldNext, nextBar: nextBar.open, cur: nextBar.close });
+    const noGold = cloneSeries();
+    noGold['132030'].bars = noGold['132030'].bars.filter(b => b.date <= '2026-11-30');
+    const nd2 = DM.normalizeSeries(noGold), ncal2 = DM.unionCalendar(nd2);
+    const mNoGold = DM.buildMonthAttribution(nd2, ncal2, { riskCodes: DM.riskCodesForGold('132030'), goldCode: '132030' });
+    check('누락 ② 12월 시세가 아예 없는 대안 자산 — 그 대안 제외 · 3자산 동일비중 불가(null) · 선택(단기채)은 정상 계산 · summary.avgDiffPctp null · available true',
+      mNoGold.available === true && mNoGold.selected.code === '153130' &&
+      mNoGold.alternatives.map(a => a.code).join(',') === '069500,133690' && !mNoGold.alternatives.some(a => a.role === 'equal3') &&
+      mNoGold.summary.avgDiffPctp === null && mNoGold.summary.avgDiffWon === null && mNoGold.summary.worstRisk.code === '069500',
+      mNoGold.alternatives.map(a => a.code));
+    const noSel = cloneSeries();
+    noSel['153130'].bars = noSel['153130'].bars.filter(b => b.date <= '2026-11-30');
+    const nd3 = DM.normalizeSeries(noSel), ncal3 = DM.unionCalendar(nd3);
+    const mNoSel = DM.buildMonthAttribution(nd3, ncal3, { riskCodes: DM.riskCodesForGold('132030'), goldCode: '132030' });
+    check('누락 ③ 선택 자산(153130)의 12월 시세가 없으면 — available false · reason no_price · selected 없음(지어내지 않음) · 기간 메타는 유지',
+      mNoSel.available === false && mNoSel.reason === 'no_price' && !mNoSel.selected && mNoSel.signalDate === '2026-11-30' && mNoSel.entryDate === '2026-12-01',
+      { available: mNoSel.available, reason: mNoSel.reason });
+
+    // ── 합성 ⑤: 데이터가 월말 당일(2026-10-30, 금요일)까지 — 새 신호 확정 직후(nextSignalDate)에는 직전 신호로 이번 달 성과를 계산 ──
+    const octSeries = cloneSeries();
+    for (const code of Object.keys(octSeries)) octSeries[code].bars = octSeries[code].bars.filter(b => b.date <= '2026-10-30');
+    const od = DM.normalizeSeries(octSeries), ocal = DM.unionCalendar(od);
+    const mOct = DM.buildMonthAttribution(od, ocal, { riskCodes: DM.riskCodesForGold('132030'), goldCode: '132030' });
+    const sigIdxOct = ocal.indexOf('2026-09-30');
+    check('월말 당일(10/30) 데이터 — 새 신호는 아직 체결 전(nextSignalDate 2026-10-30) · 성과 카드는 직전 신호(2026-09-30) → 진입일 ' + (ocal[sigIdxOct + 1] || '') + ' → 10/30 종가로 계산 · 그 신호의 목표 자산을 selected로 · available true',
+      mOct.available === true && mOct.nextSignalDate === '2026-10-30' &&
+      mOct.signalDate === '2026-09-30' && mOct.entryDate === ocal[sigIdxOct + 1] && mOct.latestDate === '2026-10-30' &&
+      mOct.selected && mOct.selected.code === DM.signalAt(od, '2026-09-30', DM.riskCodesForGold('132030')).target &&
+      mOct.alternatives.length === (mOct.selected.isSafe ? 4 : 4) &&
+      mOct.tradingDays === (ocal.length - 1) - (sigIdxOct + 1) + 1,
+      { next: mOct.nextSignalDate, sig: mOct.signalDate, entry: mOct.entryDate, latest: mOct.latestDate, sel: mOct.selected && mOct.selected.code, days: mOct.tradingDays });
   }
 
   console.log('\n[5] todayGuide 합성 케이스 — 공식 신호와 실시간 판단이 다를 때/같을 때 · 순위 · isPositive');
@@ -1000,7 +1196,7 @@ async function main() {
       h0.json.features.jellyTab === true && h0.json.features.jellyPlan === true && h0.json.features.jellyV2 === true &&
       h0.json.features.jellyPeriods === true && h0.json.features.jelly10y === true && h0.json.features.jelly8strat === true &&
       h0.json.features.dualMomentumTabs3 === true && h0.json.features.dualMomentumGoldToggle === true && h0.json.features.dualMomentumNasdaqBenchmark === true && h0.json.features.jelly10yLite === true &&
-      h0.json.features.dualMomentumDefense === true,
+      h0.json.features.dualMomentumDefense === true && h0.json.features.dualMomentumMonthAttribution === true,
       h0.json && h0.json.features);
     check('server.js — 보조 방어 신호 유틸: parseCsvRow 따옴표 처리 · getDualMomentumRf 실패해도 null(예외 없음)',
       server.parseCsvRow('a,"b,c",d').join('|') === 'a|b,c|d' && server.DM_RF_CACHE_MS === 3600000 &&
@@ -1065,6 +1261,19 @@ async function main() {
       j1b.todayGuide.liveTarget.momentum.find(m => m.code === '132030').mom126Pct === -16.41 &&
       near(j1b.goldComparison['411060'].finalEquity, 337478385.21, 0.02),
       { final: j1b.simulation.dualMomentum.finalEquity, xirr: j1b.simulation.dualMomentum.xirrPct, gold: j1b.params.gold });
+    let ma401 = null;
+    try { ma401 = DM.buildMonthAttribution(DM.normalizeSeries(fxSeries), DM.unionCalendar(DM.normalizeSeries(fxSeries)), { riskCodes: DM.riskCodesForGold('411060'), goldCode: '411060' }); } catch (e) {}
+    check('GET /api/dual-momentum monthAttribution — 응답에 이번 달 신호 성과 포함(411060·132030) · 11/30 신호 → 12/01 시가 → 12/18 종가 · 대안 금 ETF가 gold 토글을 따라감 · 선택 153130 +0.21% · 3자산 평균 대비 +0.22%p(411060)/+0.65%p(132030)',
+      j1.monthAttribution && j1.monthAttribution.available === true && j1.monthAttribution.selected.code === '153130' &&
+      j1.monthAttribution.signalDate === '2026-11-30' && j1.monthAttribution.entryDate === '2026-12-01' && j1.monthAttribution.latestDate === '2026-12-18' &&
+      j1.monthAttribution.alternatives.some(a => a.code === '411060') && !j1.monthAttribution.alternatives.some(a => a.code === '132030') &&
+      near(j1.monthAttribution.summary.avgDiffPctp, 0.22, 0.011) &&
+      j1.monthAttribution.selected.portfolioReturnPct === ma401.selected.portfolioReturnPct &&
+      j1b.monthAttribution && j1b.monthAttribution.available === true &&
+      j1b.monthAttribution.alternatives.some(a => a.code === '132030') && !j1b.monthAttribution.alternatives.some(a => a.code === '411060') &&
+      near(j1b.monthAttribution.summary.avgDiffPctp, 0.65, 0.011) &&
+      j1b.monthAttribution.selected.portfolioReturnPct === base.monthAttribution.selected.portfolioReturnPct,
+      { a: j1.monthAttribution && j1.monthAttribution.summary, b: j1b.monthAttribution && j1b.monthAttribution.summary });
     // 존재하지 않는 gold 값은 기본값(411060)으로 복귀
     const r1c = await http('GET', '/api/dual-momentum?gold=999999');
     check('gold 잘못된 값 — 기본값 411060으로 응답 · params.goldValid false · goldRequested 999999 · 업스트림 추가 호출 0', 

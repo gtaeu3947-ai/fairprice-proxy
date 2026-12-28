@@ -1109,6 +1109,194 @@ function buildTodayGuide(data, fullCal, opts) {
   };
 }
 
+/* ───────────── 이번 달 신호 성과 · 손실 회피 ─────────────
+ * "이번 달 공식 신호(예: 11/30 종가) 선택으로 인한 수익률"과 "대안 자산을 담았다면 어땠을지(손실 회피·기회비용)"를
+ * 같은 기간·같은 규칙 비중으로 비교한다.
+ *  · 기간: 신호일 다음 거래일(진입일, 예: 12/01) 시가 → 최근 거래일(asOf, 예: 12/28) 종가.
+ *  · 비중: 규칙과 동일하게 총자산의 95%를 자산에 투자, 5%는 현금(수익률 0%). 대안 자산에도 같은 95/5를 적용한다.
+ *  · 수수료는 양쪽 모두 반영하지 않은 가격 변동만(매수·매도 0.015% 별도).
+ *  · diffPctp = 선택 포트폴리오 수익률 − 대안 포트폴리오 수익률 (+면 손실 방어·초과성과, −면 기회비용·열위).
+ *  · 진입일 봉이 없으면 그 뒤 첫 거래일 봉으로 대체(entryBasis 'nextOpen'), 시가가 없으면 종가로 대체('close'/'nextClose').
+ */
+const MONTH_EXAMPLE_AMOUNT = 10000000;   // 1,000만 원 기준 예시 금액
+
+function buildMonthAttribution(data, fullCal, opts) {
+  opts = opts || {};
+  const riskCodes = Array.isArray(opts.riskCodes) && opts.riskCodes.length ? opts.riskCodes : RISK;
+  const goldCode = opts.goldCode || DEFAULT_GOLD;
+  const cal = Array.isArray(fullCal) ? fullCal : [];
+  const asOf = cal.length ? cal[cal.length - 1] : null;
+  const investPct = Math.round(INVEST_PCT * 100);
+  const cashPct = 100 - investPct;
+  const out = {
+    available: false, reason: null, asOf,
+    exampleAmount: MONTH_EXAMPLE_AMOUNT, investPct, cashPct, cashReturnPct: 0,
+    feeNote: '가격 변동만 반영 · 매수·매도 수수료 0.015% 미반영',
+    nextSignalDate: null,
+  };
+  if (!asOf) { out.reason = 'no_calendar'; return out; }
+
+  // 가장 최근 '이미 시가에 반영된' 월말 신호 — 아직 체결 전인 이번 달 말 신호(있으면)는 nextSignalDate로만 알린다.
+  const ends = monthEndDates(cal);
+  let sigDate = null, sigIdx = -1;
+  for (let i = ends.length - 1; i >= 0; i--) {
+    const k = cal.indexOf(ends[i]);
+    if (k >= 0 && k < cal.length - 1) { sigDate = ends[i]; sigIdx = k; break; }
+  }
+  if (ends.length && ends[ends.length - 1] === asOf) out.nextSignalDate = asOf;
+  if (!sigDate) { out.reason = 'no_applied_signal'; return out; }
+
+  const entryDate = cal[sigIdx + 1];
+  const latestDate = cal[cal.length - 1];
+  const tradingDays = (cal.length - 1) - (sigIdx + 1) + 1;
+
+  // 진입일 시가 → 최근일 종가. 진입일 봉이 없으면 진입일 이후 첫 봉으로 대체한다(대체 사유를 entryBasis에 남김).
+  function quote(code) {
+    const a = data[code];
+    if (!a || !Array.isArray(a.bars) || !a.bars.length) return null;
+    let eb = null, entryBasis = 'open';
+    const bi = a.idx.get(entryDate);
+    if (bi !== undefined) eb = a.bars[bi];
+    else {
+      for (let j = 0; j < a.bars.length; j++) {
+        const b = a.bars[j];
+        if (b.date >= entryDate && b.date <= latestDate) { eb = b; entryBasis = 'nextOpen'; break; }
+      }
+    }
+    if (!eb) return null;
+    let entryPrice = eb.open, basis = entryBasis;
+    if (!(entryPrice > 0) || !isFinite(entryPrice)) {
+      entryPrice = eb.close;
+      basis = entryBasis === 'open' ? 'close' : 'nextClose';
+    }
+    if (!(entryPrice > 0) || !isFinite(entryPrice)) return null;
+    let lb = null;
+    const li = a.idx.get(latestDate);
+    if (li !== undefined) {
+      if (a.bars[li].date < eb.date) return null;
+      lb = a.bars[li];
+    } else {
+      for (let j = a.bars.length - 1; j >= 0; j--) {
+        const b = a.bars[j];
+        if (b.date <= latestDate && b.date >= eb.date) { lb = b; break; }
+      }
+    }
+    if (!lb || !(lb.close > 0)) return null;
+    return {
+      entryDate: eb.date, entryPrice, entryBasis: basis,
+      latestDate: lb.date, latestPrice: lb.close,
+      assetReturnRaw: (lb.close / entryPrice - 1) * 100,
+    };
+  }
+  const toWon = (diffPct) => Math.round(MONTH_EXAMPLE_AMOUNT * diffPct / 100);
+
+  const sig = signalAt(data, sigDate, riskCodes);
+  const selCode = sig.target;
+  const selName = CODES[selCode] || selCode;
+  const selQ = quote(selCode);
+  out.signalDate = sigDate;
+  out.entryDate = entryDate;
+  out.latestDate = latestDate;
+  out.tradingDays = tradingDays;
+  out.calendarDays = daysBetween(entryDate, latestDate);
+  out.goldCode = goldCode;
+  if (!selQ) { out.reason = 'no_price'; return out; }
+
+  const selPortRaw = selQ.assetReturnRaw * INVEST_PCT;   // 5% 현금은 0% 수익
+  const selected = {
+    role: 'selected', code: selCode, name: selName, isSafe: selCode === SAFE,
+    weightPct: investPct, cashPct,
+    entryDate: selQ.entryDate, entryPrice: selQ.entryPrice, entryBasis: selQ.entryBasis,
+    latestDate: selQ.latestDate, latestPrice: selQ.latestPrice,
+    assetReturnPct: r2(selQ.assetReturnRaw),
+    portfolioReturnPct: r2(selPortRaw),
+    profitWon: toWon(selPortRaw),
+  };
+  out.selected = selected;
+
+  const momByCode = {};
+  for (const m of (sig.mom || [])) momByCode[m.code] = m.momentum === null ? null : r2(m.momentum * 100);
+
+  // 대안 한 줄 — 선택과 같은 규칙 비중(95% 자산 + 5% 현금)으로 환산한 수익률과 선택 대비 차이(%p).
+  function makeAlt(role, code, name, isSafe, q, extra) {
+    if (!q) return null;
+    const portRaw = q.assetReturnRaw * INVEST_PCT;
+    const diffRaw = selPortRaw - portRaw;
+    const row = Object.assign({
+      role, code, name, isSafe,
+      entryDate: q.entryDate, entryPrice: q.entryPrice, entryBasis: q.entryBasis,
+      latestDate: q.latestDate, latestPrice: q.latestPrice,
+      assetReturnPct: r2(q.assetReturnRaw),
+      returnPct: r2(portRaw),
+      diffPctp: r2(diffRaw),
+      diffWon: toWon(diffRaw),
+      beatSelected: diffRaw > 0,
+    }, extra || {});
+    return { row, portRaw, diffRaw };
+  }
+
+  // 위험자산 대안(선택이 위험자산이면 나머지 2종) · 3자산 동일비중 · (위험자산 선택 시) 단기채 대피 참고
+  const alternatives = [];
+  const riskAlts = [];
+  for (const code of riskCodes) {
+    if (code === selCode) continue;
+    const r = makeAlt('risk', code, CODES[code] || code, false, quote(code), { signalMomentumPct: momByCode[code] === undefined ? null : momByCode[code] });
+    if (!r) continue;
+    alternatives.push(r.row);
+    riskAlts.push(r);
+  }
+  let equal3 = null;
+  if (riskCodes.length) {
+    const qs = riskCodes.map(code => quote(code));
+    if (qs.every(Boolean)) {
+      const avgRaw = qs.reduce((s, q) => s + q.assetReturnRaw, 0) / qs.length;
+      const portRaw = avgRaw * INVEST_PCT;
+      const diffRaw = selPortRaw - portRaw;
+      equal3 = {
+        role: 'equal3', code: null, name: riskCodes.length + '자산 동일비중', isSafe: false,
+        weightPct: Math.round(100 / riskCodes.length * 100) / 100, cashPct,
+        entryDate: null, entryPrice: null, entryBasis: null, latestDate: null, latestPrice: null,
+        assetReturnPct: r2(avgRaw), returnPct: r2(portRaw),
+        diffPctp: r2(diffRaw), diffWon: toWon(diffRaw), beatSelected: diffRaw > 0,
+      };
+      alternatives.push(equal3);
+    }
+  }
+  let safeAlt = null;
+  if (selCode !== SAFE) {
+    const sr = makeAlt('safe', SAFE, CODES[SAFE] || SAFE, true, quote(SAFE), {});
+    if (sr) { safeAlt = sr; alternatives.push(sr.row); }
+  }
+  out.alternatives = alternatives;
+
+  function brief(r) {
+    return r ? {
+      code: r.row.code, name: r.row.name,
+      returnPct: r.row.returnPct, assetReturnPct: r.row.assetReturnPct,
+      diffPctp: r.row.diffPctp, diffWon: r.row.diffWon,
+    } : null;
+  }
+  const sortedRisk = riskAlts.slice().sort((a, b) => a.portRaw - b.portRaw);
+  const worst = sortedRisk.length ? sortedRisk[0] : null;
+  const best = sortedRisk.length ? sortedRisk[sortedRisk.length - 1] : null;
+  const sum = {
+    selectedIsSafe: selCode === SAFE,
+    avgDiffPctp: equal3 ? equal3.diffPctp : null,
+    avgDiffWon: equal3 ? equal3.diffWon : null,
+    avoidedCount: riskAlts.filter(r => r.diffRaw > 0).length,
+    missedCount: riskAlts.filter(r => r.diffRaw < 0).length,
+    worstRisk: brief(worst),
+    bestRisk: brief(best),
+    lossAvoided: (selCode === SAFE && worst && worst.diffRaw > 0) ? brief(worst) : null,
+    missedUpside: (selCode === SAFE && best && best.diffRaw < 0) ? brief(best) : null,
+    safeRef: safeAlt ? brief(safeAlt) : null,
+    safeBeatsSelected: safeAlt ? safeAlt.diffRaw < 0 : null,
+  };
+  out.summary = sum;
+  out.available = true;
+  return out;
+}
+
 /* ───────────── 보조 방어 신호 (금리기준 · 추적손절) ─────────────
  * 25.3년(2001-09 ~ 2026-12) 듀얼 모멘텀 최적 지표 탐색에서 전반부·후반부 모두 기준선(126일 · 0% 기준)보다
  * 개선된 상위 2개 규칙을 보조 카드로만 보여 준다. 기본 3전략·오늘의 규칙 신호 계산은 바꾸지 않는다.
@@ -1587,6 +1775,7 @@ function buildPayload(seriesByCode, opts) {
   const diffGlobalMix = diffPair(dm, mix);
 
   const todayGuide = buildTodayGuide(data, fullCal, { riskCodes, goldCode });
+  const monthAttribution = buildMonthAttribution(data, fullCal, { riskCodes, goldCode });
   const globalMixGuide = buildGlobalMixGuide(data, fullCal);
   const defense = buildDefenseSignals(data, fullCal, { riskCodes, goldCode, rf: opts.rf });
 
@@ -1682,6 +1871,7 @@ function buildPayload(seriesByCode, opts) {
     sp500: sp500Meta,
     accounting: ACCOUNT_ASSUMPTION,
     todayGuide,
+    monthAttribution,
     globalMixGuide,
     rfFilter: defense.rfFilter,
     trailStop15: defense.trailStop15,
@@ -1895,7 +2085,8 @@ module.exports = {
   parseGold, riskCodesForGold,
   clampParams, normalizeSeries, unionCalendar, momentumAt, signalAt, xirr,
   runDualMomentum, runBenchmarkDca, runBenchmarkKodex200, runGlobalMix, curveSampleIndices, safeHoldingSpans,
-  buildYearly, buildSwitches, buildTodayGuide, buildGlobalMixGuide, monthEndDates, buildPayload, buildCsv,
+  buildYearly, buildSwitches, buildTodayGuide, buildMonthAttribution, buildGlobalMixGuide, monthEndDates, buildPayload, buildCsv,
+  MONTH_EXAMPLE_AMOUNT,
   normalizeRfQuote, buildRfFilter, buildTrailStop15, buildDefenseSignals,
   CSV_HEADERS,
 };

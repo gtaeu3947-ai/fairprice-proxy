@@ -6486,7 +6486,7 @@ app.get('/api/dual-momentum/csv', async (req, res) => {
  * "고쳤는데 왜 그대로냐"의 원인이 대부분 "아직 예전 코드가 돌고 있다"였다.
  * BUILD를 올려두면 /api/health만 열어봐도 지금 무엇이 떠 있는지 바로 알 수 있다.
  */
-const BUILD = '2026-12-22a NXT 프리·애프터마켓 통합시세 연동(08:00~08:50 프리마켓 · 15:40~20:00 애프터마켓 · 터미널·관심종목 자동 전환) + 2026-12-21d 전체 사이트 로그인 잠금(모든 화면·API 소유자 인증 · /login 30일 쿠키 · /api/health만 공개) + 2026-12-21c 실시간 시세(/api/realtime · 네이버 폴링 3초) + 증권플러스 스타일 관심그룹 화면(/watchlist.html) + 터미널 ☆ 즐겨찾기·실시간 현재가 → 2026-12-21a 듀얼모멘텀 보조 방어 신호(금리기준 ^IRX×0.5 · 추적손절 −15%) + 2026-12-20h → 2026-12-21b 듀얼모멘텀 3전략 탭·KRX금현물(411060) 토글·나스닥100 비교군 + 젤리 10년 v2 8전략 경량화·v1 기각 표시 (기간 유지) + 종합 실전 성과 추적(포워드 테스트) + 전역 상단 탭 순서·숨기기(⚙ 탭)';
+const BUILD = '2026-12-29a 듀얼모멘텀 이번 달 신호 성과·손실 회피 카드(/api/dual-momentum monthAttribution: 신호 진입 시가→최근 종가, 95%+현금5% 동일 규칙 비교·기회비용 함께 표시) + 2026-12-22a NXT 프리·애프터마켓 통합시세 연동(08:00~08:50 프리마켓 · 15:40~20:00 애프터마켓 · 터미널·관심종목 자동 전환) + 2026-12-21d 전체 사이트 로그인 잠금(모든 화면·API 소유자 인증 · /login 30일 쿠키 · /api/health만 공개) + 2026-12-21c 실시간 시세(/api/realtime · 네이버 폴링 3초) + 증권플러스 스타일 관심그룹 화면(/watchlist.html) + 터미널 ☆ 즐겨찾기·실시간 현재가 → 2026-12-21a 듀얼모멘텀 보조 방어 신호(금리기준 ^IRX×0.5 · 추적손절 −15%) + 2026-12-20h → 2026-12-21b 듀얼모멘텀 3전략 탭·KRX금현물(411060) 토글·나스닥100 비교군 + 젤리 10년 v2 8전략 경량화·v1 기각 표시 (기간 유지) + 종합 실전 성과 추적(포워드 테스트) + 전역 상단 탭 순서·숨기기(⚙ 탭)';
 
 app.get('/api/health', (_, res) => res.json({
   ok: true,
@@ -6532,6 +6532,7 @@ app.get('/api/health', (_, res) => res.json({
     dualMomentumGoldToggle: true,   // 금 ETF 411060(환노출 기본) ↔ 132030(환헤지) 토글 · 상장 전 대체 데이터 배지
     dualMomentumNasdaqBenchmark: true, // 나스닥100(133690) 주 비교군 · KODEX 200(069500) 참고 비교군
     dualMomentumDefense: true,      // 보조 방어 신호(rfFilter 금리기준 ^IRX×0.5 · trailStop15 추적손절 −15%)
+    dualMomentumMonthAttribution: true, // 이번 달 신호 성과·손실 회피 카드(/api/dual-momentum monthAttribution)
     jelly10yLite: true,             // 젤리 10년 응답 경량화(곡선 격주 251점 · 매매 일지 최근 30건 · 목표 300KB 이하)
     realtime: true,                 // /api/realtime 실시간 배치 시세(네이버 폴링 · 1.5초 마이크로 캐시 · 최대 50코드)
     nxtOverMarket: true,            // NXT 프리마켓(08:00~08:50)·애프터마켓(15:40~20:00) 통합시세(overMarketPriceInfo) 활성 표시

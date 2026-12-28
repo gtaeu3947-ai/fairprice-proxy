@@ -73,6 +73,45 @@
   .dm-hero-next b{color:var(--ink)}
   .dm-hint-line{font:600 12px/1.55 var(--font);color:var(--ink);word-break:keep-all;overflow-wrap:anywhere}
 
+  /* ── 이번 달 신호 성과 · 손실 회피 (듀얼 모멘텀 탭 전용) ── */
+  .dm-month{margin-top:12px;padding:12px 13px;border-radius:14px;background:var(--surface3);border:1px solid var(--line);min-width:0;--m-up:var(--kr-up-fg);--m-down:var(--kr-down-fg);--m-flat:var(--kr-flat-fg)}
+  html[data-theme="dark"] .dm-month{--m-up:#FF6961;--m-down:#409CFF;--m-flat:#98989D}
+  .dm-month[hidden]{display:none!important}
+  .dm-month-head{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap;min-width:0}
+  .dm-month-head h3{margin:0;font:700 13px/1.35 var(--font);color:var(--ink-strong);overflow-wrap:anywhere}
+  .dm-month-sub{margin-top:2px;font:500 11px/1.4 var(--font);color:var(--ink3);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .dm-month-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px;min-width:0}
+  .dm-month-kpi{display:flex;flex-direction:column;gap:2px;min-width:0;padding:10px 11px;border-radius:12px;background:var(--surface);border:1px solid var(--line2)}
+  .dm-month-kpi span{font:600 10.5px/1.35 var(--font);color:var(--ink3);overflow-wrap:anywhere}
+  .dm-month-kpi b{font:800 21px/1.2 var(--font);letter-spacing:-.02em;color:var(--ink-strong);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .dm-month-kpi b.up{color:var(--m-up)} .dm-month-kpi b.down{color:var(--m-down)} .dm-month-kpi b.flat{color:var(--m-flat)}
+  .dm-month-kpi small{font:500 11px/1.45 var(--font);color:var(--ink3);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;word-break:keep-all}
+  .dm-month-rows{display:flex;flex-direction:column;gap:8px;margin-top:10px;min-width:0}
+  .dm-month-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name val" "track track" "tags tags";gap:4px 10px;align-items:center;min-width:0}
+  .dm-month-name{grid-area:name;min-width:0;display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}
+  .dm-month-name b{font:700 12.5px/1.35 var(--font);color:var(--ink-strong);overflow-wrap:anywhere}
+  .dm-month-row.sel .dm-month-name b{color:var(--accent-ink)}
+  .dm-month-name span{font:500 10.5px/1.35 var(--font);color:var(--ink3);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  .dm-month-val{grid-area:val;text-align:right;font:800 14.5px/1.2 var(--font);font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink-strong)}
+  .dm-month-val.up{color:var(--m-up)} .dm-month-val.down{color:var(--m-down)} .dm-month-val.flat{color:var(--m-flat)}
+  .dm-month-track{grid-area:track;position:relative;height:12px;border-radius:6px;background:var(--surface);border:1px solid var(--line2);overflow:hidden;min-width:0}
+  .dm-month-zero{position:absolute;top:0;bottom:0;left:50%;width:1px;background:var(--line3);z-index:2}
+  .dm-month-fill{position:absolute;top:2px;bottom:2px;border-radius:4px;min-width:2px}
+  .dm-month-fill.pos{background:var(--kr-up-fg);left:50%}
+  .dm-month-fill.neg{background:var(--kr-down-fg)}
+  .dm-month-tags{grid-area:tags;display:flex;gap:5px;flex-wrap:wrap;min-width:0}
+  .dm-month-tags:empty{display:none}
+  .dm-month-tags .dm-badge b{font-weight:800;font-variant-numeric:tabular-nums}
+  .dm-month-tags .dm-badge b.up{color:var(--m-up)}
+  .dm-month-tags .dm-badge b.down{color:var(--m-down)}
+  .dm-month-note{margin-top:9px;font:600 11.5px/1.55 var(--font);color:var(--ink2);word-break:keep-all;overflow-wrap:anywhere}
+  .dm-month-note b{color:var(--ink)}
+  .dm-month-note b.up{color:var(--m-up)} .dm-month-note b.down{color:var(--m-down)} .dm-month-note b.flat{color:var(--m-flat)}
+  .dm-month-detail div + div{margin-top:4px}
+  @media (min-width:641px){
+    .dm-month-row{grid-template-columns:minmax(0,230px) minmax(0,1fr) 104px;grid-template-areas:"name track val" "tags tags tags";gap:4px 12px}
+  }
+
   /* ── 접힘 안내 (details · Apple HIG) ── */
   .dm-more{margin-top:8px;min-width:0}
   .dm-more > summary{
@@ -464,6 +503,25 @@
       <h2>이번 달 공식 신호 <span class="dm-hero-date" id="heroDate">불러오는 중…</span></h2>
       <span class="dm-hero-badge" id="heroBasisBadge">이번 달 공식 신호</span>
     </div>
+    <!-- 이번 달 신호 성과 · 손실 회피 (듀얼 모멘텀 탭 전용) — 신호 선택 수익률과 대안 자산 대비 차이 -->
+    <div class="dm-month" id="monthCard" hidden aria-label="이번 달 신호 성과 · 손실 회피">
+      <div class="dm-month-head">
+        <h3>이번 달 신호 성과</h3>
+        <span class="dm-badge mut" id="monthBasisBadge">수수료 미반영</span>
+      </div>
+      <div class="dm-month-sub" id="monthPeriod">—</div>
+      <div class="dm-month-kpis">
+        <div class="dm-month-kpi"><span id="monthSelLabel">이번 달 선택 수익률</span><b id="monthSelValue">—</b><small id="monthSelSub">—</small></div>
+        <div class="dm-month-kpi"><span id="monthDiffLabel">손실 회피</span><b id="monthDiffValue">—</b><small id="monthDiffSub">—</small></div>
+      </div>
+      <div class="dm-month-rows" id="monthRows" role="list"></div>
+      <div class="dm-month-note" id="monthNote">—</div>
+      <details class="dm-more" id="monthDetails">
+        <summary>계산 기준 보기</summary>
+        <div class="dm-more-body dm-month-detail" id="monthDetailBody">—</div>
+      </details>
+    </div>
+
     <div class="dm-hero-main">
       <div class="dm-hero-target">
         <div class="dm-hero-label"><span id="heroLabelText">이번 달 공식 신호 기준 목표</span> <span id="heroSignalDate">—</span></div>
@@ -873,10 +931,11 @@
     var st = tg.signalTarget;
     $('heroDate').textContent = '기준일 ' + p.asOf;
     var badge = $('heroBasisBadge');
-    var goldEl = $('goldBar'), liveEl = $('liveCard'), diffEl = $('diffNotice'), mixEl = $('mixBox');
+    var goldEl = $('goldBar'), liveEl = $('liveCard'), diffEl = $('diffNotice'), mixEl = $('mixBox'), monthEl = $('monthCard');
     if (goldEl) goldEl.hidden = state.tab !== 'dualMomentum';
     if (liveEl) liveEl.hidden = state.tab !== 'dualMomentum';
     if (diffEl) diffEl.hidden = state.tab !== 'dualMomentum';
+    if (monthEl) monthEl.hidden = state.tab !== 'dualMomentum';
     if (mixEl) mixEl.hidden = state.tab !== 'globalMix';
 
     if (state.tab === 'nasdaq100') {
@@ -966,6 +1025,112 @@
       '<details class="dm-more"><summary>리밸런싱 방법 보기</summary><div class="dm-more-body">' + esc(plain(tg.nextRebalanceHint.text)) + '</div></details>';
     renderGoldBar(p);
     renderMixBox(p);
+  }
+
+  /* ─────────── 이번 달 신호 성과 · 손실 회피 (듀얼 모멘텀 탭 전용) ─────────── */
+  function krCls(v) { var n = num(v); if (n === null) return ''; return n > 0 ? 'up' : (n < 0 ? 'down' : 'flat'); }
+  function mmdd(iso) { var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? (m[2] + '/' + m[3]) : String(iso || ''); }
+  function entryBasisLabel(b) {
+    return b === 'open' ? '시가' : (b === 'close' ? '종가' : (b === 'nextOpen' ? '다음 거래일 시가' : (b === 'nextClose' ? '다음 거래일 종가' : '진입가')));
+  }
+  function renderMonth(p) {
+    var el = $('monthCard');
+    if (!el) return;
+    var on = state.tab === 'dualMomentum';
+    var m = p && p.monthAttribution;
+    if (!on || !m || !m.available) { el.hidden = true; return; }
+    el.hidden = false;
+    var sel = m.selected || {}, alts = m.alternatives || [], s = m.summary || {};
+    var rowsEl = $('monthRows');
+    $('monthPeriod').textContent = mmdd(m.entryDate) + ' 시가 → ' + mmdd(m.latestDate) + ' 종가 · ' + m.tradingDays + '거래일 · ' + m.investPct + '% 투자 + 현금 ' + m.cashPct + '%';
+    $('monthBasisBadge').textContent = '수수료 미반영';
+
+    // KPI 1 — 이번 달 선택 수익률
+    $('monthSelLabel').textContent = '이번 달 선택 수익률';
+    var selVal = $('monthSelValue');
+    selVal.textContent = fmtPct(sel.portfolioReturnPct);
+    selVal.className = krCls(sel.portfolioReturnPct);
+    $('monthSelSub').textContent = sel.name + ' ' + m.investPct + '%' + (sel.isSafe ? ' 대피' : ' 투자') + ' + 현금 ' + m.cashPct + '% · 1,000만 원 기준 ' + fmtSignedWon(sel.profitWon);
+
+    // KPI 2 — 손실 회피 / 초과성과 (3자산 평균 대비)
+    $('monthDiffLabel').textContent = s.selectedIsSafe ? '손실 회피' : '초과성과';
+    var diffVal = $('monthDiffValue');
+    diffVal.textContent = fmtPctp(s.avgDiffPctp);
+    diffVal.className = krCls(s.avgDiffPctp);
+    $('monthDiffSub').textContent = '3자산 평균 대비 · 1,000만 원 기준 ' + fmtSignedWon(s.avgDiffWon);
+
+    // 비교 행: 선택 + 대안들 — 같은 규칙(95% 자산 + 5% 현금) 환산 수익률 막대
+    var rows = [{ r: sel, selected: true }].concat(alts.map(function (a) { return { r: a, selected: false }; }));
+    var maxAbs = 0.5;
+    rows.forEach(function (x) {
+      var v = num(x.selected ? x.r.portfolioReturnPct : x.r.returnPct);
+      if (v !== null && Math.abs(v) > maxAbs) maxAbs = Math.abs(v);
+    });
+    var domain = Math.ceil(maxAbs / 5) * 5;
+    if (domain < 5) domain = 5;
+    var html = [];
+    rows.forEach(function (x) {
+      var r = x.r;
+      var ret = num(x.selected ? r.portfolioReturnPct : r.returnPct);
+      var w = ret === null ? 0 : Math.min(50, Math.abs(ret) / domain * 50);
+      var fillStyle = ret > 0 ? ('width:' + w.toFixed(2) + '%') : ('left:' + (50 - w).toFixed(2) + '%;width:' + w.toFixed(2) + '%');
+      var fillCls = ret > 0 ? 'pos' : (ret < 0 ? 'neg' : '');
+      var sub, tags;
+      if (x.selected) {
+        sub = (r.code ? r.code + ' · ' : '') + '이번 달 선택';
+        tags = '<span class="dm-badge cy">선택 · ' + m.investPct + '% + 현금 ' + m.cashPct + '%</span>';
+      } else if (r.role === 'equal3') {
+        sub = '위험자산 1/3씩';
+      } else {
+        sub = (r.code ? r.code + ' · ' : '') + '자산 ' + fmtPct(r.assetReturnPct);
+      }
+      if (!x.selected) {
+        var dv = num(r.diffPctp);
+        var kind = dv > 0 ? (s.selectedIsSafe ? '방어' : '초과') : (dv < 0 ? (s.selectedIsSafe ? '기회비용' : '열위') : '동일');
+        tags = '<span class="dm-badge mut">' + kind + ' <b class="' + krCls(dv) + '">' + fmtPctp(dv) + '</b></span>' +
+          '<span class="dm-badge mut">1,000만 원 ' + fmtSignedWon(r.diffWon) + '</span>';
+      }
+      html.push('<div class="dm-month-row' + (x.selected ? ' sel' : '') + '" role="listitem">' +
+        '<div class="dm-month-name"><b>' + esc(r.name) + '</b><span>' + esc(sub) + '</span></div>' +
+        '<div class="dm-month-val ' + krCls(ret) + '">' + fmtPct(ret) + '</div>' +
+        '<div class="dm-month-track" aria-hidden="true"><div class="dm-month-zero"></div>' +
+          (w > 0 ? '<div class="dm-month-fill ' + fillCls + '" style="' + fillStyle + '"></div>' : '') + '</div>' +
+        '<div class="dm-month-tags">' + tags + '</div>' +
+        '</div>');
+    });
+    rowsEl.innerHTML = html.join('');
+
+    // 한 줄 해석 — 손실 회피(최대) · 기회비용(놓친 상승)을 숨기지 않고 함께
+    var bits = [];
+    if (s.selectedIsSafe) {
+      if (s.lossAvoided) bits.push('<b>' + esc(s.lossAvoided.name) + '</b>(' + fmtPct(s.lossAvoided.returnPct) + ') 대비 <b class="up">' + fmtPctp(s.lossAvoided.diffPctp) + '</b> 손실 회피');
+      if (s.missedUpside) bits.push('<b>' + esc(s.missedUpside.name) + '</b>(' + fmtPct(s.missedUpside.returnPct) + ') 상승은 놓쳐 기회비용 <b class="down">' + fmtPctp(s.missedUpside.diffPctp) + '</b>');
+      if (!bits.length) bits.push('위험자산 대안과 큰 차이 없음');
+    } else {
+      bits.push('<b>' + esc(sel.name) + '</b> 선택 — 3자산 평균 대비 <b class="' + krCls(s.avgDiffPctp) + '">' + fmtPctp(s.avgDiffPctp) + '</b>');
+      if (s.safeRef) bits.push('단기채 대피(' + fmtPct(s.safeRef.returnPct) + ') 대비 <b class="' + krCls(s.safeRef.diffPctp) + '">' + fmtPctp(s.safeRef.diffPctp) + '</b>');
+    }
+    var note = bits.join(' · ') + '.';
+    if (m.nextSignalDate) note += ' ' + mmdd(m.nextSignalDate) + ' 종가 신호는 아직 시가 체결 전 — 다음 거래일 시가에 반영된 뒤부터 집계합니다.';
+    $('monthNote').innerHTML = note;
+
+    // 계산 기준 자세히
+    var d = [];
+    d.push('<b>기간</b> ' + m.signalDate + ' 종가 신호 → ' + m.entryDate + ' ' + entryBasisLabel(sel.entryBasis) + ' 진입 → ' + m.latestDate + ' 종가 평가 (' + m.tradingDays + '거래일).');
+    d.push('<b>비중</b> 규칙과 같이 총자산의 ' + m.investPct + '%를 자산에 투자하고 ' + m.cashPct + '%는 현금(수익률 0%)으로 두었다고 계산했습니다. 대안 자산에도 같은 ' + m.investPct + '/' + m.cashPct + '를 적용했습니다.');
+    d.push('<b>수수료</b> 가격 변동만 반영 — 매수·매도 수수료 0.015%는 넣지 않았습니다.');
+    d.push('<b>선택 ' + esc(sel.name) + '(' + esc(sel.code) + ')</b> ' + fmtWon(sel.entryPrice) + '(' + mmdd(sel.entryDate) + ' ' + entryBasisLabel(sel.entryBasis) + ') → ' + fmtWon(sel.latestPrice) + '(' + mmdd(sel.latestDate) + ' 종가) · 자산 ' + fmtPct(sel.assetReturnPct) + ' → ' + m.investPct + '% 반영 ' + fmtPct(sel.portfolioReturnPct));
+    for (var i = 0; i < alts.length; i++) {
+      var a = alts[i];
+      if (a.role === 'equal3') {
+        d.push('<b>' + esc(a.name) + '</b> 위험자산에 1/3씩 나눠 담았다면 자산 평균 ' + fmtPct(a.assetReturnPct) + ' → ' + m.investPct + '% 반영 ' + fmtPct(a.returnPct) + ' (선택 대비 ' + fmtPctp(a.diffPctp) + ')');
+      } else {
+        d.push('<b>' + esc(a.name) + '(' + esc(a.code) + ')</b> ' + fmtWon(a.entryPrice) + '(' + mmdd(a.entryDate) + ' ' + entryBasisLabel(a.entryBasis) + ') → ' + fmtWon(a.latestPrice) + '(' + mmdd(a.latestDate) + ' 종가) · 자산 ' + fmtPct(a.assetReturnPct) + ' → ' + m.investPct + '% 반영 ' + fmtPct(a.returnPct) + ' (선택 대비 ' + fmtPctp(a.diffPctp) + ')');
+      }
+    }
+    d.push('<b>차이(%p)</b> 선택 포트폴리오 수익률 − 대안 포트폴리오 수익률. +면 손실 방어·초과성과, −면 기회비용·열위.');
+    if (m.nextSignalDate) d.push('<b>참고</b> ' + m.nextSignalDate + ' 종가 신호는 아직 시가 체결 전이라, 이 카드는 직전 신호(' + m.signalDate + ')로 이번 달에 실제 보유한 성과를 보여 줍니다.');
+    $('monthDetailBody').innerHTML = d.map(function (x) { return '<div>' + x + '</div>'; }).join('');
   }
 
   /* ─────────── 금 ETF 선택 토글 ─────────── */
@@ -1710,6 +1875,7 @@
   function renderAll(p) {
     syncTabUi();
     renderHero(p);
+    renderMonth(p);
     renderLive(p);
     renderDefense(p);
     renderGoldBar(p);
