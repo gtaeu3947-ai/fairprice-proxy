@@ -719,6 +719,50 @@
     if (nxtLabel) return 'NXT ' + nxtLabel + ' 실시간 3초 폴링 중 — 눌러서 일시정지';
     return '실시간 3초 폴링 중 — 눌러서 일시정지';
   }
+  /* ─────────── 오늘(전일 대비) 등락 표시 ───────────
+     실시간 시세의 changePct·change(전일 종가 대비 금액)를 우선 사용하고, 없으면 일봉 전일 종가로 계산한다.
+     초기 로딩처럼 자료가 하나도 없으면 null을 돌려 표시를 생략한다. 색은 한국식(상승 빨강·하락 파랑·보합 회색). */
+  function quoteChangeInfo(lq, price, prev){
+    var chg = lq ? num(lq.changePct) : null;
+    var amt = lq ? num(lq.change) : null;
+    var px = num(price), pv = num(prev);
+    if (chg === null && px !== null && px > 0 && pv !== null && pv > 0) chg = (px / pv - 1) * 100;
+    if (amt === null && px !== null && px > 0){
+      if (chg !== null && chg !== 0 && (1 + chg / 100) > 0) amt = px - px / (1 + chg / 100);
+      else if (pv !== null && pv > 0) amt = px - pv;
+    }
+    if (chg === null && amt !== null && px !== null && px - amt > 0) chg = (amt / (px - amt)) * 100;
+    if (chg === null) return null;
+    var dir = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
+    return { chg: chg, amt: amt === null ? null : Math.round(amt), dir: dir };
+  }
+  function changeToneCls(info){ return info.dir === 'up' ? 'kr-up' : (info.dir === 'down' ? 'kr-down' : 'kr-flat'); }
+  function changeArrow(info){ return info.dir === 'up' ? '▲' : (info.dir === 'down' ? '▼' : ''); }
+  function quoteChangeAria(info){
+    var amtTxt = info.amt === null ? '' : fmt(Math.abs(info.amt)) + '원 ';
+    return '전일 종가 대비 ' + amtTxt + (info.dir === 'up' ? '상승 ' : (info.dir === 'down' ? '하락 ' : '보합 ')) + fmtSigned(info.chg, 2, '%');
+  }
+  function quoteChangeHtml(info){
+    if (!info) return '';
+    var arrow = changeArrow(info);
+    var aria = quoteChangeAria(info);
+    return '<div class="quote-chg ' + changeToneCls(info) + '" title="' + esc(aria) + '">' +
+      '<span class="qc-lbl">전일 대비</span>' +
+      '<span class="qc-val num" aria-label="' + esc(aria) + '">' +
+        (arrow ? '<i class="qc-arrow" aria-hidden="true">' + arrow + '</i>' : '') +
+        (info.amt === null ? '' : '<b class="qc-amt">' + fmt(Math.abs(info.amt)) + '원</b>') +
+        '<span class="qc-pct">(' + fmtSigned(info.chg, 2, '%') + ')</span>' +
+      '</span></div>';
+  }
+  function focusChangeHtml(info){
+    if (!info) return '';
+    var arrow = changeArrow(info);
+    var aria = quoteChangeAria(info);
+    return '<span class="fchg num ' + changeToneCls(info) + '" title="' + esc(aria) + '" aria-label="' + esc(aria) + '">' +
+      '<span class="fc-lbl">전일 대비</span>' +
+      '<span>' + (arrow ? arrow + ' ' : '') + (info.amt === null ? '' : fmt(Math.abs(info.amt)) + '원 ') + '(' + fmtSigned(info.chg, 2, '%') + ')</span>' +
+    '</span>';
+  }
   function updateLiveHeader(){
     renderHeader();
     if (S.focusOpen) renderFocusHeader();
@@ -1108,7 +1152,7 @@
     var nxtLabel = liveNxtLabel(lq);
     var price = livePrice !== null ? livePrice : currentPrice();
     var prev = prevChartClose();
-    var chg = livePrice !== null ? num(lq.changePct) : ((price !== null && price > 0 && prev !== null && prev > 0) ? (price / prev - 1) * 100 : null);
+    var ci = quoteChangeInfo(lq, price, prev);
     // 적정가 기준 괴리율은 실시간 표시가(정규장이면 KRX, 프리/애프터마켓이면 NXT)로 다시 계산한다.
     var gap = (up && !up.invalid) ? ((price !== null && price > 0) ? (price / up.fair - 1) * 100 : up.gap) : (row ? num(row.gapPct) : null);
     var usingSnapshot = !etf && !(up && !up.invalid) && row && num(row.fairPrice) !== null;
@@ -1167,10 +1211,10 @@
         '<div class="symchips">' + chips + '</div>' +
       '</div>' +
       '<div class="metrics">' +
-        '<div class="metric"><small>현재가</small><div class="mv">' + val(price === null ? null : fmt(price), 'rt-price' + (S.live.flash && Date.now() < S.live.flash.until ? (' rt-flash-' + S.live.flash.dir) : '')) +
-          (chg === null ? '' : '<span class="chg num ' + (chg > 0 ? 'g' : chg < 0 ? 'r' : '') + '" title="전일 종가 대비">' + fmtSigned(chg, 2, '%') + '</span>') +
-          '<button type="button" class="livepill-term ' + (S.live.quote && S.live.quote.code === code ? liveStateClass() : (S.live.enabled ? '' : 'paused')) + '" id="btnLivePause" type="button" aria-pressed="' + (S.live.enabled ? 'true' : 'false') + '" title="' + esc(livePillTitle()) + '"><span class="dot" aria-hidden="true"></span>' + esc(liveStateText()) + '</button>' +
-        '</div></div>' +
+        '<div class="metric metric-price"><small>현재가</small><div class="mv">' + val(price === null ? null : fmt(price), 'rt-price' + (S.live.flash && Date.now() < S.live.flash.until ? (' rt-flash-' + S.live.flash.dir) : '')) + '</div>' +
+          quoteChangeHtml(ci) +
+          '<div class="live-row"><button type="button" class="livepill-term ' + (S.live.quote && S.live.quote.code === code ? liveStateClass() : (S.live.enabled ? '' : 'paused')) + '" id="btnLivePause" aria-pressed="' + (S.live.enabled ? 'true' : 'false') + '" title="' + esc(livePillTitle()) + '"><span class="dot" aria-hidden="true"></span>' + esc(liveStateText()) + '</button></div>' +
+        '</div>' +
         '<div class="metric"><small>적정주가 · 상승장 B안</small><div class="mv">' + (etf ? '<b class="num mut">—</b><em>' + etfKind + ' 해당 없음</em>' : val(fairTxt, 'cyan') + fairSub) + '</div></div>' +
         '<div class="metric"><small>괴리율 (현재가 ÷ 적정가 − 1)</small><div class="mv">' + val(gap === null ? null : fmtSigned(gap, 1, '%'), gapCls(gap)) + '</div></div>' +
         '<div class="metric"><small>ROE 가중평균 (1:2:3)</small><div class="mv">' + val(roeW === null ? null : roeW.toFixed(2) + '%', '') + '</div></div>' +
@@ -1618,12 +1662,12 @@
     var lp = lq ? num(lq.price) : null;
     var price = lp !== null ? lp : currentPrice();
     var prev = prevChartClose();
-    var chg = lp !== null ? num(lq.changePct) : ((price !== null && price > 0 && prev !== null && prev > 0) ? (price / prev - 1) * 100 : null);
+    var ci = quoteChangeInfo(lq, price, prev);
     var flCls = (S.live.flash && Date.now() < S.live.flash.until) ? (' rt-flash-' + S.live.flash.dir) : '';
     var focusNxtLabel = liveNxtLabel(lq);
     el.innerHTML = '<span class="fname">' + esc(name) + '</span><span class="fcode">' + esc(code) + '</span>' +
       '<span class="fprice num' + flCls + '">' + (price === null ? '—' : fmt(price)) + '</span>' +
-      (chg === null ? '' : '<span class="fchg num ' + (chg > 0 ? 'g' : chg < 0 ? 'r' : '') + '">' + fmtSigned(chg, 2, '%') + '</span>') +
+      focusChangeHtml(ci) +
       (focusNxtLabel ? '<span class="fnxt">● ' + esc(focusNxtLabel) + '</span>' : '');
   }
 

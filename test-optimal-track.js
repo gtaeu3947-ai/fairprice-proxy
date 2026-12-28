@@ -183,6 +183,12 @@ function axisFixture(labels) {
     optSrc.includes('axisBadges') && optSrc.includes('data-axis=') && optSrc.includes('milestoneHtml') &&
     optSrc.includes('거래일 경과') && optSrc.includes('KODEX 200 대비') && optSrc.includes('나스닥100 대비') &&
     optSrc.includes('포착 ') && optSrc.includes('→ 현재 '));
+  check('optimal.html — 추적 카드 오늘(전일 대비) 등락 칩 trk-today · /api/realtime 50코드 배치 · 누적 수익률과 분리 · 실패 시 생략',
+    optSrc.includes("todayChangeChipHtml(rtQuoteFor(e.code), 'trk-today')") && optSrc.includes('trk-today-row') &&
+    optSrc.includes("api/realtime?codes=") && optSrc.includes('for (var i = 0; i < codes.length; i += 50)') &&
+    optSrc.includes('포착일 대비 누적 수익률과 별개') && optSrc.includes('function loadRealtime()') &&
+    optSrc.includes('function refreshAll(withRefresh)') && optSrc.includes("if (chg === null) return null;") &&
+    shellCss.includes('--kr-up-fg:#D70015') && shellCss.includes('--kr-down-fg:#0066CC') && shellCss.includes('--kr-flat-fg:#6E6E73'));
   check('optimal.html — 모바일 390px 대응 CSS (560px 1열·2열 KPI · overflow-wrap:anywhere · min-width:0)',
     optSrc.includes('@media (max-width:560px)') && optSrc.includes('.trk-kpis{grid-template-columns:repeat(2,minmax(0,1fr))') &&
     optSrc.includes('.trk-list{grid-template-columns:minmax(0,1fr)}') && optSrc.includes('overflow-wrap:anywhere') && optSrc.includes('min-width:0'));

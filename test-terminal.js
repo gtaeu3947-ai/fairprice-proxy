@@ -182,6 +182,14 @@ function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
   const shellJs = fs.readFileSync(path.join(__dirname, 'public', 'terminal-shell.js'), 'utf8');
   check('terminal.html 존재·FairPrice Terminal 브랜드', termSrc.includes('FairPrice Terminal'));
   check('terminal.html이 공통 셸 CSS·JS를 사용', termSrc.includes('<link rel="stylesheet" href="terminal-shell.css">') && termSrc.includes('<script src="terminal-shell.js"></script>') && termSrc.includes('id="shellRoot"'));
+  check('현재가 전일 대비 등락 — 금액+등락률 · 상승 빨강/하락 파랑/보합 회색 · focus 헤더 동일 · 누락/보합 안전',
+    termSrc.includes('function quoteChangeInfo(lq, price, prev)') && termSrc.includes('function quoteChangeHtml(info)') && termSrc.includes('function focusChangeHtml(info)') &&
+    termSrc.includes('quoteChangeHtml(ci)') && termSrc.includes('focusChangeHtml(ci)') && termSrc.includes("<span class=\"qc-lbl\">전일 대비</span>") &&
+    termSrc.includes("<b class=\"qc-amt\">") && termSrc.includes('kr-up') && termSrc.includes('kr-down') && termSrc.includes('kr-flat') &&
+    termCss.includes('--kr-up-fg:#D70015') && termCss.includes('--kr-down-fg:#0066CC') && termCss.includes('--kr-flat-fg:#6E6E73') &&
+    termCss.includes('--kr-up-fg:#FF453A') && termCss.includes('--kr-down-fg:#0A84FF') &&
+    termCss.includes('.quote-chg{') && termCss.includes('.quote-chg.kr-up{') && termCss.includes('.quote-chg.kr-down{') && termCss.includes('.quote-chg.kr-flat{') &&
+    termCss.includes('.focus-title .fchg.kr-up{') && termCss.includes('.focus-title .fchg.kr-down{'));
   [
     ['MARKET PULSE', 'MARKET PULSE'], ['WATCH GRID', 'WATCH GRID'], ['INTRADAY SIGNALS', 'INTRADAY SIGNALS'],
     ['REGIME MATRIX', 'REGIME MATRIX'], ['SCENARIO LAB', 'SCENARIO LAB'], ['FUNDAMENTALS', 'FUNDAMENTALS'],

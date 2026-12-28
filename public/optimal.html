@@ -118,6 +118,16 @@
   .trk-bench b.r{color:var(--red2)}
   .trk-mile{display:flex;gap:5px;flex-wrap:wrap;min-width:0}
   .trk-mile span{display:inline-flex;align-items:center;font:600 10.5px/1.4 var(--font);padding:2px 7px;border-radius:8px;background:var(--surface);border:1px solid var(--line);color:var(--ink2);font-variant-numeric:tabular-nums;word-break:keep-all;max-width:100%}
+  /* 오늘(전일 대비) 등락 — 한국식 색(상승 빨강·하락 파랑·보합 회색), 포착일 이후 누적 수익률(.trk-ret)과 분리 표시 */
+  .trk-today-row{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+  .trk-today,.optchg{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;max-width:100%;border:1px solid transparent;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.35;word-break:keep-all}
+  .trk-today{font:600 11px/1.35 var(--font);padding:2px 8px;border-radius:8px}
+  .optchg{font:600 10.5px/1.35 var(--font);padding:1px 6px;border-radius:6px}
+  .trk-today .tt-lbl,.optchg .tt-lbl{font-size:10px;font-weight:700;opacity:.85}
+  .trk-today b,.optchg b{font-weight:700;color:inherit}
+  .trk-today.kr-up,.optchg.kr-up{background:var(--kr-up-bg);border-color:var(--kr-up-bd);color:var(--kr-up-fg)}
+  .trk-today.kr-down,.optchg.kr-down{background:var(--kr-down-bg);border-color:var(--kr-down-bd);color:var(--kr-down-fg)}
+  .trk-today.kr-flat,.optchg.kr-flat{background:var(--kr-flat-bg);border-color:var(--kr-flat-bd);color:var(--kr-flat-fg)}
   @media (max-width:1024px){
     .optsubgrid{grid-template-columns:minmax(0,1fr);padding:4px 10px 12px;gap:10px}
     .opt-wrap{padding:10px 10px 0}
@@ -138,6 +148,8 @@
     .trk-kpi .v{font-size:16px}
     .trk-list{grid-template-columns:minmax(0,1fr)}
     .trk-ret{font-size:18px}
+    .trk-today{font-size:10.5px;padding:2px 7px}
+    .optchg{font-size:10px;padding:1px 5px}
   }
 </style>
 </head>
@@ -330,6 +342,7 @@
         '<div class="optscore"><span class="num">' + fmtScore(score) + '</span><small>/100점</small></div>' +
         '<div class="optmeta">' +
           '<span class="price">현재가 ' + fmtNum(r.price) + '</span>' +
+          todayChangeChipHtml(rtQuoteFor(r.code), 'optchg') +
           '<span class="fair">적정가 ' + fmtNum(r.fairPrice) + ' · 괴리율 ' + fmtGap(r.gapPct) + '</span>' +
         '</div>' +
       '</div>' +
@@ -428,6 +441,87 @@
     window.location.href = 'terminal.html?code=' + encodeURIComponent(code) + '&preset=optimal';
   }
 
+  /* ── 오늘(전일 대비) 등락 — /api/realtime 배치 조회(최대 50코드씩)로 매 갱신 때 채운다 ──
+     실패하거나 값이 없으면 기존 카드·누적 수익률은 그대로 두고 오늘 등락 칩만 조용히 생략한다. */
+  var rt = { items: {}, asOf: null, marketStatus: null, loading: false, seq: 0, err: null };
+  function rtQuoteFor(code){ return rt.items[String(code || '').toUpperCase()] || null; }
+  function todayChangeInfo(q){
+    if (!q) return null;
+    var chg = num(q.changePct);
+    if (chg === null) return null;
+    var amt = num(q.change);
+    var px = num(q.price);
+    if (amt === null && px !== null && px > 0 && chg !== 0 && (1 + chg / 100) > 0) amt = px - px / (1 + chg / 100);
+    var dir = chg > 0 ? 'up' : (chg < 0 ? 'down' : 'flat');
+    return { chg: chg, amt: amt === null ? null : Math.round(amt), dir: dir, nxt: !!q.isNxtActive, sessionLabel: q.sessionLabel || null };
+  }
+  function todayToneCls(info){ return info.dir === 'up' ? 'kr-up' : (info.dir === 'down' ? 'kr-down' : 'kr-flat'); }
+  function todayAria(info){
+    var amtTxt = info.amt === null ? '' : Math.abs(info.amt).toLocaleString('ko-KR') + '원 ';
+    return '전일 종가 대비 오늘 ' + amtTxt + (info.dir === 'up' ? '상승 ' : (info.dir === 'down' ? '하락 ' : '보합 ')) + fmtPct(info.chg) + (info.nxt ? ' (' + (info.sessionLabel || 'NXT') + ' 기준)' : '');
+  }
+  function todayChangeChipHtml(q, cls){
+    var info = todayChangeInfo(q);
+    if (!info) return '';
+    var arrow = info.dir === 'up' ? '▲' : (info.dir === 'down' ? '▼' : '');
+    var amtTxt = info.amt === null ? '' : Math.abs(info.amt).toLocaleString('ko-KR') + '원 ';
+    return '<span class="' + cls + ' ' + todayToneCls(info) + '" title="' + esc(todayAria(info) + ' · 포착일 대비 누적 수익률과 별개') + '" aria-label="' + esc(todayAria(info)) + '">' +
+      '<span class="tt-lbl">오늘</span>' +
+      '<b class="num">' + (arrow ? arrow + ' ' : '') + amtTxt + '(' + fmtPct(info.chg) + ')</b>' +
+    '</span>';
+  }
+  function realtimeCodes(){
+    var codes = [], seen = {};
+    var add = function(c){
+      c = String(c || '').toUpperCase();
+      if (!/^[0-9A-Z]{6}$/.test(c) || seen[c]) return;
+      seen[c] = true; codes.push(c);
+    };
+    var entries = (track.payload && Array.isArray(track.payload.entries)) ? track.payload.entries : [];
+    entries.forEach(function(e){ add(e && e.code); });
+    var results = (state.payload && Array.isArray(state.payload.results)) ? state.payload.results : [];
+    results.forEach(function(r){ add(r && r.code); });
+    return codes;
+  }
+  function loadRealtime(){
+    var codes = realtimeCodes();
+    if (!codes.length) return Promise.resolve();
+    var my = ++rt.seq;
+    rt.loading = true;
+    var chunks = [];
+    for (var i = 0; i < codes.length; i += 50) chunks.push(codes.slice(i, i + 50));
+    var merged = {}, latest = null;
+    return chunks.reduce(function(p, chunk){
+      return p.then(function(){
+        return fetch('api/realtime?codes=' + encodeURIComponent(chunk.join(',')), { cache: 'no-store' }).then(function(r){
+          return r.text().then(function(t){
+            var j = null; try { j = JSON.parse(t); } catch (e) {}
+            if (!r.ok) throw new Error((j && j.error) ? j.error : ('HTTP ' + r.status));
+            if (!j) throw new Error('JSON 응답이 아닙니다');
+            return j;
+          });
+        }).then(function(j){
+          var items = (j && j.items) || {};
+          Object.keys(items).forEach(function(k){ merged[String(k).toUpperCase()] = items[k]; });
+          latest = j;
+        });
+      });
+    }, Promise.resolve()).then(function(){
+      if (my !== rt.seq) return;
+      rt.items = merged;
+      rt.asOf = (latest && latest.asOf) || null;
+      rt.marketStatus = (latest && latest.marketStatus) || null;
+      rt.err = null;
+      rt.loading = false;
+      renderTrack();
+      render();
+    }).catch(function(e){
+      if (my !== rt.seq) return;
+      rt.err = (e && e.message) ? e.message : String(e);
+      rt.loading = false;
+    });
+  }
+
   /* ── 실전 성과 추적 (포워드 테스트) ── */
   var track = { payload: null, err: null, loading: true };
 
@@ -472,7 +566,9 @@
     var ms = e.milestones || {};
     var mileHtml = (ms.m1 || ms.m3) ? '<div class="trk-mile">' + milestoneHtml(ms.m1) + milestoneHtml(ms.m3) + '</div>' : '';
     var sameDate = e.lastCapturedDate && e.lastCapturedDate !== e.capturedDate;
-    return '<article class="trk-item" data-code="' + esc(e.code) + '" role="button" tabindex="0" aria-label="' + esc((e.name || e.code) + ' 포착 ' + (e.capturedDate || '') + ', 현재 수익률 ' + fmtPct(ret) + ', 터미널에서 열기') + '">' +
+    var todayInfo = todayChangeInfo(rtQuoteFor(e.code));
+    var todayHtml = todayChangeChipHtml(rtQuoteFor(e.code), 'trk-today');
+    return '<article class="trk-item" data-code="' + esc(e.code) + '" role="button" tabindex="0" aria-label="' + esc((e.name || e.code) + ' 포착 ' + (e.capturedDate || '') + ', 현재 수익률 ' + fmtPct(ret) + (todayInfo ? ', ' + todayAria(todayInfo) : '') + ', 터미널에서 열기') + '">' +
       '<div class="trk-top">' +
         '<div class="trk-name"><b>' + esc(e.name || e.code) + '</b><span class="code">' + esc(e.code) + '</span></div>' +
         matchBadge(e.matchCount) +
@@ -482,6 +578,7 @@
         '<span class="trk-price">포착 ' + fmtWon(e.capturePrice) + ' → 현재 ' + fmtWon(e.currentPrice) + '</span>' +
         '<span class="trk-days">' + (num(e.elapsedDays) === null ? '—' : Math.round(e.elapsedDays) + '거래일 경과') + '</span>' +
       '</div>' +
+      (todayHtml ? '<div class="trk-today-row">' + todayHtml + '</div>' : '') +
       '<div class="trk-bench">' +
         '<span>KODEX 200 대비 <b class="' + pctCls(e.excessKodex200Pct) + '">' + fmtPp(e.excessKodex200Pct) + '</b></span>' +
         '<span>나스닥100 대비 <b class="' + pctCls(e.excessNasdaq100Pct) + '">' + fmtPp(e.excessNasdaq100Pct) + '</b></span>' +
@@ -568,10 +665,12 @@
     if (card){ e.preventDefault(); openTerminal(card.getAttribute('data-code')); }
   });
 
-  window.addEventListener('terminal-shell:refresh', function(){ load(true); loadTrack(); });
-  load(false);
-  loadTrack();
-  setInterval(function(){ load(false); loadTrack(); }, 60000);
+  function refreshAll(withRefresh){
+    return Promise.all([load(withRefresh), loadTrack()]).then(function(){ return loadRealtime(); });
+  }
+  window.addEventListener('terminal-shell:refresh', function(){ refreshAll(true); });
+  refreshAll(false);
+  setInterval(function(){ refreshAll(false); }, 60000);
 })();
 </script>
 </body>

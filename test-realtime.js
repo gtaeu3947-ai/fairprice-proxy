@@ -518,6 +518,7 @@ async function http(method, p, headers) {
   {
     const wl = fs.readFileSync(path.join(__dirname, 'public', 'watchlist.html'), 'utf8');
     const term = fs.readFileSync(path.join(__dirname, 'public', 'terminal.html'), 'utf8');
+    const opt = fs.readFileSync(path.join(__dirname, 'public', 'optimal.html'), 'utf8');
     const css = fs.readFileSync(path.join(__dirname, 'public', 'terminal-shell.css'), 'utf8');
     const shell = fs.readFileSync(path.join(__dirname, 'public', 'terminal-shell.js'), 'utf8');
 
@@ -568,6 +569,16 @@ async function http(method, p, headers) {
     check('terminal-shell.css — NXT 프리/애프터 배지·앰버 펄스(livepill-term.nxt · nxtbadge · fnxt · rtPulseNxt)',
       css.includes('.livepill-term.nxt{') && css.includes('.livepill-term.nxt .dot{') &&
       css.includes('@keyframes rtPulseNxt') && css.includes('.symid .nxtbadge{') && css.includes('.focus-title .fnxt{'));
+    check('terminal.html — 현재가 전일 대비 등락(금액+등락률) · 한국식 색 토큰(--kr-up 빨강 · --kr-down 파랑 · --kr-flat 회색)',
+      term.includes('quoteChangeInfo(lq, price, prev)') && term.includes('quoteChangeHtml(ci)') && term.includes('focusChangeHtml(ci)') &&
+      term.includes('qc-amt') && term.includes('전일 대비') &&
+      css.includes('--kr-up-fg:#D70015') && css.includes('--kr-down-fg:#0066CC') && css.includes('--kr-flat-fg:#6E6E73') &&
+      css.includes('--kr-up-fg:#FF453A') && css.includes('--kr-down-fg:#0A84FF') && css.includes('.quote-chg{'));
+    check('optimal.html — 실전 성과 추적·종합 카드 오늘(전일 대비) 등락 · /api/realtime 배치 · 누적 수익률과 분리 · 실패 시 생략',
+      opt.includes("api/realtime?codes=") && opt.includes('function todayChangeInfo(q)') && opt.includes('function todayChangeChipHtml(q, cls)') &&
+      opt.includes('trk-today') && opt.includes('optchg') && opt.includes('포착일 대비 누적 수익률과 별개') &&
+      opt.includes('for (var i = 0; i < codes.length; i += 50)') && opt.includes('function refreshAll(withRefresh)') &&
+      opt.includes('.trk-today.kr-up,.optchg.kr-up{') && opt.includes('.trk-today.kr-down,.optchg.kr-down{'));
   }
 
   console.log('\n────────────────────────────────────────');

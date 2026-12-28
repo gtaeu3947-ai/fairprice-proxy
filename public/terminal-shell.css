@@ -35,6 +35,10 @@
   --scroll:rgba(0,0,0,0.20);
   --up-fg:#248A3D; --up-bg:rgba(52,199,89,0.14); --up-bd:rgba(52,199,89,0.30);
   --down-fg:#D70015; --down-bg:rgba(255,59,48,0.10); --down-bd:rgba(255,59,48,0.28);
+  /* 한국 증시 관례 등락 색 — 상승 빨강 · 하락 파랑 · 보합 회색 (현재가 전일 대비 표시 전용) */
+  --kr-up-fg:#D70015; --kr-up-bg:rgba(255,59,48,0.10); --kr-up-bd:rgba(255,59,48,0.28);
+  --kr-down-fg:#0066CC; --kr-down-bg:rgba(0,122,255,0.10); --kr-down-bd:rgba(0,122,255,0.24);
+  --kr-flat-fg:#6E6E73; --kr-flat-bg:rgba(142,142,147,0.12); --kr-flat-bd:rgba(142,142,147,0.26);
   --fair-fg:#007AFF; --fair-bg:rgba(0,122,255,0.10); --fair-bd:rgba(0,122,255,0.24);
   --warn-fg:#C93400; --warn-bg:rgba(255,149,0,0.12); --warn-bd:rgba(255,149,0,0.30);
   --violet-fg:#5E5CE6; --violet-bg:rgba(94,92,230,0.12);
@@ -96,6 +100,10 @@ html[data-theme="dark"]{
   --scroll:rgba(255,255,255,0.24);
   --up-fg:#30D158; --up-bg:rgba(48,209,88,0.16); --up-bd:rgba(48,209,88,0.30);
   --down-fg:#FF453A; --down-bg:rgba(255,69,58,0.14); --down-bd:rgba(255,69,58,0.30);
+  /* 한국 증시 관례 등락 색 (다크) — 상승 빨강 · 하락 파랑 · 보합 회색 */
+  --kr-up-fg:#FF453A; --kr-up-bg:rgba(255,69,58,0.16); --kr-up-bd:rgba(255,69,58,0.32);
+  --kr-down-fg:#0A84FF; --kr-down-bg:rgba(10,132,255,0.16); --kr-down-bd:rgba(10,132,255,0.32);
+  --kr-flat-fg:#98989D; --kr-flat-bg:rgba(142,142,147,0.18); --kr-flat-bd:rgba(142,142,147,0.30);
   --fair-fg:#0A84FF; --fair-bg:rgba(10,132,255,0.14); --fair-bd:rgba(10,132,255,0.30);
   --warn-fg:#FF9F0A; --warn-bg:rgba(255,159,10,0.14); --warn-bd:rgba(255,159,10,0.32);
   --violet-fg:#BF5AF2; --violet-bg:rgba(191,90,242,0.16);
@@ -145,6 +153,7 @@ button{font-family:inherit}
 a{color:inherit}
 .num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
 .g{color:var(--green2)} .r{color:var(--red2)} .amber{color:var(--amber)} .cyan{color:var(--cyan)} .mut{color:var(--ink3)}
+.kr-up{color:var(--kr-up-fg)} .kr-down{color:var(--kr-down-fg)} .kr-flat{color:var(--kr-flat-fg)}
 .hide{display:none !important}
 
 /* ── 상단 바 (Vibrancy) ── */
@@ -402,6 +411,14 @@ a{color:inherit}
 .metric .mv{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;margin-top:3px}
 .metric b{font-size:18px;font-weight:700;line-height:1.2;letter-spacing:-.02em}
 .metric .chg{font-size:11.5px;font-weight:600}
+/* 현재가 전일 대비 등락 — 라벨 + 삼각형 + 금액 + (등락률), 한국식 색상. 좁은 카드에서는 자연스럽게 줄바꿈 */
+.quote-chg{display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 5px;margin-top:3px;min-width:0;font:700 11.5px/1.35 var(--font);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.quote-chg .qc-lbl{font-size:9.5px;font-weight:600;letter-spacing:0;color:var(--ink3);white-space:nowrap}
+.quote-chg .qc-val{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:1px 3px;min-width:0}
+.quote-chg .qc-arrow{font-style:normal;font-size:10px;line-height:1;flex:none}
+.quote-chg .qc-amt,.quote-chg .qc-pct{font-size:11.5px;font-weight:700;white-space:nowrap}
+.quote-chg.kr-up{color:var(--kr-up-fg)} .quote-chg.kr-down{color:var(--kr-down-fg)} .quote-chg.kr-flat{color:var(--kr-flat-fg)}
+.metric-price .live-row{margin-top:3px;line-height:1.2}
 .metric em{font-style:normal;font-size:10.5px;color:var(--ink3)}
 
 /* ── 차트 ── */
@@ -698,7 +715,9 @@ body.focus-open #chartCanvas{touch-action:none}
 .focus-title .fname{font-size:18px;font-weight:700;letter-spacing:-.02em;color:var(--ink)}
 .focus-title .fcode{font-size:12px;font-weight:600;color:var(--ink3);font-variant-numeric:tabular-nums}
 .focus-title .fprice{font-size:19px;font-weight:700;letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums}
-.focus-title .fchg{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.focus-title .fchg{display:inline-flex;align-items:baseline;gap:4px;flex-wrap:wrap;min-width:0;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.focus-title .fchg .fc-lbl{font-size:10.5px;font-weight:600;color:var(--ink3)}
+.focus-title .fchg.kr-up{color:var(--kr-up-fg)} .focus-title .fchg.kr-down{color:var(--kr-down-fg)} .focus-title .fchg.kr-flat{color:var(--kr-flat-fg)}
 .focus-title .g{color:var(--up-fg)} .focus-title .r{color:var(--down-fg)}
 .focus-close{
   flex:0 0 auto;width:36px;height:36px;border:0;border-radius:50%;
@@ -898,6 +917,8 @@ html[data-theme="dark"] .charttip{box-shadow:0 10px 28px rgba(0,0,0,0.55),0 1px 
 @media (max-width:560px){
   .metric{padding:8px 10px}
   .metric b{font-size:15px}
+  .quote-chg{gap:1px 4px}
+  .quote-chg .qc-amt,.quote-chg .qc-pct{font-size:11px}
   .symid h1{font-size:19px}
   .labgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
   .labout{grid-template-columns:repeat(2,minmax(0,1fr))}
