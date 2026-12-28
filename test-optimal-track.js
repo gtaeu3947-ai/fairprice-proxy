@@ -205,6 +205,10 @@ function axisFixture(labels) {
     optSrc.includes('<div class="trk-scores">') && optSrc.includes('trk-score-arrow') && optSrc.includes('<small>/100점</small>') &&
     optSrc.includes('scoreHtml +') && optSrc.includes('matchBadge(e.matchCount)') &&
     optSrc.includes('if (track.payload) renderTrack();'));
+  check('optimal.html — 추적 카드에도 거래대금 한 줄(오늘·평균 있을 때만) · avgTradingValue20d·tvHtml · 기존 점수 행·오늘 칩 유지',
+    optSrc.includes("turnoverRowHtml({ today: rtTradingValueFor(e.code), avg: e.avgTradingValue20d, days: e.avgTradingValueDays }, 'trk')") &&
+    optSrc.includes('tvHtml +') && optSrc.includes("todayChangeChipHtml(rtQuoteFor(e.code), 'trk-today')") &&
+    optSrc.includes('trackScoreRowHtml(e)') && optSrc.includes('.trk-item .opttv-row{background:var(--surface);border:1px solid var(--line)}'));
   check('optimal.html — 가짜 숫자 없음(Math.random 미사용) · 데이터 없음 표기',
     !/Math\.random/.test(optSrc) && optSrc.includes("if (n === null) return '—'"));
 
@@ -411,6 +415,17 @@ function axisFixture(labels) {
       tB.elapsedDays === 70 && tB.currentPrice === barsB[LAST_IDX].close && tB.returnPct === expRetB &&
       tB.excessKodex200Pct === round2(expRetB - expKdB) && tB.excessNasdaq100Pct === round2(expRetB - expNqB),
       { tB: { el: tB.elapsedDays, ret: tB.returnPct, exK: tB.excessKodex200Pct, exN: tB.excessNasdaq100Pct }, exp: { expRetB, expKdB, expNqB } });
+
+    const tvDoneA = barsForCode('005930').filter(b => b.date < server.kstDate());
+    const tvDoneB = barsForCode('373220').filter(b => b.date < server.kstDate());
+    const expTvAvgA = Math.round(tvDoneA.slice(-20).reduce((a, b) => a + b.close * b.volume, 0) / 20);
+    const expTvAvgB = Math.round(tvDoneB.slice(-20).reduce((a, b) => a + b.close * b.volume, 0) / 20);
+    check('추적 항목에 평균 거래대금 — avgTradingValue20d(최근 완료 20거래일 종가×거래량 근사) · days 20 · basis · 오늘 봉 제외',
+      tA.avgTradingValue20d === expTvAvgA && tB.avgTradingValue20d === expTvAvgB &&
+      tA.avgTradingValueDays === 20 && tB.avgTradingValueDays === 20 &&
+      tA.avgTradingValueBasis === 'close_x_volume' && tB.avgTradingValueBasis === 'close_x_volume' &&
+      tA.avgTradingValueTo === DATES[LAST_IDX] && tA.avgTradingValueFrom === DATES[LAST_IDX - 19],
+      { a: { got: tA.avgTradingValue20d, exp: expTvAvgA, days: tA.avgTradingValueDays, to: tA.avgTradingValueTo }, b: { got: tB.avgTradingValue20d, exp: expTvAvgB } });
 
     const mA1 = tA.milestones.m1;
     const expM1A = pct(barsA[idxA + 20].close, capA);

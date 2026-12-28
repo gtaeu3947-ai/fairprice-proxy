@@ -78,6 +78,7 @@ function makeStockDatum(code) {
     fluctuationsRatio: String(pct), fluctuationsRatioRaw: String(pct),
     compareToPreviousPrice: { code: change > 0 ? '2' : (change < 0 ? '5' : '3'), name: change > 0 ? 'RISING' : (change < 0 ? 'FALLING' : 'UNCHANGED') },
     accumulatedTradingVolume: fmtComma(vol), accumulatedTradingVolumeRaw: String(vol),
+    accumulatedTradingValue: fmtComma(price * vol), accumulatedTradingValueRaw: String(price * vol),
     marketStatus: status, localTradedAt: o.localTradedAt || '2026-12-21T13:27:45.406+09:00',
     openPrice: o.openPrice, highPrice: o.highPrice, lowPrice: o.lowPrice,
   };
@@ -169,6 +170,13 @@ async function http(method, p, headers) {
     check('주식 005930 — 이름·현재가·전일대비·등락률·거래량·상승 방향·assetType stock',
       sam && sam.code === '005930' && sam.name === '삼성전자' && sam.price === 182100 && sam.change === 4000 &&
       near(sam.changePct, 2.25) && sam.volume === 10601659 && sam.direction === 'up' && sam.assetType === 'stock' && sam.marketStatus === 'OPEN', sam);
+    check('주식 005930 — krxTradingValue: 최상위 accumulatedTradingValueRaw(실값) 그대로 (거래대금 실값)',
+      sam && sam.krxTradingValue === 182100 * 10601659 && sam.integrated === null && sam.overTradingValue === null, sam && { tv: sam.krxTradingValue, exp: 182100 * 10601659 });
+    const tvText = server.parseNaverRealtimeItems({
+      datas: [{ itemCode: '000002', stockName: '텍스트대금', closePrice: '10,000', closePriceRaw: '10000', compareToPreviousClosePrice: '0', fluctuationsRatio: '0', accumulatedTradingVolume: '1,000', accumulatedTradingVolumeRaw: '1000', accumulatedTradingValue: '1조 4,796억', marketStatus: 'OPEN', localTradedAt: '2026-12-28T13:27:10+09:00' }],
+      time: '20261228132710',
+    }, 'stock').items['000002'];
+    check('krxTradingValue — 원시값 없이 표시 문자열만 "1조 4,796억" → 1,479,600,000,000원 환산', tvText && tvText.krxTradingValue === 1479600000000, tvText && tvText.krxTradingValue);
     const etf1 = parsed.items['133690'];
     check('ETF 133690 — assetType etf (주요 ETF 목록)', etf1 && etf1.assetType === 'etf' && etf1.name === 'TIGER 미국나스닥100', etf1);
     const etf2 = parsed.items['0162Z0'];
@@ -189,6 +197,7 @@ async function http(method, p, headers) {
       kospi.volume === 135272000 && kospi.direction === 'up' && kospi.assetType === 'index' && kospi.name === '코스피', kospi);
     const kosdaq = ip.items.KOSDAQ;
     check('지수 KOSDAQ — 이름 코스닥 · assetType index', kosdaq && kosdaq.name === '코스닥' && kosdaq.assetType === 'index' && kosdaq.price === 757.74, kosdaq);
+    check('지수 KOSPI — 거래대금 없음 → krxTradingValue null (가짜 0원 아님)', kospi && kospi.krxTradingValue === null, kospi && kospi.krxTradingValue);
 
     // 표시용 문자열만 있는 응답(원시 필드 없음) 폴백 + 보합
     const fallback = server.parseNaverRealtimeItems({
@@ -286,6 +295,8 @@ async function http(method, p, headers) {
     check('item 필드 — code·name·price·change·changePct·volume·direction·assetType',
       ['code', 'name', 'price', 'change', 'changePct', 'volume', 'direction', 'assetType'].every(k => Object.prototype.hasOwnProperty.call(j1.items['005930'], k)) &&
       j1.items['005930'].price === 182100 && j1.items['KOSPI'].assetType === 'index' && j1.items['KOSDAQ'].price === 757.74, j1.items['005930']);
+    check('/api/realtime item — krxTradingValue 실값 노출(주식) · 지수는 null',
+      j1.items['005930'].krxTradingValue === 182100 * 10601659 && j1.items['KOSPI'].krxTradingValue === null, { st: j1.items['005930'].krxTradingValue, idx: j1.items['KOSPI'].krxTradingValue });
 
     const callsBefore = upstreamCalls.length;
     const r2 = await http('GET', '/api/realtime?codes=KOSDAQ,KOSPI,000660,005930');
@@ -367,6 +378,8 @@ async function http(method, p, headers) {
     check('PRE_MARKET (삼성전자) — KRX 정규장 값 보존: krxPrice 185,600 · krxChange 0 · krxMarketStatus PREOPEN · marketStatus PREOPEN(유지)',
       sam && sam.krxPrice === 185600 && sam.krxChange === 0 && sam.krxChangePct === 0 && sam.krxMarketStatus === 'PREOPEN' &&
       sam.marketStatus === 'PREOPEN' && sam.tradedAt === '2026-12-22T08:13:19.242906+09:00' && sam.krxTradedAt === '2026-12-22T08:13:19.242+09:00', sam);
+    check('PRE_MARKET (삼성전자) — KRX 거래대금 없음(장전 "-") → krxTradingValue null, NXT 통합 거래대금은 integrated.tradingValue 보존',
+      sam && sam.krxTradingValue === null && sam.integrated && sam.integrated.tradingValue === 114400000000 && sam.overTradingValue === 114400000000, sam && { krxTv: sam.krxTradingValue, intTv: sam.integrated && sam.integrated.tradingValue });
     check('PRE_MARKET (삼성전자) — integratedPriceInfo 통합 OHLCV·통합가·거래대금',
       sam && sam.integrated && sam.integrated.open === 183000 && sam.integrated.high === 184900 && sam.integrated.low === 182500 &&
       sam.integrated.volume === 620913 && sam.integrated.tradingValue === 114400000000 && sam.integratedPrice === 184800, sam && sam.integrated);

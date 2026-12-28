@@ -4650,20 +4650,31 @@ function naverPollingTimeToIso(t) {
  * 정리한다. KRX 정규장이 OPEN일 때는 KRX 체결가를 그대로 쓰고, KRX가 PREOPEN/CLOSE 등
  * 정규장 밖일 때 NXT overMarketStatus가 OPEN이고 overPrice가 있으면 NXT 체결가를
  * 활성 표시가(isNxtActive)로 올린다. KRX 값은 krx* 필드에 그대로 보존한다. */
-/** 거래대금 원시값(원) → 숫자. 원시값이 없으면 "1,144억" 같은 한글 단위 문자열을 원으로 환산한다. */
+/** 거래대금 원시값(원) → 숫자. 원시값이 없으면 "1,144억"·"1조 4,796억" 같은 한글 단위 문자열을 원으로 환산한다. */
 function toWonAmount(raw, text) {
   if (raw != null && String(raw).trim() !== '') {
     const n = toNum(raw);
     if (n != null) return n;
   }
   if (text == null) return null;
-  const s = String(text).replace(/\s|,/g, '');
-  const m = s.match(/^(-?[\d.]+)(조|억|만)?원?$/);
-  if (!m) return null;
-  const base = parseFloat(m[1]);
-  if (!isFinite(base)) return null;
-  const mult = m[2] === '조' ? 1e12 : (m[2] === '억' ? 1e8 : (m[2] === '만' ? 1e4 : 1));
-  return base * mult;
+  let s = String(text).replace(/\s|,|\u00a0/g, '');
+  if (!s) return null;
+  let sign = 1;
+  if (s[0] === '-') { sign = -1; s = s.slice(1); }
+  s = s.replace(/원$/, '');
+  if (!s) return null;
+  // "1조4,796억"처럼 단위가 여러 개 붙은 문자열도 각 구간을 합산한다(네이버 실시간 시세 표시값 형식).
+  const MULT = { '조': 1e12, '억': 1e8, '만': 1e4 };
+  const re = /(\d+(?:\.\d+)?)(조|억|만)?/g;
+  let total = 0, matched = 0, consumed = '';
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    total += parseFloat(m[1]) * (m[2] ? MULT[m[2]] : 1);
+    matched++;
+    consumed += m[0];
+  }
+  if (!matched || consumed !== s) return null;
+  return sign * total;
 }
 
 function parseNaverOverMarket(d) {
@@ -4756,6 +4767,8 @@ function parseNaverRealtimeItems(json, kind) {
       krxChangePct = prev > 0 ? (krxChange / prev) * 100 : 0;
     }
     const krxVolume = toNum(d.accumulatedTradingVolumeRaw != null ? d.accumulatedTradingVolumeRaw : d.accumulatedTradingVolume);
+    // KRX 정규장 누적 거래대금(원) — 네이버 실시간 폴링 최상위 accumulatedTradingValueRaw(실값). 없으면 null.
+    const krxTradingValue = toWonAmount(d.accumulatedTradingValueRaw, d.accumulatedTradingValue);
     const krxStatus = d.marketStatus ? String(d.marketStatus).toUpperCase() : null;
     const krxTradedAt = d.localTradedAt || null;
     const over = isIndex ? null : parseNaverOverMarket(d);
@@ -4785,6 +4798,9 @@ function parseNaverRealtimeItems(json, kind) {
       change,
       changePct,
       volume: vol == null ? null : vol,
+      // 오늘 거래대금(원) — KRX 정규장 누적 거래대금 실값(네이버 최상위 accumulatedTradingValueRaw).
+      // NXT 통합 거래대금은 integrated.tradingValue, NXT 단독은 overTradingValue를 쓴다.
+      krxTradingValue: krxTradingValue == null ? null : krxTradingValue,
       direction,
       open: open == null ? null : open,
       high: high == null ? null : high,
@@ -4978,6 +4994,7 @@ const OPTIMAL_REFRESH_COOLDOWN_MS = 3 * 60 * 1000;
 const OPTIMAL_MAX_STOCKS = 30;
 const OPTIMAL_WATCHLIST_MAX = 12;   // 종합 스캔에 넣는 관심종목 몫 상한(섹터별 라운드로빈)
 const OPTIMAL_BARS = 180;
+const OPTIMAL_TURNOVER_DAYS = 20;   // 평균 거래대금 기준 거래일 수(최근 완료된 최대 20거래일)
 const OPTIMAL_CONCURRENCY = 4;
 let optimalCache = null;
 let optimalBuiltAt = 0;
@@ -5067,6 +5084,51 @@ function pickOptimalUniverse(watchSource, state, max) {
   return out;
 }
 
+/**
+ * 일봉(오름차순)에서 최근 완료된 최대 days거래일의 일평균 거래대금(원)을 계산한다.
+ *  · 일봉 API(네이버 차트)는 날짜·OHLC·거래량만 주고 일별 거래대금 필드가 없으므로
+ *    일별 거래대금 = 종가 × 거래량 (근사, basis 'close_x_volume')으로 계산한다.
+ *  · 오늘(KST) 날짜 봉은 장중 미완성 봉일 수 있어 제외하고, 그 이전에 완료된 봉만 쓴다.
+ *  · 종가·거래량이 유효하지 않은 봉(0·null)은 건너뛴다. 쓸 봉이 없으면 null.
+ */
+function avgTradingValueFromBars(bars, opts) {
+  const maxDays = Math.max(1, Math.floor(Number(opts && opts.days) || OPTIMAL_TURNOVER_DAYS));
+  const today = (opts && opts.today) || kstDate();
+  const list = Array.isArray(bars) ? bars : [];
+  const picked = [];
+  for (let i = list.length - 1; i >= 0 && picked.length < maxDays; i--) {
+    const b = list[i];
+    if (!b) continue;
+    const date = String(b.date || '');
+    if (!date || date >= today) continue;   // 오늘(장중) 봉·미래 날짜 제외
+    const close = finitePosNum(b.close);
+    const vol = finitePosNum(b.volume);
+    if (close === null || vol === null) continue;
+    picked.push({ date, value: close * vol });
+  }
+  if (!picked.length) return null;
+  const sum = picked.reduce((a, x) => a + x.value, 0);
+  return {
+    avg: sum / picked.length,
+    days: picked.length,
+    requestedDays: maxDays,
+    fromDate: picked[picked.length - 1].date,
+    toDate: picked[0].date,
+    basis: 'close_x_volume',
+  };
+}
+
+/** 종합 결과·추적 항목에 붙일 평균 거래대금 필드(하위 호환 — 필드 추가만 한다). */
+function attachAvgTradingValue(target, bars, opts) {
+  const tv = avgTradingValueFromBars(bars, opts);
+  target.avgTradingValue20d = tv ? Math.round(tv.avg) : null;
+  target.avgTradingValueDays = tv ? tv.days : 0;
+  target.avgTradingValueBasis = tv ? tv.basis : null;
+  target.avgTradingValueFrom = tv ? tv.fromDate : null;
+  target.avgTradingValueTo = tv ? tv.toDate : null;
+  return target;
+}
+
 async function buildOptimalSignals() {
   const [watchSource, state] = await Promise.all([getWatchlistSource(), getIntradayState()]);
   const universe = pickOptimalUniverse(watchSource, state);
@@ -5098,6 +5160,7 @@ async function buildOptimalSignals() {
       price, fairPrice, flow, bars,
     });
     res.origin = item.origin;
+    attachAvgTradingValue(res, bars);   // 최근 완료 20거래일 평균 거래대금(종가×거래량 근사)
     if (chartR.status === 'rejected') {
       res.note = '일봉 조회 실패: ' + (chartR.reason && chartR.reason.message ? chartR.reason.message : String(chartR.reason));
     }
@@ -5448,7 +5511,7 @@ async function computeOptimalTrackView(log, opts) {
       milestones[m.key] = ms || null;
     }
 
-    return {
+    const view = {
       code: entry.code,
       name: entry.name || entry.code,
       capturedDate,
@@ -5474,6 +5537,8 @@ async function computeOptimalTrackView(log, opts) {
       status: 'tracking',
       note: !stockBars.length ? '일봉 데이터 없음' : null,
     };
+    attachAvgTradingValue(view, stockBars);   // 최근 완료 20거래일 평균 거래대금(종가×거래량 근사)
+    return view;
   });
 
   const graded = views.filter(v => v.returnPct !== null);
@@ -6894,5 +6959,6 @@ module.exports = {
   REALTIME_POLL_MS, REALTIME_CACHE_MS, REALTIME_MAX_CODES, REALTIME_INDEX_CODES,
   normalizeRealtimeCodes, realtimeAssetType, naverPollingTimeToIso, parseNaverRealtimeItems,
   pickMarketStatus, parseNaverOverMarket, parseNaverIntegratedPrice, resolveNxtSession, sessionLabelFor, summarizeNxtSession,
+  toWonAmount, avgTradingValueFromBars, attachAvgTradingValue, OPTIMAL_TURNOVER_DAYS,
   getRealtimeQuotes, __clearRealtimeCache() { realtimeCache.clear(); },
 };

@@ -35,6 +35,18 @@ function textRes(status, text) {
   };
 }
 function jsonRes(status, obj) { return textRes(status, JSON.stringify(obj)); }
+/** optimal.html 인라인 스크립트에서 `function name(...) {...}` 본문을 중괄호 짝으로 잘라 꺼낸다(단위 테스트용). */
+function extractInlineFn(src, name) {
+  const i = String(src).indexOf('function ' + name + '(');
+  if (i < 0) return null;
+  let depth = 0, started = false;
+  for (let k = i; k < src.length; k++) {
+    const ch = src[k];
+    if (ch === '{') { depth++; started = true; }
+    else if (ch === '}') { depth--; if (started && depth === 0) return src.slice(i, k + 1); }
+  }
+  return null;
+}
 
 /* ───────────── mock 일봉 시리즈 ───────────── */
 
@@ -150,6 +162,14 @@ const INTRADAY_STATE = {
   check('종목 카드 — 오늘(전일 대비) 등락 칩 optchg · /api/realtime 배치 · 한국식 색(상승 빨강/하락 파랑/보합 회색)',
     optSrc.includes("todayChangeChipHtml(rtQuoteFor(r.code), 'optchg')") && optSrc.includes("api/realtime?codes=") &&
     optSrc.includes('.optchg.kr-up') && optSrc.includes('.optchg.kr-down') && optSrc.includes('.optchg.kr-flat'));
+  check('종목 카드·추적 카드 — 거래대금 한 줄(오늘 KRX 실값 · 최근 N일 평균 · 평균 대비 배수 · 1억 미만 앰버 유동성 낮음) + 한국식 단위(만·억·조) + 근사 표기',
+    optSrc.includes('function fmtTradingValueKorean(won)') && optSrc.includes('function fmtTurnoverRatio(ratio)') &&
+    optSrc.includes('function turnoverRowHtml(o, cls)') && optSrc.includes('function rtTradingValueFor(code)') &&
+    optSrc.includes("turnoverRowHtml({ today: rtTradingValueFor(r.code), avg: r.avgTradingValue20d, days: r.avgTradingValueDays }, 'opt')") &&
+    optSrc.includes("turnoverRowHtml({ today: rtTradingValueFor(e.code), avg: e.avgTradingValue20d, days: e.avgTradingValueDays }, 'trk')") &&
+    optSrc.includes('q.krxTradingValue') && optSrc.includes('TV_LOW_THRESHOLD = 1e8') && optSrc.includes('유동성 낮음') &&
+    optSrc.includes('.opttv-row') && optSrc.includes('.opttv-row .tv-low') && optSrc.includes('var(--warn-bg)') && optSrc.includes('var(--warn-fg)') &&
+    optSrc.includes('일봉 종가×거래량 근사') && optSrc.includes('오늘 봉 제외') && optSrc.includes('KRX 정규장 누적 거래대금'));
   check('종목 클릭 → /terminal.html?code={코드}&preset=optimal 이동', optSrc.includes("'terminal.html?code=' + encodeURIComponent(code) + '&preset=optimal'") && optSrc.includes('openTerminal('));
   check('참고용 스크리닝 · 투자 권유 아님 안내 문구', optSrc.includes('투자 권유가 아닙니다') && optSrc.includes('참고용 스크리닝 기준') && optSrc.includes('수익 보장이 아닙니다'));
   check('모바일 390px 가로 넘침 방지 CSS — overflow-wrap:anywhere · min-width:0 · 1열 그리드', optSrc.includes('overflow-wrap:anywhere') && optSrc.includes('min-width:0') && optSrc.includes('grid-template-columns:minmax(0,1fr)') && optSrc.includes('@media (max-width:560px)') && optSrc.includes('max-width:100%'));
@@ -207,6 +227,38 @@ const INTRADAY_STATE = {
   const empty = CS.evaluateSignal({ code: '999999', name: '빈종목', price: null, fairPrice: null, flow: null, bars: [] });
   check('evaluateSignal — 데이터 없음/빈 봉일 때 예외 없이 0점·0/5·각 항목 fail', empty.totalScore === 0 && empty.matchCount === 0 && ['value', 'flow', 'wave', 'squeeze', 'trend'].every(k => empty.items[k].pass === false && empty.items[k].score === 0));
 
+  /* ══════════════ 2-2. 거래대금 표시 단위·곱수·행 렌더 단위 테스트(optimal.html 인라인 함수) ══════════════ */
+
+  console.log('\n[2-2] 거래대금 한국식 단위·평균 대비 배수·행 렌더 단위 테스트');
+  {
+    const fnNames = ['fmtTradingValueKorean', 'fmtTurnoverRatio', 'turnoverInfo', 'turnoverRowHtml'];
+    const fnCode = fnNames.map(n => extractInlineFn(optSrc, n));
+    check('optimal.html 인라인 거래대금 함수 4개 추출 가능', fnCode.every(t => typeof t === 'string' && t.length > 10), fnNames.filter((n, i) => !fnCode[i]));
+    const inlineNum = v => { if (v === null || v === undefined || v === '') return null; const n = Number(v); return isFinite(n) ? n : null; };
+    const inlineEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const TV = new Function('num', 'esc', 'var TV_LOW_THRESHOLD = 1e8;\n' + fnCode.join('\n') +
+      '\nreturn { fmtTradingValueKorean: fmtTradingValueKorean, fmtTurnoverRatio: fmtTurnoverRatio, turnoverInfo: turnoverInfo, turnoverRowHtml: turnoverRowHtml };')(inlineNum, inlineEsc);
+    const f = TV.fmtTradingValueKorean;
+    check('fmtTradingValueKorean — 1조 이상 "1.2조" · 100조 이상 "1,234조"', f(1.2e12) === '1.2조' && f(1.4796e12) === '1.5조' && f(1234e12) === '1,234조', [f(1.2e12), f(1.4796e12), f(1234e12)]);
+    check('fmtTradingValueKorean — 1억 이상 "12.3억" / "1,234억"', f(1.23e9) === '12.3억' && f(1.234e11) === '1,234억' && f(4.8e8) === '4.8억', [f(1.23e9), f(1.234e11), f(4.8e8)]);
+    check('fmtTradingValueKorean — 1억 미만 "8,500만" / "340만" / "0원" / "5,000원"', f(8.5e7) === '8,500만' && f(3.4e6) === '340만' && f(0) === '0원' && f(5000) === '5,000원', [f(8.5e7), f(3.4e6), f(0), f(5000)]);
+    check('fmtTradingValueKorean — 값 없음·음수·NaN → null(가짜 0원 금지)', f(null) === null && f(undefined) === null && f('') === null && f(-5) === null && f('abc') === null);
+    const r = TV.fmtTurnoverRatio;
+    check('fmtTurnoverRatio — 1 미만 0.25× · 1~10 2.3× · 10 이상 12× · 0/음수/null null', r(0.25) === '0.25×' && r(2.34) === '2.3×' && r(12.6) === '13×' && r(0) === null && r(-1) === null && r(null) === null, [r(0.25), r(2.34), r(12.6)]);
+    const both = TV.turnoverRowHtml({ today: 1.2e8, avg: 4.8e8, days: 20 }, 'opt');
+    check('turnoverRowHtml — 오늘 1.2억 · 20일 평균 4.8억 · 0.25× (1억 이상이라 유동성 낮음 없음)',
+      both.includes('opttv-row opt') && both.includes('>오늘<') && both.includes('1.2억') && both.includes('20일 평균') && both.includes('4.8억') &&
+      both.includes('>0.25×<') && both.includes('KRX 정규장 누적 실값') && both.includes('종가×거래량 근사') && !both.includes('유동성 낮음'), both);
+    const low = TV.turnoverRowHtml({ today: 3.4e6, avg: 8.5e7, days: 20 }, 'opt');
+    check('turnoverRowHtml — 평균 1억 미만이면 앰버 톤 "유동성 낮음" 배지 · 340만/8,500만 · 0.04×',
+      low.includes('tv-low') && low.includes('유동성 낮음') && low.includes('340만') && low.includes('8,500만') && low.includes('0.04×'), low);
+    const partialDays = TV.turnoverRowHtml({ today: null, avg: 1.2e12, days: 5 }, 'trk');
+    check('turnoverRowHtml — 오늘 값 없으면 오늘·배수·앞 구분점 생략 · 데이터 부족 시 "5일 평균" · 1.2조', partialDays.includes('5일 평균') && partialDays.includes('1.2조') && !partialDays.includes('>오늘<') && !partialDays.includes('tv-ratio') && !partialDays.includes('tv-sep'), partialDays);
+    const onlyToday = TV.turnoverRowHtml({ today: 8.5e7, avg: null, days: 0 }, 'trk');
+    check('turnoverRowHtml — 평균 없으면 평균 항목·배지 생략하고 오늘만 표시', onlyToday.includes('>오늘<') && onlyToday.includes('8,500만') && !onlyToday.includes('평균') && !onlyToday.includes('tv-low'), onlyToday);
+    check('turnoverRowHtml — 둘 다 없으면 빈 문자열(가짜 0원 표시 없음)', TV.turnoverRowHtml({ today: null, avg: null, days: 0 }, 'opt') === '' && TV.turnoverRowHtml({}, 'opt') === '');
+  }
+
   /* ══════════════ 3. 서버 기동 + /optimal.html · GET /api/optimal-signals ══════════════ */
 
   console.log('\n[3] GET /optimal.html · GET /api/optimal-signals');
@@ -216,6 +268,42 @@ const INTRADAY_STATE = {
   const realFetch = globalThis.fetch;
   const server = require('./server.js');
   const base = 'http://127.0.0.1:' + process.env.PORT;
+
+  {
+    console.log('\n[3-1] 거래대금 계산 단위 테스트 — toWonAmount · avgTradingValueFromBars · attachAvgTradingValue');
+    check('toWonAmount — 원시값 우선 · "1조 4,796억" 복합 단위 · "1,144억" · "340만" · "0원" · 무효 "-"/빈값 → null',
+      server.toWonAmount('1479569000000', '1조 4,796억') === 1479569000000 &&
+      server.toWonAmount(null, '1조 4,796억') === 1479600000000 &&
+      server.toWonAmount(null, '1,144억') === 114400000000 &&
+      server.toWonAmount(null, '2,730억') === 273000000000 &&
+      server.toWonAmount(null, '340만') === 3400000 &&
+      server.toWonAmount(null, '0원') === 0 &&
+      server.toWonAmount(null, '-') === null && server.toWonAmount(null, '') === null && server.toWonAmount(null, null) === null,
+      [server.toWonAmount(null, '1조 4,796억'), server.toWonAmount(null, '1,144억'), server.toWonAmount(null, '-')]);
+    const tvBars = [];
+    for (let i = 1; i <= 25; i++) tvBars.push({ date: '2026-11-' + String(i).padStart(2, '0'), close: 1000 * i, volume: 10 * i });
+    tvBars.push({ date: '2026-12-28', close: 99999, volume: 99999 });   // 오늘(장중) 봉 — 평균에서 제외
+    const tv1 = server.avgTradingValueFromBars(tvBars, { today: '2026-12-28' });
+    // 최근 완료 20거래일 = 11-06..11-25 (i=6..25): close×volume = 1000i × 10i = 10000·i²
+    const expSum = Array.from({ length: 20 }, (_, k) => 10000 * (6 + k) * (6 + k)).reduce((a, b) => a + b, 0);
+    check('avgTradingValueFromBars — 오늘 봉 제외 · 최근 완료 20거래일 종가×거래량 평균 · days 20 · 기간 · basis close_x_volume',
+      tv1 && tv1.days === 20 && tv1.avg === expSum / 20 && tv1.basis === 'close_x_volume' && tv1.fromDate === '2026-11-06' && tv1.toDate === '2026-11-25', tv1);
+    check('avgTradingValueFromBars — 오늘 날짜 봉을 오늘로 넣지 않음(오늘 봉 있으면 toDate가 어제 이전)', tv1.toDate < '2026-12-28');
+    const tv5 = server.avgTradingValueFromBars(tvBars.slice(0, 5), { today: '2026-12-28' });
+    check('avgTradingValueFromBars — 데이터 부족(5거래일) → 실제 보유 일수 5일 평균', tv5 && tv5.days === 5 && tv5.avg === (10000 * (1 + 4 + 9 + 16 + 25)) / 5 && tv5.fromDate === '2026-11-01' && tv5.toDate === '2026-11-05', tv5);
+    const tvBad = server.avgTradingValueFromBars([
+      { date: '2026-12-24', close: 1000, volume: 0 }, { date: '2026-12-25', close: null, volume: 100 }, { date: '2026-12-26', close: 2000, volume: 50 }, null,
+    ], { today: '2026-12-28' });
+    check('avgTradingValueFromBars — 거래량 0·종가 null 봉은 건너뛰고 유효 봉만 평균(days 1)', tvBad && tvBad.days === 1 && tvBad.avg === 100000 && tvBad.fromDate === '2026-12-26', tvBad);
+    check('avgTradingValueFromBars — 빈 배열·비배열 → null', server.avgTradingValueFromBars([], { today: '2026-12-28' }) === null && server.avgTradingValueFromBars(null) === null);
+    const att = server.attachAvgTradingValue({ code: '005930' }, tvBars, { today: '2026-12-28' });
+    check('attachAvgTradingValue — avgTradingValue20d(반올림 원)·avgTradingValueDays·basis·from·to 필드를 덧붙임',
+      att.code === '005930' && att.avgTradingValue20d === expSum / 20 && att.avgTradingValueDays === 20 && att.avgTradingValueBasis === 'close_x_volume' &&
+      att.avgTradingValueFrom === '2026-11-06' && att.avgTradingValueTo === '2026-11-25', att);
+    const attEmpty = server.attachAvgTradingValue({}, [], { today: '2026-12-28' });
+    check('attachAvgTradingValue — 봉 없음 → avgTradingValue20d null · days 0 · basis null(가짜 0 금지)',
+      attEmpty.avgTradingValue20d === null && attEmpty.avgTradingValueDays === 0 && attEmpty.avgTradingValueBasis === null && attEmpty.avgTradingValueFrom === null && attEmpty.avgTradingValueTo === null, attEmpty);
+  }
 
   const calls = { chart: 0, trend: 0, byCode: {} };
   let activeUp = 0, maxUpActive = 0;
@@ -304,6 +392,14 @@ const INTRADAY_STATE = {
     check('대상 종목 — 관심종목 3 + 저평가 신호/스냅샷 373220(LG에너지솔루션)', res.map(r => r.code).sort().join(',') === '000660,005930,207940,373220' && res.some(r => r.code === '373220' && r.name === 'LG에너지솔루션' && r.origin === 'undervalued'));
     check('종합 점수 내림차순 정렬 · totalScore 0~100 · matchCount 0~5', res.every((r, i) => r.totalScore >= 0 && r.totalScore <= 100 && r.matchCount >= 0 && r.matchCount <= 5 && (i === 0 || res[i - 1].totalScore >= r.totalScore)));
     check('각 결과 — 종목명·코드·현재가·적정가·괴리율 + items 5개 항목(pass·score·label)', res.every(r => r.code && r.name && typeof r.price === 'number' && typeof r.fairPrice === 'number' && typeof r.gapPct === 'number' && ['value', 'flow', 'wave', 'squeeze', 'trend'].every(k => { const it = r.items[k]; return it && typeof it.pass === 'boolean' && typeof it.score === 'number' && typeof it.label === 'string'; })));
+    const upDoneBars = makeBars('up').filter(b => b.date < server.kstDate());
+    const expAvgUp = Math.round(upDoneBars.slice(-20).reduce((a, b) => a + b.close * b.volume, 0) / 20);
+    check('각 결과 — avgTradingValue20d(최근 완료 20거래일 종가×거래량 평균·오늘 봉 제외) · avgTradingValueDays 20 · basis close_x_volume · 기간',
+      res.every(r => typeof r.avgTradingValue20d === 'number' && r.avgTradingValue20d > 0 && r.avgTradingValueDays === 20 && r.avgTradingValueBasis === 'close_x_volume' && typeof r.avgTradingValueFrom === 'string' && typeof r.avgTradingValueTo === 'string') &&
+      res.find(r => r.code === '005930').avgTradingValue20d === expAvgUp &&
+      res.find(r => r.code === '005930').avgTradingValueTo === upDoneBars[upDoneBars.length - 1].date &&
+      res.find(r => r.code === '005930').avgTradingValueFrom === upDoneBars[upDoneBars.length - 20].date,
+      { got: res.find(r => r.code === '005930').avgTradingValue20d, exp: expAvgUp, days: res.find(r => r.code === '005930').avgTradingValueDays, to: res.find(r => r.code === '005930').avgTradingValueTo });
     const s005930 = res.find(r => r.code === '005930');
     const s000660 = res.find(r => r.code === '000660');
     const s207940 = res.find(r => r.code === '207940');
